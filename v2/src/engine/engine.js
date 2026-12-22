@@ -7,10 +7,10 @@ import { Ocean } from './ocean.js';
 import { Terrain } from './terrain.js';
 
 export const QUALITY = {
-  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0 },
-  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6 },
-  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8 },
-  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10 },
+  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000 },
+  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000 },
+  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000 },
+  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000 },
 };
 
 const RAY = 'uniform vec3 uRay[4]; vec3 rayAt(vec2 u){ return mix(mix(uRay[0], uRay[1], u.x), mix(uRay[2], uRay[3], u.x), u.y); }\n';
@@ -58,7 +58,7 @@ export class Engine {
     this.pUp = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o; void main(){ vec3 s = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(uT, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(s / 16., 1.); }`, { uT: { value: null }, uPx: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.pLum = new Pass(/* glsl */`uniform sampler2D uT, uPrev; uniform float uK; out vec4 o; void main(){ float s = 0., w = 0.; for (int y = 0; y < 10; y++) for (int x = 0; x < 16; x++){ vec2 u = (vec2(x, y) + .5) / vec2(16, 10); float k = 1.2 - length(u - .5); s += log(max(1e-4, dot(texture(uT, u).rgb, vec3(.21, .72, .07)))) * k; w += k; } float l = exp(s / w), p = texelFetch(uPrev, ivec2(0), 0).r; o = vec4(uK >= 1. || !(p > 0.) ? l : mix(p, l, uK), 0, 0, 1); }`, { uT: { value: null }, uPrev: { value: null }, uK: { value: 1 } });
     this.lum = [rt(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), rt(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })];
-    this.pFinal = new Pass(RAY + /* glsl */`uniform sampler2D uT, uBloom, uLum, uDepth, uDirt; uniform vec2 uNF, uRes, uSun; uniform vec4 uLook, uFxP; uniform vec3 uTint, uLift, uHurt; uniform mat4 uPrevVP; uniform float uBloomK, uMB, uSunV, uRainK, uAttach; out vec4 o;
+    this.pFinal = new Pass(RAY + /* glsl */`uniform sampler2D uT, uBloom, uLum, uDepth, uDirt; uniform vec2 uNF, uRes, uSun; uniform vec4 uLook, uFxP; uniform vec3 uTint, uLift, uHurt; uniform mat4 uPrevVP; uniform float uBloomK, uMB, uSunV, uRainK, uAttach; uniform vec2 uEV; out vec4 o;
       vec3 agx(vec3 v){ const mat3 A = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956), B = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859), C = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405), D = mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187);
         v = B * (A * v); v = clamp((log2(max(v, 1e-10)) + 12.47393) / (4.026069 + 12.47393), 0., 1.); vec3 x2 = v * v, x4 = x2 * x2; v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232;
         float l = dot(v, vec3(.2126, .7152, .0722)); v = pow(max(v, 0.), vec3(uLook.y)); v = mix(vec3(l), v, 1.) ; l = dot(v, vec3(.2126, .7152, .0722)); v = l + (v - l) * uLook.z; v = C * v; v = pow(max(vec3(0), v), vec3(2.2)); return clamp(D * v, 0., 1.); }
@@ -70,17 +70,17 @@ export class Engine {
         if (uFxP.x > 0.){ vec2 d = cc * dot(cc, cc) * uFxP.x; c.r = mix(c.r, tap(uv + d).r, .9); c.b = mix(c.b, tap(uv - d).b, .9); }
         vec3 bl = texture(uBloom, uv).rgb; c = mix(c, bl, uBloomK * (1. + wet));
         if (uSunV > 0.){ vec2 a = vec2(uRes.x / uRes.y, 1.); vec3 f = vec3(0); for (int i = 0; i < 5; i++){ float t = -.35 + float(i) * .42; vec2 p = .5 + (.5 - uSun) * t; float r = .025 + .05 * fract(float(i) * .618); float d = length((vUv - p) * a) / r; f += smoothstep(1., .82, d) * (.35 + .65 * smoothstep(.4, 1., d)) * mix(vec3(.4, .7, 1.), vec3(1., .55, .3), fract(float(i) * .37)); } c += f * uSunV * .035 / max(texelFetch(uLum, ivec2(0), 0).r, .02) * texelFetch(uLum, ivec2(0), 0).r; }
-        float L = texelFetch(uLum, ivec2(0), 0).r, ex = uLook.x * .19 / pow(clamp(L, .02, 60.), .82); c *= ex * uTint; c += uLift;
+        float L = texelFetch(uLum, ivec2(0), 0).r, ex = uLook.x * .19 / pow(clamp(L, uEV.x, uEV.y), .82); c *= ex * uTint; c += uLift;
         float vg = dot(cc * vec2(1., .9), cc); c *= 1. - vg * uLook.w * 2.2; c = agx(c);
         if (uFxP.z > 0.){ float g = dot(c, vec3(.3, .6, .1)); c = mix(c, vec3(g) * .8, uFxP.z); c *= 1. - smoothstep(.05, .42 - uFxP.z * .2, vg) * uFxP.z; }
         c = mix(c, uHurt, smoothstep(.06, .5, vg) * uFxP.y); c = pow(c, vec3(1. / 2.2)); c += (hash12(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * .012; o = vec4(c, 1.); }`,
-      { uT: { value: null }, uBloom: { value: null }, uLum: { value: null }, uDepth: S.uDepth, uNF: S.uNF, uRes: S.uRes, uRay: S.uRay, uSun: this.pRays.u.uSun, uLook: { value: new THREE.Vector4() }, uFxP: { value: new THREE.Vector4(.012, 0, 0, 1) }, uTint: { value: new THREE.Color() }, uLift: { value: new THREE.Color(0, 0, 0) }, uHurt: { value: new THREE.Color(.35, .01, .0) }, uPrevVP: { value: new THREE.Matrix4() }, uBloomK: { value: .06 }, uMB: { value: 8 }, uSunV: { value: 0 }, uRainK: { value: 0 }, uAttach: { value: 60 } });
+      { uT: { value: null }, uBloom: { value: null }, uLum: { value: null }, uDepth: S.uDepth, uNF: S.uNF, uRes: S.uRes, uRay: S.uRay, uSun: this.pRays.u.uSun, uLook: { value: new THREE.Vector4() }, uFxP: { value: new THREE.Vector4(.012, 0, 0, 1) }, uTint: { value: new THREE.Color() }, uLift: { value: new THREE.Color(0, 0, 0) }, uHurt: { value: new THREE.Color(.35, .01, .0) }, uPrevVP: { value: new THREE.Matrix4() }, uBloomK: { value: .06 }, uMB: { value: 8 }, uSunV: { value: 0 }, uRainK: { value: 0 }, uAttach: { value: 60 }, uEV: { value: new THREE.Vector2(.02, 60) } });
     this.pFxaa = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o; float l(vec3 c){ return dot(c, vec3(.3, .59, .11)); } void main(){ vec3 M = texture(uT, vUv).rgb, a = texture(uT, vUv + vec2(-.5, -.5) * uPx).rgb, b = texture(uT, vUv + vec2(.5, -.5) * uPx).rgb, c = texture(uT, vUv + vec2(-.5, .5) * uPx).rgb, d = texture(uT, vUv + vec2(.5, .5) * uPx).rgb; float A = l(a), B = l(b), C = l(c), D = l(d), m = l(M), mn = min(m, min(min(A, B), min(C, D))), mx = max(m, max(max(A, B), max(C, D)));
         if (mx - mn < max(.03, mx * .1)){ vec3 bl = (a + b + c + d) * .25; o = vec4(M + (M - bl) * .35, 1.); return; } vec2 g = vec2(-((A + B) - (C + D)), (A + C) - (B + D)); g *= 1. / (min(abs(g.x), abs(g.y)) + max((A + B + C + D) * .03, .008)); g = clamp(g, -8., 8.) * uPx; vec3 r1 = .5 * (texture(uT, vUv - g / 6.).rgb + texture(uT, vUv + g / 6.).rgb), r2 = r1 * .5 + .25 * (texture(uT, vUv - g * .5).rgb + texture(uT, vUv + g * .5).rgb); float q = l(r2); o = vec4(q < mn || q > mx ? r1 : r2, 1.); }`, { uT: { value: null }, uPx: { value: new THREE.Vector2() } });
     this.resize(innerWidth, innerHeight, devicePixelRatio || 1);
   }
 
-  async load(base, onProgress = () => {}) { onProgress('Mapping the islands', .1); await this.terrain.load(base + 'terrain/'); onProgress('Growing clouds', .35); await new Promise(r => setTimeout(r)); this.clouds.bake(); }
+  bake() { this.clouds.bake(); }
 
   resize(w, h, dpr) {
     this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, (this.quality === 'ultra' ? 8.3e6 : this.quality === 'high' ? 3.8e6 : 2.1e6) / (w * h * px * px)));
@@ -94,15 +94,17 @@ export class Engine {
     this.clouds.resize(Math.max(32, Math.round(W * this.q.cloud)), Math.max(32, Math.round(H * this.q.cloud))); this.shared.uRes.value.set(W, H); this.shared.uDepth.value = depthTexture;
   }
   dispose() { for (const t of [this.sceneRT, this.compRT, this.ldr, this.raysRT, ...(this.bloom || [])]) if (t) { t.depthTexture?.dispose(); t.dispose(); } }
-  setQuality(k) { this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = 1; this.resize(...this.css); }
+  setQuality(k) { this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.city?.setShadow(this.q.cityShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = 1; this.resize(...this.css); }
   setScale(d) { d = Math.round(d * 20) / 20; if (Math.abs(d - this.dyn) < .04) return; this.dyn = d; this.alloc(); }
 
   // One call sets the whole mood: light, air, cloud, sea.
-  setWeather(w) {
-    const el = w.sunEl * Math.PI / 180, az = w.sunAz * Math.PI / 180; U.uSunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize(); U.uSunE.value = w.sunE ?? 20;
-    U.uMieP.value.set(.003996 * (w.haze ?? 1), .0044 * (w.haze ?? 1) * .4, w.hazeH ?? 1.2, w.mieG ?? .8); const c = this.clouds.u; c.uCloudA.value.set(...w.cloud); c.uCloudB.value.set(...w.cloudShape); c.uCirrus.value = w.cirrus ?? .5; U.uCloudShadowP.value.w = w.cloudShadow ?? 1;
-    U.uSnow.value = w.snow ?? 1700; U.uWet.value = w.wet ?? 0; this.pComp.u.uMist.value = w.mist ?? 0; this.rain = w.rain ?? 0; this.wind = w.wind ?? [9, 4]; this.ocean.setWind(w.sea ?? 9, Math.atan2(this.wind[1], this.wind[0])); this.ocean.material.uniforms.uFoam.value = w.foam ?? 1; Object.assign(this.look, w.look || {}); this.shared.uStars.value = w.stars ?? 1;
-    this.atmo.bake(); this.terrain.relight(); this.clouds.reset = true; this.envDirty = true; this.lumReset = true;
+  setWeather(w, cut = true) {
+    const el = w.sunEl * Math.PI / 180, az = w.sunAz * Math.PI / 180, sun = U.uSunDir.value, L = this.look, k = w.look; sun.set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).normalize(); U.uSunE.value = w.sunE;
+    U.uMieP.value.set(.003996 * w.haze, .00176 * w.haze, w.hazeH, w.mieG); const c = this.clouds.u; c.uCloudA.value.fromArray(w.cloud); c.uCloudB.value.fromArray(w.cloudShape); c.uFog.value.fromArray(w.fog); c.uCirrus.value = w.cirrus; U.uCloudShadowP.value.w = w.cloudShadow;
+    U.uSnow.value = w.snow; U.uWet.value = w.wet; U.uNight.value = w.night; U.uCityGlow.value.w = w.glow; this.pComp.u.uMist.value = w.mist; this.rain = w.rain; this.wind = w.wind; this.ocean.material.uniforms.uFoam.value = w.foam; this.shared.uStars.value = w.stars;
+    L.exposure = k.exposure; L.contrast = k.contrast; L.sat = k.sat; L.rays = k.rays; L.bloom = k.bloom; L.vignette = k.vignette; L.tint.fromArray(k.tint); L.lift.fromArray(k.lift); L.ev = k.ev;
+    if (cut || Math.abs(this.seaNow - w.sea) > 1.4) { this.seaNow = w.sea; this.ocean.setWind(w.sea, Math.atan2(w.wind[1], w.wind[0])); }
+    this.atmo.bake(); if (cut) { this.terrain.relight(); this.clouds.reset = true; this.lumReset = true; this.envDirty = true; } else { this.terrain.relightStep(); if ((this.frame & 31) === 0) this.envDirty = true; }
   }
   updateEnv() {
     this.envScene ||= (() => { const s = new THREE.Scene(), m = this.skyPass.material.clone(); m.uniforms = { ...U, ...this.shared, uDisc: { value: 0 } }; m.vertexShader = 'out vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position * 40., 1.); }';
@@ -117,7 +119,7 @@ export class Engine {
     const w = this.clouds.u.uWind.value; w.x += this.wind[0] * dt; w.y += this.wind[1] * dt;
     this.atmo.update(c); if (this.envDirty || Math.abs(this.envAlt - c.position.y) > 1800) this.updateEnv();
     if (c.position.y < 16000) this.ocean.update(); if (this.frame % 3 === 0) this.clouds.shadowPass(); this.terrain.update(c, 320, this.q.detail);
-    this.atmo.sunColor(c.position.y, U.uSunDir.value.y, this.sun.color); this.sun.intensity = U.uSunE.value * (this.sunShade ?? 1); const f = focus || c.position; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(U.uSunDir.value, 60); this.sun.target.updateMatrixWorld();
+    this.atmo.sunColor(c.position.y, U.uSunDir.value.y, this.sun.color); this.sun.intensity = U.uSunE.value * (this.sunShade ?? 1); if (U.uSunDir.value.y < -.02) { this.sun.color.setRGB(.55, .7, 1); this.sun.intensity = .05; } const f = focus || c.position; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(U.uSunDir.value, 60); this.sun.target.updateMatrixWorld();
     r.setRenderTarget(this.sceneRT); r.clear(true, true, false); r.render(this.scene, c);
     this.clouds.render(c, S.uDepth.value, this.W, this.H, this.prevVP); S.uCloud.value = this.clouds.color; S.uCloudD.value = this.clouds.depth;
     const sp = U.uSunDir.value.clone().multiplyScalar(1e5).add(c.position).project(c), vis = sp.z < 1 && U.uSunDir.value.dot(c.getWorldDirection(new THREE.Vector3())) > 0; const su = this.pRays.u.uSun.value.set(sp.x * .5 + .5, sp.y * .5 + .5); this.pRays.u.uAsp.value = c.aspect; const edge = vis ? THREE.MathUtils.smoothstep(1.5 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, .6) : 0; this.pRays.render(r, this.raysRT);
@@ -127,7 +129,7 @@ export class Engine {
     let src = this.compRT; for (let i = 0; i < 6; i++) { const d = this.pDown.u; d.uT.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i === 0; this.pDown.render(r, this.bloom[i]); src = this.bloom[i]; }
     const L = this.pLum.u, a = this.lum[this.frame & 1], b = this.lum[(this.frame + 1) & 1]; L.uT.value = this.bloom[4].texture; L.uPrev.value = a.texture; L.uK.value = this.lumReset ? 1 : 1 - Math.exp(-dt * 1.4); this.lumReset = false; this.pLum.render(r, b);
     for (let i = 5; i > 0; i--) { this.pUp.u.uT.value = this.bloom[i].texture; this.pUp.u.uPx.value.set(1 / this.bloom[i].width, 1 / this.bloom[i].height); this.pUp.render(r, this.bloom[i - 1]); }
-    const p = this.pFinal.u, l = this.look; p.uT.value = this.compRT.texture; p.uBloom.value = this.bloom[0].texture; p.uLum.value = b.texture; p.uLook.value.set(l.exposure, l.contrast, l.sat, l.vignette); p.uTint.value.copy(l.tint); p.uLift.value.copy(l.lift); p.uBloomK.value = l.bloom / 3; p.uPrevVP.value.copy(this.prevVP); p.uMB.value = this.noBlur ? 0 : this.q.mb; p.uFxP.value.w = Math.min(1, dt > 0 ? .011 / dt : 0); p.uSunV.value = edge; p.uRainK.value = this.rain;
+    const p = this.pFinal.u, l = this.look; p.uT.value = this.compRT.texture; p.uBloom.value = this.bloom[0].texture; p.uLum.value = b.texture; p.uLook.value.set(l.exposure, l.contrast, l.sat, l.vignette); p.uTint.value.copy(l.tint); p.uLift.value.copy(l.lift); p.uBloomK.value = l.bloom / 3; p.uEV.value.fromArray(l.ev || [.02, 60]); p.uPrevVP.value.copy(this.prevVP); p.uMB.value = this.noBlur ? 0 : this.q.mb; p.uFxP.value.w = Math.min(1, dt > 0 ? .011 / dt : 0); p.uSunV.value = edge; p.uRainK.value = this.rain;
     this.pFinal.render(r, this.ldr); this.pFxaa.u.uT.value = this.ldr.texture; this.pFxaa.u.uPx.value.set(1 / this.W, 1 / this.H); this.pFxaa.render(r, null);
     this.prevVP.copy(this.vp); this.frame++; r.info.reset();
   }

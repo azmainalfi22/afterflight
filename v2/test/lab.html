@@ -1,11 +1,12 @@
 <!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id=c></canvas>
 <script type="importmap">{"imports":{"three":"../vendor/three.min.js"}}</script>
 <script type=module>
-import * as THREE from 'three'; import { Engine } from '../src/engine/engine.js'; import { U } from '../src/engine/gpu.js'; import { WEATHER } from '../src/game/weather.js';
+// ?r=region&w=mood&p=x,y,z (metres from the region's centre)&l=heading,pitch (degrees, 0 = north)&fov=60&q=high
+import * as THREE from 'three'; import { Engine } from '../src/engine/engine.js'; import { U } from '../src/engine/gpu.js'; import { World } from '../src/world/world.js';
 try {
-const P = new URLSearchParams(location.search), e = window.E = new Engine(document.getElementById('c'), P.get('q') || 'high'); await e.load('../assets/'); e.terrain.finalize(); e.setWeather(WEATHER[P.get('w') || 'dawn']);
+const P = new URLSearchParams(location.search), e = window.E = new Engine(document.getElementById('c'), P.get('q') || 'high'), w = window.W = new World(e), r = P.get('r') || 'spine'; e.bake(); await w.begin(r); w.setMood(P.get('w') || (w.regions[r].city ? r : 'morning'));
 window.THREE = THREE; window.U = U; const v = (P.get('p') || '0,1200,0').split(',').map(Number), l = (P.get('l') || '0,0').split(',').map(Number); e.camera.fov = +(P.get('fov') || 60);
-window.look = (x, y, z, yaw, pitch) => { e.camera.position.set(x, y, z); e.camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0, 'YXZ'); }; look(...v, ...l);
-window.run = (n = 8) => { for (let i = 0; i < n; i++) { U.uTime.value += .016; e.render(.016); } e.r.getContext().finish(); return e.terrain.nodes; };
+window.look = (x, y, z, hdg, pitch) => { e.camera.position.set(x + w.regions[r].x, y, z + w.regions[r].z); e.camera.rotation.set(pitch * Math.PI / 180, -hdg * Math.PI / 180, 0, 'YXZ'); }; look(...v, ...l);
+window.run = (n = 8) => { for (let i = 0; i < n; i++) { U.uTime.value += .016; w.update(.016); e.render(.016); } e.r.getContext().finish(); return `nodes ${e.terrain.nodes} chunks ${w.city.chunks.length}`; };
 window.ready = true; } catch (x) { window.fail = x.stack || String(x); console.error(x); }
 </script>
