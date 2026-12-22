@@ -33,7 +33,7 @@ def paint_stealth(M, K, st, extra=None):
     T = dict(base=base, rough=rough, metal=metal, height=h, emit=np.zeros(shp + (3,), np.float32), line=line, grime=grime, q=q, wear=wear, stre=stre, mid=mid, fine=fine)
     if extra: extra(M, K, T)
     return pack_tex(M, T)
-def pack_tex(M, T, emit=40, aok=.35):
+def pack_tex(M, T, emit=16, aok=.35):
     A = M.ao; b = np.clip(T['base'] * (1 - aok + aok * A)[..., None], .012, .97); r = dict(base=b, orm=np.dstack([A, np.clip(T['rough'], .06, 1), np.clip(T['metal'], 0, 1)]), height=T['height'], emit_strength=emit)
     if T['emit'].max() > 0: r['emit'] = srgb(np.clip(T['emit'] / emit, 0, 1)).astype(np.float32); r['emit_size'] = M.size // 2
     return r

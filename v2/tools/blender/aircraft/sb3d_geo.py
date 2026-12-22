@@ -138,6 +138,7 @@ def nozzle(n=15):
             P.append([[(r + .010 * (1 - abs(u))) * math.cos(a0 + u * w * k), y, (r + .010 * (1 - abs(u))) * math.sin(a0 + u * w * k)] for u in (-1, -.5, 0, .5, 1)])
         P.append([[(.468 + .008 * (1 - abs(u))) * math.cos(a0 + u * w * .9), -1.10 + .19 * abs(u), (.468 + .008 * (1 - abs(u))) * math.sin(a0 + u * w * .9)] for u in (-1, -.5, 0, .5, 1)]); P = np.array(P); rr = np.linalg.norm(P[..., [0, 2]], axis=-1, keepdims=True); In = P.copy(); In[..., [0, 2]] *= (rr - .014) / rr
         ms.append(shell(P, In))
+    ms.append(revolve([(.568, .02), (.548, -.30), (.500, -.62), (.468, -.92), (.462, -.92), (.494, -.62), (.542, -.30), (.562, .02)], 30, 'y', close_prof=True))     # liner: no light may show between the petals
     for i in range(n):
         a0 = i / n * 2 * math.pi; w = math.pi / n * 1.03; P = []
         for (y, r) in ((.02, .535), (-.18, .44), (-.36, .375), (-.62, .405), (-.98, .452)): P.append([[r * math.cos(a0 + u * w), y, r * math.sin(a0 + u * w)] for u in (-1, 0, 1)])

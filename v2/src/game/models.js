@@ -26,7 +26,7 @@ export async function loadModels(onProgress = () => {}, names = MODELS) {
 export const has = name => name in lib;
 
 export function make(name) {
-  const src = lib[name]; if (!src) throw new Error(`model "${name}" is not loaded`);
+  const src = lib[name] || (console.warn('no model', name), lib[name] = placeholder(name));
   const o = src.clone(true); index(o); return o;
 }
 
