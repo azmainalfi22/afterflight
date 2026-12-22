@@ -120,10 +120,12 @@ export class Visuals {
   // The fortress far off in the sky of every mission. It keeps its place among the clouds however far you fly, so it always seems out of reach.
   omen(dt) {
     const g = this.g, at = g.playing && !g.boss ? g.campaign.omen : null; let o = this.far; if (!at) { if (o) o.visible = false; return; }
-    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; const s = o.userData.size || { x: 190 }; o.wide = s.x; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
-    const c = g.engine.camera.position, R = 9000, w = g.wp; if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
+    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; o.wide = 420; if (o.userData.parts?.shield) o.userData.parts.shield.visible = false; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
+    const c = g.engine.camera.position, R = 3600, w = g.wp;     // near enough to stay in front of the clouds
+    if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
     o.visible = true; o.position.copy(c).addScaledVector(v1, R); const size = 2 * R * Math.tan(at[2] / 114.6) * (g.campaign.leg.climb ? .8 + 1.2 * clamp((c.y - 2000) / 19000, 0, 1) : 1); o.scale.setScalar(size / o.wide); o.rotation.set(.12, Math.atan2(-v1.x, -v1.z) + 2.5, 0);
-    this.beatFar += dt; const k = (at[2] - 1) / 5, p = .55 + .45 * Math.sin(this.beatFar * 1.1) ** 2; const q = p * (1 - .88 * (g.world.mood?.night ?? 0)); g.fx.shine(v2.copy(c).addScaledVector(v1, R - size * .7), size * (.40 + .22 * k), (2.4 + 9 * k) * q, (.35 + .8 * k) * q, (.15 + .3 * k) * q, 'soft');
+    this.beatFar += dt; const k = (at[2] - 4) / 4, p = .55 + .45 * Math.sin(this.beatFar * 1.1) ** 2, q = p * (1 - .7 * (g.world.mood?.night ?? 0));
+    g.fx.shine(v2.copy(c).addScaledVector(v1, R + size * .6), size * (.75 + .25 * k), (1.6 + 5 * k) * q, (.22 + .5 * k) * q, (.1 + .2 * k) * q, 'soft');     // behind it: a dark shape in front of its own fire
   }
 
   // Navigation gates: thin rings of light that only the pilot's helmet can see.

@@ -95,7 +95,7 @@ const outbound = (from, to, x, z, name, say, pose) => ({ id: 'leave', title: `Co
 // Where the siphon's three legs end, in its own axes: the light it steals climbs from the anchors into them.
 const LEG = [[0, -100], [-88, 50], [88, 50]];
 // Obsidian hangs in every sky, a little larger and redder each time: bearing, height over the horizon, apparent width.
-const SKY = { sydney: [44, 21, 1.5], fjord: [150, 24, 1.8], melbourne: [204, 19, 2.1], peaks: [20, 23, 2.5], sanfrancisco: [62, 20, 3], ambush: [312, 23, 3.6], newyork: [338, 24, 4.4], climb: [0, 0, 6] };
+const SKY = { sydney: [42, 15, 4], fjord: [150, 24, 4.5], melbourne: [204, 17, 5], peaks: [20, 22, 5.6], sanfrancisco: [62, 19, 6.2], ambush: [312, 21, 7], newyork: [338, 22, 8], climb: [0, 0, 8] };
 export const LEGS = [
   // ===== 1. Sydney: the hive ===========================================================================================
   { id: 'sydney', level: 0, kind: 'mission', region: 'sydney', mood: 'sydney', par: 300, gift: 'wingman', phases: [
