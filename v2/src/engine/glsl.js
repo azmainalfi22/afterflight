@@ -88,16 +88,54 @@ vec4 aerial(vec2 suv, float km){
 }
 `;
 
+// Two regions of the world are resident at once, side by side in each atlas.
 export const HEIGHT = /* glsl */`
 uniform sampler2D uHeightTex, uNormalTex, uAuxTex, uTerrShadow;
+uniform vec4 uReg[2];                      // centre x, z; 1 = city
 const float WORLD = 40960.0, HN = 2048.0;
+vec3 regionUV(vec2 xz){                    // atlas uv and region index; index < 0 over the open ocean
+  for (int i = 0; i < 2; i++){ vec2 l = (xz - uReg[i].xy) / WORLD; if (max(abs(l.x), abs(l.y)) < .4995) return vec3((l.x + .5 + float(i)) * .5, l.y + .5, float(i)); }
+  return vec3(0., 0., -1.);
+}
 float heightAt(vec2 xz){
-  vec2 p = (xz / WORLD + .5) * HN - .5; vec2 i = floor(p), f = p - i;
-  if (any(lessThan(i, vec2(0.))) || any(greaterThan(i, vec2(HN - 2.)))) return -198.;
-  ivec2 k = ivec2(i);
-  float a = texelFetch(uHeightTex, k, 0).r, b = texelFetch(uHeightTex, k + ivec2(1, 0), 0).r;
-  float c = texelFetch(uHeightTex, k + ivec2(0, 1), 0).r, d = texelFetch(uHeightTex, k + ivec2(1, 1), 0).r;
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  for (int i = 0; i < 2; i++){
+    vec2 p = ((xz - uReg[i].xy) / WORLD + .5) * HN - .5, k = floor(p), f = p - k;
+    if (any(lessThan(k, vec2(0.))) || any(greaterThan(k, vec2(HN - 2.)))) continue;
+    ivec2 q = ivec2(k) + ivec2(i * 2048, 0);
+    float a = texelFetch(uHeightTex, q, 0).r, b = texelFetch(uHeightTex, q + ivec2(1, 0), 0).r;
+    float c = texelFetch(uHeightTex, q + ivec2(0, 1), 0).r, d = texelFetch(uHeightTex, q + ivec2(1, 1), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  return -198.;
+}
+float terrainShadow(vec2 xz){ vec3 r = regionUV(xz); return r.z < 0. ? 1. : textureLod(uTerrShadow, r.xy, 0.).r; }
+`;
+
+// The real city: a painted street plan (R roads, G parks, B water) and a sun
+// depth map that puts the shadow of every building on every other.
+export const CITY = /* glsl */`
+precision highp sampler2DShadow;
+uniform sampler2D uCityMap; uniform vec4 uCityBox; uniform sampler2DShadow uCityDepth; uniform mat4 uCityVP; uniform float uCityOn;
+vec4 cityMap(vec2 xz){                     // a = how far inside the mapped area
+  vec2 u = (xz - uCityBox.xy) / uCityBox.zw; vec2 e = min(u, 1. - u); float k = uCityOn * smoothstep(0., .012, min(e.x, e.y));
+  return k > 0. ? vec4(texture(uCityMap, u).rgb, k) : vec4(0);
+}
+float cityShadow(vec3 p, vec3 n){
+  if (uCityOn <= 0. || uSunDir.y < 0.) return 1.; vec4 q = uCityVP * vec4(p + n * 1.6, 1.); vec3 c = q.xyz * .5 + .5; vec2 e = abs(q.xy); float k = smoothstep(.98, .86, max(e.x, e.y)); if (k <= 0. || c.z >= 1.) return 1.;
+  vec2 t = 1. / vec2(textureSize(uCityDepth, 0)); float s = 0.; c.z -= .0006;
+  s += texture(uCityDepth, vec3(c.xy + t * vec2(-.8, -.3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.3, -.8), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.8, .3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(-.3, .8), c.z));
+  return mix(1., s * .25, k);
+}
+`;
+
+// Explosions and flares light whatever is near them.
+export const LIGHTS = /* glsl */`
+uniform vec4 uLightP[8], uLightC[8];
+vec3 pointLights(vec3 p, vec3 n){
+  vec3 s = vec3(0);
+  for (int i = 0; i < 8; i++){ if (uLightC[i].w <= 0.) continue; vec3 d = uLightP[i].xyz - p; float q = dot(d, d), r = uLightP[i].w; if (q > r * r) continue;
+    float a = 1. - q / (r * r); s += uLightC[i].rgb * uLightC[i].w * a * a / (1. + q / (r * r * .02)) * saturate(dot(n, d) / sqrt(q + 1.) * .8 + .2); }
+  return s;
 }
 `;
 
