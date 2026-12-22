@@ -74,7 +74,7 @@ def chrysler(k):
 # ---------------------------------------------------------------- Times Square
 def times_square(k):
     """Screens hung on the real walls that look onto the square, from 42nd to 48th Street."""
-    B = [(h[0] / 10, h[1] / 10, shapely.Polygon(r[0]).buffer(0)) for h, r in k.site.map()['b']]; a, b = np.array([283., -2895.]), np.array([452., -3262.]); L = np.hypot(*(b - a)); d = (b - a) / L; axis = shapely.LineString([a, b]); zone = axis.buffer(95); N = [(lo, hi, p) for lo, hi, p in B if p.intersects(zone) and hi - lo > 6]; tree = shapely.STRtree([p for *_, p in N]); g = np.random.default_rng(6); cell = 0; V, U, box = [], [], []
+    B = [(h[0] / 10, h[1] / 10, q) for h, r in k.site.map()['b'] for q in getattr(shapely.Polygon(r[0]).buffer(0), 'geoms', [shapely.Polygon(r[0]).buffer(0)]) if q.area > 20]; a, b = np.array([283., -2880.]), np.array([466., -3300.]); L = np.hypot(*(b - a)); d = (b - a) / L; axis = shapely.LineString([a, b]); zone = axis.buffer(95); N = [(lo, hi, p) for lo, hi, p in B if p.intersects(zone) and hi - lo > 6]; tree = shapely.STRtree([p for *_, p in N]); g = np.random.default_rng(6); cell = 0; V, U, box = [], [], []
     def screen(p, q, y0, y1, n, off=.7):
         nonlocal cell
         P, Q = [np.array([v[0] + n[0] * off, v[1] + n[1] * off]) for v in (p, q)]; V.extend([(P[0], y0, P[1]), (Q[0], y0, Q[1]), (Q[0], y1, Q[1]), (P[0], y1, P[1])]); U.extend(np.array([[.01, .01], [.99, .01], [.99, .99], [.01, .99]]) + [cell % 40, cell // 40]); cell += 1; c = (P + Q) / 2; e = unit(Q - P); w = np.hypot(*(Q - P)); box.append(((c[0] - n[0] * .3, (y0 + y1) / 2, c[1] - n[1] * .3), (w + .6, y1 - y0 + .6, .5), np.array([[e[0], 0, n[0]], [0, 1, 0], [e[1], 0, n[1]]])))
@@ -85,14 +85,15 @@ def times_square(k):
             w = np.hypot(*(e - s)); 
             if w < 7: continue
             t = (e - s) / w; n = np.array([t[1], -t[0]]); c = (s + e) / 2; f = np.clip((c - a) @ d, 0, L); o = a + d * f - c; D = np.hypot(*o)                       # (x, z) runs clockwise seen from above, so the outside lies on this hand
-            if D > 62 or D < 2 or n @ o / D < .45: continue
+            if D > 78 or D < 2 or n @ o / D < .30: continue
             base = max(lo, k.site.h(*c) + 5.); see = shapely.LineString([c + n * 1.2, c + n * min(D * .8, 24)])
-            if any(N[i][1] > base + 6 and N[i][2] is not p for i in tree.query(see, predicate='intersects')) or hi - base < 8: continue
-            y = base + g.uniform(0, 3); top = min(hi - 1.5, base + g.uniform(30, 74)); m = max(1, int(round(w / g.uniform(13, 26)))); 
+            front = [N[i][1] for i in tree.query(see, predicate='intersects') if N[i][2] is not p]; base = max([base, *(v + 1 for v in front if v < hi - 8)])                  # above whatever stands in front
+            if any(v > base for v in front) or hi - base < 8: continue
+            y = base + g.uniform(0, 3); top = min(hi - 1.5, base + g.uniform(34, 92)); m = max(1, int(round(w / g.uniform(13, 26)))); 
             while y < top - 5:
                 hgt = min(top - y, g.choice([6, 9, 14, 20, 26])); j = 0
                 if top - y - hgt < 4: hgt = top - y
-                while j < m: q = min(m - j, int(g.integers(1, 3))); i0, i1 = j / m, (j + q) / m; (g.random() < .86) and screen(*((s + (e - s) * v) for v in ((1 - i0 - .012), (1 - i1 + .012))), y, y + hgt, n); j += q
+                while j < m: q = min(m - j, int(g.integers(1, 3))); i0, i1 = j / m, (j + q) / m; (g.random() < .92) and screen(*((s + (e - s) * v) for v in ((1 - i0 - .012), (1 - i1 + .012))), y, y + hgt, n); j += q
                 y += hgt + g.choice([.6, .8, 2.5])
     k.add('ads', V, np.arange(len(V)).reshape(-1, 4), uv=np.array(U)); c, s, ax = zip(*box); k.boxes('paint', c, s, np.array(ax), '#22252a')
     x, z = 291., -2926.; t = max((hi for lo, hi, p in N if p.distance(shapely.Point(x, z)) < 12), default=110.)                                              # the New Year ball on its mast
