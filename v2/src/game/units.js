@@ -1,0 +1,61 @@
+// Everything that can be shot: where it is, what it is made of, and what breaks.
+import { Vector3, Quaternion } from 'three';
+import { Flight } from './flight.js';
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// Hit volumes in body axes (nose -Z), metres: [name, x, y, z, half x, half y, half z, share of damage taken, own strength]
+const JET = (l, s, h) => [['body', 0, 0, -.05 * l, .055 * l, .05 * l, .40 * l, 1, 1], ['nose', 0, 0, -.42 * l, .035 * l, .035 * l, .10 * l, 1.5, .3], ['wing_l', -.29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['wing_r', .29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['engine', 0, 0, .40 * l, .08 * l, .05 * l, .12 * l, 1.4, .35], ['tail', 0, h * .3, .36 * l, .16 * s, h * .34, .10 * l, .8, .35]];
+export const KINDS = {
+  sb3d: { spec: 'sb3d', name: 'SB-3D', hp: 100, radius: 11, parts: JET(19, 13.1, 5), heat: 1, rcs: .4, score: 0 },
+  viper: { spec: 'viper', name: 'Viper', hp: 90, radius: 9, parts: JET(15.5, 10.4, 4), heat: 1, rcs: .6, score: 100 },
+  ace: { spec: 'ace', name: 'Wraith', hp: 150, radius: 9, parts: JET(15.5, 10.4, 4), heat: .85, rcs: .4, score: 300 },
+  wasp: { spec: 'wasp', name: 'Wasp', hp: 22, radius: 3.4, parts: [['body', 0, 0, 0, 2.1, .6, 2.1, 1, 1]], heat: .35, rcs: .2, score: 30 },
+  anvil: { spec: 'anvil', name: 'Anvil', hp: 820, radius: 30, parts: [['body', 0, 0, 0, 3.4, 3, 17, 1, 1], ['wing_l', -14, 0, 3, 10.5, 1.1, 5, .7, .3], ['wing_r', 14, 0, 3, 10.5, 1.1, 5, .7, .3], ['engine_1', -13, -1.6, 1, 1.7, 1.5, 4, 1.5, .14], ['engine_2', -7, -1.6, -1, 1.7, 1.5, 4, 1.5, .14], ['engine_3', 7, -1.6, -1, 1.7, 1.5, 4, 1.5, .14], ['engine_4', 13, -1.6, 1, 1.7, 1.5, 4, 1.5, .14], ['tail', 0, 3.5, 15, 7, 3.6, 3, .8, .3]], heat: 2.4, rcs: 6, score: 500 },
+  destroyer: { name: 'Destroyer', hp: 1500, radius: 80, ship: true, parts: [['hull', 0, 1, 0, 9.5, 7, 76, .55, 1], ['bridge', 0, 15, -12, 7.5, 9, 13, 1, .3], ['radar', 0, 29, -8, 4, 6, 5, 1.2, .1], ['launcher_1', 0, 8.5, -40, 6, 2.5, 7, 1.6, .16], ['launcher_2', 0, 9, 30, 6, 3, 8, 1.6, .16], ['ciws_1', 0, 12, -28, 2.5, 3, 2.5, 1.4, .08], ['ciws_2', 0, 14, 20, 2.5, 3, 2.5, 1.4, .08]], heat: 1.6, rcs: 20, score: 900 },
+  sam: { name: 'Launcher', hp: 70, radius: 7, ground: true, parts: [['body', 0, 2, 0, 3, 2.6, 5, 1, 1]], heat: .5, rcs: 2, score: 200 },
+  jammer: { name: 'Jammer', hp: 420, radius: 26, ship: true, parts: [['mast', 0, 14, 0, 5, 16, 5, 1.2, 1], ['base', 0, 0, 0, 12, 5, 12, .6, 1]], heat: .8, rcs: 9, score: 1200 },
+  meteor: { name: 'Meteor', hp: 60, radius: 14, rock: true, parts: [['body', 0, 0, 0, 10, 10, 10, 1, 1]], heat: 0, rcs: 1, score: 50 },
+};
+
+let next = 1;
+export class Unit {
+  constructor(kind, team = 1, over = {}) {
+    const k = this.k = { ...KINDS[kind], ...over }; this.kind = kind; this.id = next++; this.team = team; this.name = k.name; this.radius = k.radius; this.heat = k.heat; this.rcs = k.rcs;
+    if (k.spec) { const f = this.f = new Flight(k.spec); this.pos = f.pos; this.vel = f.vel; this.quat = f.quat; this.fwd = f.fwd; this.up = f.up; this.right = f.right; this.acc = f.acc; }
+    else { this.f = null; this.pos = new Vector3(); this.vel = new Vector3(); this.quat = new Quaternion(); this.fwd = new Vector3(0, 0, -1); this.up = new Vector3(0, 1, 0); this.right = new Vector3(1, 0, 0); this.acc = new Vector3(); }
+    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => ({ name: p[0], x: p[1], y: p[2], z: p[3], hx: p[4], hy: p[5], hz: p[6], take: p[7], hp: p[8] * k.hp, max: p[8] * k.hp, dead: false, on: true }));
+    this.alive = true; this.gone = false; this.falling = 0; this.brain = null; this.obj = null; this.missiles = 0; this.flares = 0; this.lastHit = 99; this.lockedBy = 0; this.burn = 0; this.tag = ''; this.intent = ''; this.group = null; this.spin = 0;
+  }
+  // Start again as if new, so units can be pooled.
+  revive(scale = 1) { this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
+  part(name) { for (const p of this.parts) if (p.name === name) return p; return null; }
+  // Axes of things that do not fly.
+  face(heading) { this.fwd.set(Math.sin(heading), 0, -Math.cos(heading)); this.right.set(Math.cos(heading), 0, Math.sin(heading)); this.up.set(0, 1, 0); this.quat.set(0, -Math.sin(heading / 2), 0, Math.cos(heading / 2)); }
+
+  // Does the line from a to b, both seen from this unit's own centre, pass through it? Returns the part index or -1; hit.t is how far along.
+  strike(ax, ay, az, bx, by, bz, grow, hit) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, dd = dx * dx + dy * dy + dz * dz, R = this.radius + grow; let t = dd > 0 ? -(ax * dx + ay * dy + az * dz) / dd : 0; t = clamp(t, 0, 1); const cx = ax + dx * t, cy = ay + dy * t, cz = az + dz * t; if (cx * cx + cy * cy + cz * cz > R * R) return -1;
+    const r = this.right, u = this.up, f = this.fwd, px = ax * r.x + ay * r.y + az * r.z, py = ax * u.x + ay * u.y + az * u.z, pz = -(ax * f.x + ay * f.y + az * f.z), vx = dx * r.x + dy * r.y + dz * r.z, vy = dx * u.x + dy * u.y + dz * u.z, vz = -(dx * f.x + dy * f.y + dz * f.z);
+    let best = 2, at = -1;
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i]; if (!p.on) continue; let t0 = 0, t1 = 1, ok = true;
+      for (let a = 0; a < 3 && ok; a++) { const o = a === 0 ? px - p.x : a === 1 ? py - p.y : pz - p.z, d = a === 0 ? vx : a === 1 ? vy : vz, h = (a === 0 ? p.hx : a === 1 ? p.hy : p.hz) + grow; if (d < 1e-9 && d > -1e-9) { if (o > h || o < -h) ok = false; continue; } let q = (-h - o) / d, s = (h - o) / d; if (q > s) { const w = q; q = s; s = w; } if (q > t0) t0 = q; if (s < t1) t1 = s; if (t0 > t1) ok = false; }
+      if (ok && t0 < best) { best = t0; at = i; }
+    }
+    if (at >= 0) hit.t = best; return at;
+  }
+  // World position of a point given in body axes.
+  point(x, y, z, out) { const p = this.pos, r = this.right, u = this.up, f = this.fwd; return out.set(p.x + r.x * x + u.x * y - f.x * z, p.y + r.y * x + u.y * y - f.y * z, p.z + r.z * x + u.z * y - f.z * z); }
+
+  // Takes damage on a part. Broken parts change how it flies. Returns true when this blow finished it.
+  hurt(amount, part = 0) {
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; amount *= this.armour; this.lastHit = 0;
+    this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
+    if (this.hp <= 0) { this.hp = 0; this.alive = false; return true; } return false;
+  }
+  broken(p) {
+    const d = this.f?.dmg; if (d) { if (p.name === 'engine') { d.engine = .45; this.burn = 1; } else if (p.name.startsWith('engine_')) { d.engine = Math.max(.1, d.engine - .24); this.burn = 1; } else if (p.name === 'wing_l') d.wingL = .45; else if (p.name === 'wing_r') d.wingR = .45; else if (p.name === 'tail') d.tail = .4; }
+    this.onBroken?.(this, p);
+  }
+}

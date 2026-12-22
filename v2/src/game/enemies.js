@@ -1,0 +1,201 @@
+// The machine fleet. Every fighter flies the same physics as the player and is beaten by the same mistakes: its skill is
+// in what it decides, how fast it reacts and how steadily it aims, never in extra thrust or knowledge.
+import { Vector3 } from 'three';
+import { Gun, MISSILES, lead } from './weapons.js';
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, UP = new Vector3(0, 1, 0), R2D = 180 / Math.PI;
+const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+const ang = (a, b) => Math.acos(clamp((a.x * b.x + a.y * b.y + a.z * b.z) / Math.max(1e-6, a.length() * b.length()), -1, 1));
+const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3(), t5 = new Vector3();
+
+// react s before a threat is answered; err rad of aim wander; g it is willing to pull; burst s; missiles, flares carried; bold 0..1 how long it presses
+export const SKILL = {
+  rookie: { react: 1.3, err: .021, g: 5, burst: .7, missiles: 0, flares: 2, bold: .3, tricks: 0 },
+  regular: { react: .95, err: .015, g: 6, burst: .8, missiles: 1, flares: 4, bold: .5, tricks: .5 },
+  veteran: { react: .7, err: .011, g: 7, burst: .9, missiles: 2, flares: 6, bold: .7, tricks: .8 },
+  ace: { react: .45, err: .008, g: 8.2, burst: 1, missiles: 2, flares: 8, bold: .85, tricks: 1 },
+  friend: { react: .5, err: .016, g: 7, burst: .7, missiles: 0, flares: 99, bold: .7, tricks: .8 },
+};
+
+// Keeps a fight readable: only so many attack at once, and missiles come one after another.
+export class Director {
+  constructor(g) { this.g = g; this.max = 2; this.on = new Set(); this.shotAt = -99; this.gap = 6; }
+  reset() { this.on.clear(); this.shotAt = -99; }
+  join(u) { if (this.on.has(u)) return true; for (const q of this.on) if (!q.alive) this.on.delete(q); if (this.on.size >= this.max) return false; this.on.add(u); return true; }
+  leave(u) { this.on.delete(u); }
+  mayShoot(target) { if (this.g.time - this.shotAt < this.gap) return false; let n = 0; for (const m of this.g.weapons.missiles) if (m.on && m.target === target) n++; return n < 2; }
+}
+
+// Highest building in each 512 m square, worked out once when somebody first flies near it.
+export class Skyline {
+  constructor(world) { this.w = world; this.m = new Map(); }
+  clear() { this.m.clear(); }
+  at(x, z) { const i = Math.floor(x / 512), j = Math.floor(z / 512), k = (i + 4096) * 8192 + j + 4096; let h = this.m.get(k); if (h === undefined) { h = -1; for (let a = 12; a < 512; a += 24) for (let b = 12; b < 512; b += 24) { const X = i * 512 + a, Z = j * 512 + b, r = this.w.roof(X, Z); if (r > h && r > this.w.ground(X, Z) + 9) h = r; } this.m.set(k, h); } return h; }
+}
+
+// Shared by everything that flies: speed, and not hitting the ground, houses or bridges.
+class Pilot {
+  constructor(u, g) { this.u = u; this.g = g; this.dir = u.fwd.clone(); this.want = 240; this.gl = 9; this.path = true; this.trigger = false; this.clock = (u.id * .37) % 1 * .05; this.phase = u.id * 2.399; this.up = 0; this.next = 0; this.gunDir = new Vector3(0, 0, -1); }
+  pace(v) { const c = this.u.f.ctl, d = v - this.u.f.tas; c.throttle = clamp(.62 + d * .02, 0, 1); c.burner = d > 38; c.brake = d < -45 ? 1 : 0; }
+  // Look along the present path and the wanted one; climb over what is in the way.
+  avoid(margin = 90) {
+    const { u, g, dir } = this, p = u.pos, v = u.vel, V = u.f.tas, w = g.world, S = g.skyline, A = u.acc; let need = -9, soon = 9, top = -9;
+    for (let i = 0; i < 9; i++) {
+      const t = .3 + i * .34 + i * i * .045, q = .5 * Math.min(t, 1.8) ** 2, x = p.x + v.x * t + A.x * q, z = p.z + v.z * t + A.z * q; let y = Math.max(w.ground(x, z), i % 2 ? S.at(x, z) : -1) + margin; if (t < 2.7 && y > top) top = y; let s = (y - p.y) / (V * t); if (s > need) { need = s; soon = t; }
+      if (i > 1) { const X = p.x + dir.x * V * t, Z = p.z + dir.z * V * t; y = Math.max(w.ground(X, Z), i % 2 ? -1 : S.at(X, Z)) + margin; s = (y - p.y) / (V * t); if (s > need) { need = s; soon = t; } }
+    }
+    const room = p.y - top + margin; if (room < 420 && dir.y < .1) { dir.y = Math.max(dir.y, .1 - (room - 120) / 1200); dir.normalize(); }       // no diving turns on the deck
+    // height a pull-out from this dive would cost, with a moment to roll upright first
+    const sink = Math.max(0, -v.y), n = Math.max(1.5, Math.min(6, u.f.gAvail * .72, u.f.spec.gMax * .75)), loss = sink * (.65 + .55 * (1 - u.up.y)) + V * V * (1 - Math.sqrt(Math.max(0, 1 - Math.min(1, sink * sink / (V * V))))) / ((n - 1) * 9.8);
+    if (sink > 6 && p.y - loss < top - margin * .5) { const h = Math.hypot(v.x, v.z) || 1; dir.set(v.x / h, .8, v.z / h).normalize(); this.path = true; this.gl = 9; this.trigger = false; this.low = true; return; }
+    if (g.time > this.next) { this.next = g.time + .16; t1.copy(p).addScaledVector(v, 1.7); if (p.y < 900 && w.hit(p, t1, null)) this.up = .9; }
+    if (this.up > 0) { this.up -= .05; need = Math.max(need, .8); }
+    if (need > dir.y) { const h = Math.hypot(dir.x, dir.z) || 1, y = Math.min(.97, need + .05), k = Math.sqrt(1 - Math.min(.94, y * y)) / h; dir.set(dir.x * k, y, dir.z * k).normalize(); this.path = true; if (soon < 2) this.gl = 9; this.low = true; if (V < 170) this.want = Math.max(this.want, 260); } else this.low = false;
+  }
+  fly() { const c = this.u.f.ctl; c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.gl; this.pace(this.want); }
+  // Hold a place next to a leader: steer for where the slot will be.
+  keep(L, x, y, z) { L.point(x, y, z, t1); const d = t1.distanceTo(this.u.pos); t2.copy(t1).addScaledVector(L.vel, 1.6).sub(this.u.pos); this.dir.copy(t2).normalize(); t3.copy(t1).sub(this.u.pos); const along = t3.dot(L.fwd); this.want = L.vel.length() + clamp(along * .22, -70, 130); this.path = true; this.gl = 6; return d; }
+}
+
+export class Fighter extends Pilot {
+  constructor(u, g, skill = 'regular', o = {}) {
+    super(u, g); this.s = { ...SKILL[skill], ...o }; u.gun = new Gun(u.kind === 'ace' ? 'ace' : 'viper'); u.missiles = this.s.missiles; u.flares = this.s.flares; this.state = 'patrol'; this.left = 0; this.t = 0; this.target = null; this.seen = 0; this.side = u.id % 2 ? 1 : -1; this.lock = 0; this.hold = 0; this.cool = 2 + g.rnd() * 3; this.shot = 6 + g.rnd() * 8; this.flareAt = 0; this.heed = 0; this.scan = 0; this.leader = o.leader || null; this.slot = o.slot || null; this.home = o.home || null; this.gunT = 0; this.rest = 0; this.ready = o.ready ?? true;
+  }
+  go(s, secs, say) { this.left = secs; if (this.state === s) return; this.u.intent = s; this.t = 0; this.state = s; if (say) this.g.onIntent?.(this.u, s); }
+  pick() {
+    const { u, g } = this; let best = null, score = 1e9; for (const q of g.units) { if (q.team === u.team || !q.alive || !q.f || q.kind === 'anvil' && u.team === 1) continue; let d = q.pos.distanceTo(u.pos); if (u.team === 1) { if (q.player) d *= .55; } else if (q.kind === 'wasp') d *= 1.6; else if (q.kind === 'anvil' || q.kind === 'howler') d *= 1.5; if (d < score) { score = d; best = q; } } this.target = score < (this.range || 14000) ? best : null;
+  }
+  // A missile on the way to me, the nearest one.
+  inbound() { let m = null, d = 5200; for (const q of this.g.weapons.missiles) if (q.on && q.target === this.u && q.dist < d) { d = q.dist; m = q; } return m; }
+
+  think(dt) {
+    const { u, g, s } = this, f = u.f, T0 = this.target; this.t += dt; this.left -= dt; this.scan -= dt; this.cool -= dt; this.shot -= dt; this.trigger = false; this.path = true; this.gl = s.g; const V = f.tas;
+    if (this.scan <= 0 || T0 && !T0.alive) { this.scan = .8 + g.rnd() * .6; this.pick(); }
+    const T = this.ready ? this.target : null, m = this.inbound(); if (m) this.heed += dt; else this.heed = 0;
+    if (m && this.heed > s.react && this.state !== 'defend') this.go('defend', 4, true);
+    if (!T && this.state !== 'defend') { this.g.director.leave(u); this.patrol(); this.lock = 0; this.avoid(); this.fly(); return; }
+    let d = 1e9, ata = 3, tca = 3, vc = 0; const to = t4; if (T) { to.copy(T.pos).sub(u.pos); d = to.length(); to.multiplyScalar(1 / d); ata = ang(u.fwd, to); tca = ang(T.fwd, to); vc = -((T.vel.x - u.vel.x) * to.x + (T.vel.y - u.vel.y) * to.y + (T.vel.z - u.vel.z) * to.z); }
+    // Someone is sitting behind me with the nose on me.
+    const hunted = T && d < 1500 && Math.PI - tca < .42 && ata > 1.1; if (hunted) this.seen += dt; else this.seen = Math.max(0, this.seen - dt * .5);
+    if (this.seen > s.react && this.cool <= 0 && this.state !== 'defend' && this.state !== 'break' && this.state !== 'reverse' && this.state !== 'extend') { this.side = u.right.dot(to) > 0 ? 1 : -1; this.go(V < 150 && s.tricks > .4 ? 'extend' : 'break', 2.4 + g.rnd() * 1.6, true); }
+
+    if (this.state === 'patrol') this.go('attack', 9);
+    switch (this.state) {
+      case 'defend': {                                                                        // across the missile's path, downhill, flares, engine back
+        const q = m || this.lastM; if (m) this.lastM = m; if (!m && this.left < 3) { this.go('attack', 8); break; }
+        if (q) { t1.copy(u.pos).sub(q.pos).normalize(); t2.crossVectors(t1, UP).normalize(); if (t2.dot(u.fwd) < 0) t2.negate(); const near = q.dist < 1100; if (near && s.tricks > .3) t2.addScaledVector(t1, -.75); t2.y += near ? .1 : -.28; this.dir.copy(t2).normalize(); this.gl = near ? 9 : s.g; this.want = near && q.T?.heat ? 200 : 330; if (u.flares > 0 && g.time > this.flareAt && q.dist < 2300) { this.flareAt = g.time + .38 + g.rnd() * .3; u.flares--; g.weapons.flare(u); g.sfx('flare', u.pos, .7); } } u.intent = 'defend'; if (this.left < 0) this.go('attack', 6); break; }
+      case 'break': {                                                                         // hardest turn into the attacker, then see who overshoots
+        t1.copy(u.right).multiplyScalar(this.side); t1.y = 0; t1.normalize(); this.dir.copy(to).addScaledVector(t1, 1.2); this.dir.y -= u.pos.y > 1200 ? .25 : 0; this.dir.normalize(); this.gl = 9; this.want = 250;
+        if (this.left < 0) { this.cool = 5 + g.rnd() * 5; this.seen = 0; if (s.tricks > .6 && vc > 40 && d < 700) this.go('reverse', 1.6); else this.go(V < 165 ? 'extend' : 'attack', 6); } break; }
+      case 'reverse': { t1.copy(u.right).multiplyScalar(-this.side); this.dir.copy(u.fwd).addScaledVector(t1, 1.4); this.dir.y += .2; this.dir.normalize(); this.gl = 9; this.want = 170; if (this.left < 0) this.go('attack', 8); break; }
+      case 'extend': {                                                                        // out of energy or out of ideas: unload, dive, come back faster
+        if (this.t < .3 || !this.flat) this.flat = true; this.dir.set(u.vel.x, 0, u.vel.z).normalize(); if (T) { t1.set(-to.x, 0, -to.z).normalize(); this.dir.addScaledVector(t1, .7); } this.dir.y = u.pos.y > 900 ? -.16 : .03; this.dir.normalize(); this.want = 400; this.gl = 3.5; if (this.left < 0 || (V > 330 && d > 2800)) { this.flat = false; this.go('attack', 9); } break; }
+      case 'yoyo': { this.dir.copy(to).addScaledVector(UP, 1.15).normalize(); this.want = 240; if (this.left < 0) this.go('attack', 8); break; }
+      case 'low': { this.dir.copy(to).addScaledVector(T.vel, .9 / Math.max(60, T.vel.length())); this.dir.y -= .22; this.dir.normalize(); this.want = 400; if (this.left < 0) this.go('attack', 8); break; }
+      default: this.fight(dt, T, d, ata, tca, vc, to);
+    }
+    if (T && this.state !== 'defend') { const close = d / Math.max(60, vc); if (vc > 0 && close < 1.5 && d < 700) { t1.copy(T.pos).addScaledVector(T.vel, close).sub(t2.copy(u.pos).addScaledVector(u.vel, close)); if (t1.length() < 55) { this.dir.copy(u.fwd).addScaledVector(u.right, (t1.dot(u.right) > 0 ? -1 : 1) * .9).addScaledVector(UP, .5).normalize(); this.path = true; this.gl = 9; this.trigger = false; } } }
+    this.avoid(this.state === 'defend' ? 60 : 90); this.fly();
+  }
+
+  fight(dt, T, d, ata, tca, vc, to) {
+    const { u, g, s } = this, V = u.f.tas, w = g.weapons, turn = g.director.join(u) || u.team === 0;
+    if (!turn) {                                                                               // not my turn: stay wide on the flank and high, ready to come in
+      const L = this.leader?.alive ? this.leader : null; t1.crossVectors(UP, to).normalize().multiplyScalar(this.side); const far = clamp((d - 2400) / 1600, -1, 1); this.dir.copy(to).multiplyScalar(far).addScaledVector(t1, 1.1); this.dir.y = clamp((T.pos.y + 450 - u.pos.y) / 1500, -.4, .4); this.dir.normalize(); this.want = 270; this.gl = 5; u.intent = 'flank'; this.hold = 0; this.lock = 0; return;
+    }
+    this.hold += dt; if (u.team === 1 && this.hold > 9 + s.bold * 12) { this.hold = 0; g.director.leave(u); this.go('extend', 4.5, true); return; }
+    // Seeker first, if there is something to shoot.
+    const M = MISSILES.sting; if (u.missiles > 0 && this.shot <= 0 && ata < M.cone * 1.3 && d > M.min + 200 && d < M.range * .8 && (tca < 1.2 || vc > 200)) { this.lock += dt / M.lock; if (T.player) g.painted(u, this.lock); if (this.lock >= 1 && (!T.player || g.director.mayShoot(T))) { this.lock = 0; this.shot = 13 + g.rnd() * 10; u.missiles--; g.director.shotAt = g.time; u.point(0, -.8, -1, t1); w.launch(u, 'sting', T, t1, u.fwd, 14); g.sfx('missile', u.pos, 1); g.onIntent?.(u, 'missile'); this.go('attack', 5); } } else this.lock = Math.max(0, this.lock - dt * 2);
+    if (V < 135 && tca > .6 && s.tricks > .3) { this.go('extend', 4.5, true); return; }
+    if (d < 1000 && vc > 130 && tca > .9 && ata < 1.1 && s.tricks > .4 && this.t > 1.5 && g.rnd() < .05) { this.go('yoyo', 1.9, true); return; }
+    if (tca < .8 && vc < -10 && d > 1000 && d < 2600 && s.tricks > .4 && u.pos.y > 700 && g.rnd() < .04) { this.go('low', 2.4, true); return; }
+    u.intent = d > 2600 ? 'intercept' : 'attack';
+    if (d > 2600) { const t = d / Math.max(200, V + 60); this.dir.copy(T.pos).addScaledVector(T.vel, Math.min(t, 7)).sub(u.pos); this.dir.y += 200; this.dir.normalize(); this.want = 340; return; }
+    const tof = lead(u.pos, u.vel, T, u.gun.t, t2);
+    if (ata < .7 && d < 1500 && tof > 0) {
+      this.gl = d < 1000 ? 9 : s.g + 1;
+      // nose on the lead point, with a wander that settles the longer it holds the target
+      this.path = false; this.gunT += dt; const e = s.err * (1 + 1.6 * Math.exp(-this.gunT / 1.6)) * (1 + .12 * Math.abs(T.f?.nz ?? 1)), p = this.phase + g.time; this.dir.copy(t2).addScaledVector(u.right, e * (Math.sin(p * 1.31) + .5 * Math.sin(p * 3.1))).addScaledVector(u.up, e * (Math.sin(p * 1.7 + 2) + .5 * Math.sin(p * 2.6))).normalize();
+      this.want = clamp((T.vel?.length() ?? 200) + (d - 420) * .16, 150, 360); this.rest -= dt; const on = ang(u.fwd, t2); if (this.rest < 0 && on < .012 + 9 / d + s.err && d < 1050) { this.trigger = true; if (this.rest < -s.burst) this.rest = .5 + g.rnd() * 1.1; } else if (this.rest < 0) this.rest = -.01;
+      if (d < 240 && vc > 20) this.go('extend', 2.2 + g.rnd());
+    } else {
+      this.gunT = 0; const lag = d < 900 && vc > 60 ? -.55 : tca < .7 ? .35 : 0; this.dir.copy(T.pos).addScaledVector(T.vel, lag).sub(u.pos).normalize(); this.want = d > 1500 ? 330 : clamp((T.vel?.length() ?? 200) + (d - 500) * .12, 165, 330);
+    }
+  }
+  patrol() {
+    const { u, g } = this, L = this.leader; u.intent = 'patrol'; this.state = 'patrol'; if (L?.alive && this.slot) { this.keep(L, ...this.slot); return; }
+    if (this.route) { const q = this.route[this.leg || 0]; t1.set(q[0], q[1], q[2]).sub(u.pos); if (t1.length() < 900) this.leg = ((this.leg || 0) + 1) % this.route.length; this.dir.copy(t1).normalize(); this.want = this.cruise || 230; this.gl = 4; return; }
+    const h = this.home; if (h) { t1.copy(h).sub(u.pos); const d = Math.hypot(t1.x, t1.z); t2.set(-t1.z, 0, t1.x).multiplyScalar(this.side / Math.max(1, d)); this.dir.copy(t1).multiplyScalar(clamp((d - 1500) / 1500, -.5, 1) / Math.max(1, d)).add(t2); this.dir.y = clamp((h.y - u.pos.y) / 800, -.35, .35); this.dir.normalize(); } else { this.dir.set(u.vel.x, clamp((1200 - u.pos.y) * .1, -30, 30), u.vel.z).normalize(); } this.want = 230; this.gl = 4;
+  }
+  // Every physics step: the gun follows the nose.
+  act(dt) { const u = this.u; u.point(.6, .2, -6, t1); if (u.gun && this.g.weapons.fire(u, u.gun, t1, u.fwd, u.vel, dt, this.trigger && u.alive)) { if (this.g.time > (this.bang || 0)) { this.bang = this.g.time + .11; this.g.fx.muzzle(t1, u.fwd); this.g.sfx(u.team ? 'enemygun' : 'gun', u.pos, .55); } } }
+}
+
+// Little drones that move as one animal: keep apart, fly along, stay together, then peel off and dive.
+export class Swarm {
+  constructor(g, units, o = {}) { this.g = g; this.units = units; this.goal = o.goal || null; this.radius = o.radius || 700; this.height = o.height || 380; this.every = o.every || 7; this.next = o.first ?? 10; this.guns = o.guns ?? .5; this.harm = o.harm ?? 1; this.onStrike = o.onStrike || (() => {}); this.t = 0; for (const u of units) { u.brain = new Pilot(u, g); u.brain.swarm = this; u.brain.think = () => {}; u.gun = new Gun('wasp'); u.brain.dive = false; u.brain.act = dt => { const b = u.brain; if (g.weapons.fire(u, u.gun, u.pos, b.gunDir, u.vel, dt, b.trigger && u.alive) && g.time > (b.bang || 0)) { b.bang = g.time + .2; g.sfx('enemygun', u.pos, .3); } }; } }
+  get left() { let n = 0; for (const u of this.units) if (u.alive) n++; return n; }
+  think(dt) {
+    const g = this.g, U = this.units, P = g.player, goal = this.goal; this.t += dt; this.next -= dt;
+    if (goal && this.next <= 0) { let b = null, best = 1e9; for (const u of U) if (u.alive && !u.brain.dive) { const d = u.pos.distanceTo(goal); if (d < best && d < this.radius * 2.6) { best = d; b = u; } } if (b) { b.brain.dive = true; b.intent = 'dive'; g.onIntent?.(b, 'dive'); this.next = this.every * (.7 + g.rnd() * .6); } else this.next = .5; }
+    for (let i = 0; i < U.length; i++) {
+      const u = U[i]; if (!u.alive) continue; const b = u.brain, p = u.pos; b.trigger = false; b.path = true; b.gl = 7;
+      if (b.dive && goal) { t1.copy(goal).sub(p); const d = t1.length(); if (d < 32) { u.hp = 0; u.alive = false; g.weapons.h.onKill(u, null, 'strike', p); this.onStrike(u, this.harm); continue; } b.dir.copy(t1).normalize(); b.want = 235; b.gl = 8; if (d > 420) b.avoid(35); b.fly(); u.f.ctl.burner = true; continue; }
+      let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0, n = 0;
+      for (let j = 0; j < U.length; j++) { const q = U[j]; if (j === i || !q.alive) continue; const x = p.x - q.pos.x, y = p.y - q.pos.y, z = p.z - q.pos.z, d2 = x * x + y * y + z * z; if (d2 > 160000) continue; n++; cx += q.pos.x; cy += q.pos.y; cz += q.pos.z; ax += q.vel.x; ay += q.vel.y; az += q.vel.z; if (d2 < 2500) { const k = 1 / Math.max(16, d2) * 60; sx += x * k; sy += y * k; sz += z * k; } }
+      const e = this.t * .5 + (i % 5) * 1.257; let gx, gy, gz;
+      if (goal) { const a = Math.atan2(p.z - goal.z, p.x - goal.x) + .5, r = this.radius * (.8 + .3 * Math.sin(e)); gx = goal.x + Math.cos(a) * r - p.x; gy = goal.y + this.height + 90 * Math.sin(e * 1.7) - p.y; gz = goal.z + Math.sin(a) * r - p.z; } else { gx = P.pos.x + P.vel.x * 2 - p.x; gy = P.pos.y + 60 * Math.sin(e) - p.y; gz = P.pos.z + P.vel.z * 2 - p.z; }
+      const gl = Math.hypot(gx, gy, gz) || 1; b.dir.set(gx / gl, gy / gl * 1.4, gz / gl).multiplyScalar(1.1); if (n) { b.dir.x += (cx / n - p.x) * .0024 + ax / n * .0045 + sx * .5; b.dir.y += (cy / n - p.y) * .0024 + ay / n * .003 + sy * .5; b.dir.z += (cz / n - p.z) * .0024 + az / n * .0045 + sz * .5; }
+      const px = P.pos.x - p.x, py = P.pos.y - p.y, pz = P.pos.z - p.z, pd = Math.hypot(px, py, pz); b.want = gl > 2200 ? 235 : 165;
+      if (P.alive && pd < 620 && ang(P.fwd, t1.set(-px, -py, -pz)) < .22) { t2.crossVectors(P.fwd, UP).normalize().multiplyScalar(i % 2 ? 1 : -1); b.dir.addScaledVector(t2, 1.6); b.dir.y += i % 3 - .9; b.want = 230; }       // scatter when aimed at
+      else if (P.alive && pd < 760 && this.guns > 0 && (i + (this.t * .4 | 0)) % 3 === 0) { b.dir.set(px, py, pz).normalize(); if (lead(p, u.vel, P, u.gun.t, b.gunDir) > 0 && ang(u.fwd, b.gunDir) < .2 && g.rnd() < this.guns) { const k = .014; b.gunDir.x += (g.rnd() - .5) * k * 2; b.gunDir.y += (g.rnd() - .5) * k * 2; b.gunDir.normalize(); b.trigger = true; } }
+      b.dir.normalize(); b.avoid(55); b.fly();
+    }
+  }
+}
+
+// A gun on a mount: follows the lead point as fast as it can turn, fires in bursts.
+class Mount {
+  constructor(x, y, z, type, facing, arc, o = {}) { this.at = [x, y, z]; this.gun = new Gun(type); this.face = facing; this.arc = arc; this.dir = new Vector3(0, 0, 1); this.err = o.err ?? .016; this.range = o.range ?? 1300; this.t = Math.random() * 2; this.on = 1.0; this.off = 1.5; this.phase = Math.random() * 9; this.part = o.part || null; this.rate = 1.6; this.hot = false; this.bang = 0; }
+  step(u, g, T, dt) {
+    let go = false; const P = this.part ? u.part(this.part) : null; if (u.alive && T?.alive && !P?.dead) {
+      u.point(...this.at, t1); const d = T.pos.distanceTo(t1); if (d < this.range * 1.25) { const tof = lead(t1, u.vel, T, this.gun.t, t2); if (tof > 0) { const f = this.face; t3.set(u.right.x * f[0] + u.up.x * f[1] - u.fwd.x * f[2], u.right.y * f[0] + u.up.y * f[1] - u.fwd.y * f[2], u.right.z * f[0] + u.up.z * f[1] - u.fwd.z * f[2]);
+        const e = this.err * (1 + .25 * Math.max(0, Math.abs(T.f?.nz ?? 1) - 1)), p = this.phase + g.time; t2.x += e * (Math.sin(p * 2.1) + .6 * Math.sin(p * 5.3)); t2.y += e * (Math.sin(p * 1.7 + 1) + .6 * Math.sin(p * 4.1)); t2.z += e * Math.cos(p * 2.4); t2.normalize(); const k = 1 - Math.exp(-dt * this.rate * 2.2); this.dir.lerp(t2, k).normalize();
+        this.t += dt; const c = this.t % (this.on + this.off); go = c < this.on && d < this.range && ang(t2, t3) < this.arc && ang(this.dir, t2) < .05; } }
+    }
+    if (g.weapons.fire(u, this.gun, t1, this.dir, u.vel, dt, go) && g.time > this.bang) { this.bang = g.time + .13; g.fx.muzzle(t1, this.dir); g.sfx('enemygun', u.pos, .6); }
+  }
+}
+
+// Four engines, three gun turrets, one idea: reach the city.
+export class Bomber extends Pilot {
+  constructor(u, g, o = {}) { super(u, g); this.goal = o.goal; this.route = o.route || []; this.leg = 0; this.cruise = o.speed || 205; this.alt = o.alt || 1150; this.dropped = false; this.onDrop = o.onDrop || (() => {}); this.turn = o.orbit || 0; const e = o.err ?? .015; this.mounts = [new Mount(0, 3.4, 8, 'turret', [0, 1, .5], 1.5, { err: e }), new Mount(0, .5, 19, 'turret', [0, 0, 1], .9, { err: e }), new Mount(0, -3.4, 4, 'turret', [0, -1, .3], 1.4, { err: e })]; u.intent = 'bombing run'; }
+  think() {
+    const { u, g } = this, q = this.route[this.leg] || this.goal; let x = q.x - u.pos.x, z = q.z - u.pos.z; const d = Math.hypot(x, z); this.dist = Math.hypot(this.goal.x - u.pos.x, this.goal.z - u.pos.z);
+    if (this.turn) { const k = clamp((d - this.turn) / this.turn, -1, 1); const X = x / d, Z = z / d; x = X * k - Z; z = Z * k + X; } else if (this.route[this.leg] && d < 900) this.leg++;
+    if (!this.turn && !this.dropped && this.dist < 700) { this.dropped = true; this.onDrop(u); this.goal = { x: u.pos.x + u.fwd.x * 40000, z: u.pos.z + u.fwd.z * 40000 }; }
+    const l = Math.hypot(x, z) || 1, dead = u.f.dmg.engine; this.dir.set(x / l, clamp((this.alt * (dead < .5 ? .6 : 1) - u.pos.y) / 1800, -.12, .12), z / l).normalize(); this.want = this.cruise * (.55 + .45 * dead); this.gl = 2; this.path = true; this.avoid(140); this.fly(); u.f.ctl.brake = 0;
+  }
+  act(dt) { for (let i = 0; i < 3; i++) this.mounts[i].step(this.u, this.g, this.g.player, dt); }
+}
+
+// Radar and missiles, on a ship or on a hill. It can only shoot at what it can see.
+export class Battery {
+  constructor(u, g, o = {}) {
+    this.u = u; this.g = g; this.route = o.route || null; this.leg = 0; this.speed = o.speed || 0; this.heading = o.heading || 0; this.lock = 0; this.cool = 4 + g.rnd() * 5; this.range = o.range || (u.k.ship ? 9000 : 7500); this.pause = o.pause || 11; this.see = 0; this.next = 0; this.left = 1e9; this.y = o.y || 0; this.sink = 0; this.seen = false; u.face(this.heading);
+    this.mounts = u.k.ship && u.kind === 'destroyer' ? [new Mount(0, 14, -28, 'ciws', [0, .7, -.7], 1.7, { err: .017, range: 1750, part: 'ciws_1' }), new Mount(0, 16, 20, 'ciws', [0, .7, .7], 1.7, { err: .017, range: 1750, part: 'ciws_2' })] : []; for (const m of this.mounts) { m.on = .9; m.off = 1.3; }
+  }
+  think(dt) {
+    const { u, g } = this, P = g.player, w = g.world; if (!u.alive) return;
+    if (this.route && this.speed) { const q = this.route[this.leg], x = q[0] - u.pos.x, z = q[1] - u.pos.z; if (Math.hypot(x, z) < 260) this.leg = (this.leg + 1) % this.route.length; let d = Math.atan2(x, -z) - this.heading; d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI; this.heading += clamp(d, -.022 * dt * 2, .022 * dt * 2); u.face(this.heading); u.vel.set(u.fwd.x * this.speed, 0, u.fwd.z * this.speed); }
+    const noRadar = u.part('radar')?.dead; if (g.time > this.next) { this.next = g.time + .22; const d = P.pos.distanceTo(u.pos); this.seen = P.alive && !noRadar && d < this.range && !w.hit(t1.copy(u.pos).setY(u.pos.y + (u.k.ship ? 30 : 7)), P.pos, null); this.d = d; }
+    const clutter = P.pos.y - w.ground(P.pos.x, P.pos.z) < 55 && this.d > 1500 ? .3 : 1; this.lock = clamp(this.lock + (this.seen ? dt / MISSILES.spike.lock * clutter : -dt * .8), 0, 1); this.cool -= dt; u.intent = this.lock > 0 ? 'tracking' : 'searching'; if (this.lock > .05) g.painted(u, this.lock);
+    if (this.lock >= 1 && this.cool <= 0 && this.d > MISSILES.spike.min && g.director.mayShoot(P)) {
+      let at = null; for (const n of ['launcher_1', 'launcher_2']) { const p = u.part(n); if (p && !p.dead) { at = p; if (g.rnd() < .5) break; } } if (u.kind === 'sam') at = u.parts[0]; if (!at) return;
+      this.cool = this.pause * (.8 + g.rnd() * .5); this.lock = .35; g.director.shotAt = g.time; u.point(at.x, at.y + 5, at.z, t1); t2.copy(P.pos).sub(t1).normalize(); t2.y = Math.max(.5, t2.y + .35); t2.normalize(); g.weapons.launch(u, 'spike', P, t1, t2, 35); g.fx.flash(t1, 60); g.fx.smoke(t1, t3.set(0, 6, 0), 5, 0); g.sfx('missile', u.pos, 1); g.onIntent?.(u, 'launch');
+    }
+    // point defence swats at missiles that come close
+    if (this.mounts.length && !noRadar) for (const m of g.weapons.missiles) if (m.on && m.team !== u.team && m.target === u && m.dist < 1500) for (const k of this.mounts) if (!u.part(k.part).dead && g.rnd() < dt * .16) { u.point(...k.at, t1); t2.copy(m.pos).sub(t1).normalize(); for (let i = 0; i < 6; i++) g.weapons.shell(u, k.gun.t, t1, t2, u.vel, i * .02, true); g.fx.explosion(m.pos, .4); g.weapons.lose(m, 'gun'); g.weapons.drop(m); g.onIntent?.(u, 'swat'); return; }
+  }
+  act(dt) { const u = this.u; if (u.vel.x || u.vel.z) { u.pos.x += u.vel.x * dt; u.pos.z += u.vel.z * dt; } if (u.alive) for (const m of this.mounts) m.step(u, this.g, this.g.player, dt); }
+}

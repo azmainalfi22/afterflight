@@ -1,6 +1,7 @@
 // Unpacks a region off the main thread: relief, land cover, street plan and
 // every building of a city as ready-to-upload vertex data.
 import { earcut } from '../../vendor/earcut.min.js';
+import { carve } from '../game/routes.js';
 
 const WORLD = 40960, HN = 2048, HMIN = -220, HSPAN = 3220, CHUNK = 1024;
 
@@ -92,7 +93,7 @@ onmessage = async ({ data: { id, base, name, city, mapSize, cars, bridges } }) =
   try {
     const [h, aux, d] = await Promise.all([pixels(base + (city ? `cities/${name}-h.png` : 'terrain/height.png')), pixels(base + (city ? `cities/${name}-a.webp` : 'terrain/aux.webp')), city ? unpack(base + `cities/${name}.bin.gz`) : null]);
     const H = new Float32Array(HN * HN); for (let i = 0; i < H.length; i++) H[i] = HMIN + (h[i * 4] * 256 + h[i * 4 + 1]) * (HSPAN / 65535); const out = { id, H, aux: new Uint8Array(aux.buffer) }, move = [H.buffer, aux.buffer];
-    if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; }   // take the knife edges off the ridges
+    if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; carve(H, n, WORLD); }   // take the knife edges off the ridges
     if (city) {
       const ground = (x, z) => { const u = Math.min(HN - 1, Math.max(0, Math.round((x / WORLD + .5) * HN - .5))), v = Math.min(HN - 1, Math.max(0, Math.round((z / WORLD + .5) * HN - .5))); return H[v * HN + u]; };
       const p = paint(d, mapSize), b = buildings(d, ground, bridges || []); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, ...b, cars: traffic(p.roads, ground, cars) }); move.push(p.map, out.roofs.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
