@@ -1,14 +1,32 @@
 // Puts models, exhaust, vapour and smoke on the units the simulation moves.
-import { Vector3, Quaternion, Euler, Object3D, Matrix4, InstancedMesh, TorusGeometry, MeshBasicMaterial, AdditiveBlending, Color, DynamicDrawUsage } from 'three';
+import { Vector3, Quaternion, Euler, Object3D, Group, Mesh, Matrix4, InstancedMesh, TorusGeometry, CylinderGeometry, IcosahedronGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, Color, DynamicDrawUsage } from 'three';
+import * as MODELS from './models.js';
 
-const v1 = new Vector3(), v2 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color();
-const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { sb3d: .46, viper: .5, wasp: .16, anvil: .62, missile: .11 }, HINGE = { rudder_l: 'y', rudder_r: 'y' };
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), m2 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color();
+const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { sb3d: .46, viper: .5, anvil: .62, missile: .11 };
+const { setSurfaces, setHeat, setNight } = MODELS;
 const MOVING = ['aileron_l', 'aileron_r', 'elevon_l', 'elevon_r', 'rudder_l', 'rudder_r', 'flap_l', 'flap_r', 'airbrake', 'vane_l', 'vane_r'];
+
+// Simple shapes with the right part names, for models that are not there yet.
+const box = (g, n, x, y, z, w, h, d, c, e = 0) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial({ color: c, roughness: .55, metalness: .5, emissive: e ? 0xff7a20 : 0, emissiveIntensity: e })); m.position.set(x, y, z); if (n) { const o = new Group(); o.name = n; o.position.set(x, y, z); m.position.set(0, 0, 0); o.add(m); g.userData.parts[n] = o; g.add(o); } else g.add(m); return m; };
+const STAND = {
+  hive(g) { box(g, '', 0, 0, 0, 44, 15, 104, 0x3a4046); box(g, '', 0, 8, -8, 20, 7, 62, 0x2c3136); box(g, '', 0, 0, 38, 92, 4, 30, 0x343a40); for (const [n, x, z] of [['bay_1', -15, -22], ['bay_2', 15, 2], ['bay_3', -15, 26]]) box(g, n, x, -7.6, z, 15, 3, 22, 0x101214, .1); for (const [n, x, y, z] of [['engine_1', -26, 1, 48], ['engine_2', 26, 1, 48], ['engine_3', -11, 4, 58], ['engine_4', 11, 4, 58]]) box(g, n, x, y, z, 9, 9, 16, 0x1c2024, 6); },
+};
+function stand(name) { const g = new Group(); g.name = name; g.userData.parts = {}; (STAND[name] || (q => box(q, '', 0, 0, 0, 6, 2, 9, 0x50565c)))(g); return g; }
+
+// Many copies of one small model in a couple of draw calls.
+class Flock {
+  constructor(src, cap) { this.n = 0; this.cap = cap; this.parts = []; src.updateMatrixWorld(true); const inv = new Matrix4().copy(src.matrixWorld).invert(); src.traverse(o => { if (!o.isMesh) return; const m = new InstancedMesh(o.geometry, o.material, cap); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.count = 0; this.parts.push({ m, k: new Matrix4().multiplyMatrices(inv, o.matrixWorld), same: false }); }); }
+  into(scene) { for (const p of this.parts) scene.add(p.m); return this; }
+  begin() { this.n = 0; }
+  put(m) { if (this.n >= this.cap) return; for (const p of this.parts) p.m.setMatrixAt(this.n, m2.multiplyMatrices(m, p.k)); this.n++; }
+  end() { for (const p of this.parts) { p.m.count = this.n; p.m.visible = this.n > 0; if (this.n) { p.m.instanceMatrix.clearUpdateRanges?.(); p.m.instanceMatrix.addUpdateRange?.(0, this.n * 16); p.m.instanceMatrix.needsUpdate = true; } } }
+}
 
 class Look {
   constructor(g, kind) {
-    const M = g.models, name = MODEL[kind] || kind, o = this.obj = M.make(name), P = this.parts = o.userData.parts || {}, fx = g.fx; this.kind = kind; this.fly = kind in NOZZLE; o.updateMatrixWorld(true); const at = n => P[n] ? P[n].getWorldPosition(new Vector3()).applyMatrix4(m1.copy(o.matrixWorld).invert()) : null; this.at = at;
-    this.moving = MOVING.filter(n => P[n]).map(n => ({ n, node: P[n], x: P[n].rotation.x, y: P[n].rotation.y, axis: HINGE[n] || P[n].userData.axis || 'x' }));
+    const M = g.models, name = MODEL[kind] || kind; let made; try { made = M.make(name); } catch { made = stand(name); } const o = this.obj = made, P = this.parts = o.userData.parts || {}, fx = g.fx; this.kind = kind; this.fly = kind in NOZZLE; o.updateMatrixWorld(true); const at = n => P[n] ? P[n].getWorldPosition(new Vector3()).applyMatrix4(m1.copy(o.matrixWorld).invert()) : null; this.at = at;
+    this.moving = MOVING.some(n => P[n]?.userData.axis); this.set = { pitch: 0, roll: 0, yaw: 0, flap: 0, brake: 0 };
     const jets = []; for (const n in P) if (/^nozzle/.test(n)) jets.push(at(n)); if (!jets.length && kind === 'missile') jets.push(new Vector3(0, 0, 1.5)); if (jets.length && NOZZLE[kind]) this.plume = fx.plume(o, jets, o.userData.nozzleRadius || NOZZLE[kind]);
     this.tips = [at('tip_l'), at('tip_r')]; if (kind === 'sb3d' || kind === 'viper' || kind === 'ace') { this.cone = fx.cone(o, kind === 'sb3d' ? 15 : 12); const s = this.tips; if (s[0] && s[1]) this.vap = fx.vapour(o, s.map(t => [new Vector3(t.x * .22, t.y, t.z - 4.5), new Vector3(t.x * .9, t.y, t.z)])); }
     this.trails = [null, null]; this.smoke = null; this.fire = null; this.lit = false;
@@ -27,27 +45,36 @@ export class Visuals {
 
   update(a, dt) {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
+    const S = this.flock ||= this.herd(), B = this.bolt ||= this.boltMesh(); S.near.begin(); S.far?.begin();
     for (const u of g.units) {
-      if (u.gone) continue; let l = this.used.get(u); if (!l) { l = this.take(u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
+      if (u.gone) continue; if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
       const o = l.obj, f = u.f; if (f) { o.position.copy(f.rPos); o.quaternion.copy(f.rQuat); } else { o.position.lerpVectors(u.prev, u.pos, a); o.quaternion.copy(u.quat); if (u.tilt) { e1.set(u.tilt.x, 0, u.tilt.z); o.quaternion.multiply(q1.setFromEuler(e1)); } if (u.spin) o.quaternion.multiply(q1.setFromAxisAngle(v1.set(.4, .8, .3).normalize(), g.time * u.spin)); }
       o.visible = !(u.player && g.rig.inside); const d2 = o.position.distanceToSquared(cam), near = d2 < 3.6e7;
       if (f) {
-        const s = f.surf, V = f.vapour; for (let i = 0; i < l.moving.length; i++) { const m = l.moving[i], r = m.n === 'airbrake' ? s.airbrake * -.9 : s[m.n]; m.node.rotation[m.axis] = m[m.axis] + r; }
+        const V = f.vapour; if (l.moving && near) { const s = l.set; s.pitch = f.de * 2; s.roll = f.da * 2.3; s.yaw = -f.dr * 2; s.flap = f.flp; s.brake = f.brk; setSurfaces(o, s); if (u.player || d2 < 4e5) setHeat(o, Math.max(f.power * .35, f.wetness)); }
         const on = u.alive ? 1 : 0; l.plume?.set(u.player && g.rig.inside ? 0 : f.power * on * (f.fuel > 0 ? 1 : 0), f.wetness * on); if (near) { l.cone?.set(V.cone); l.vap?.set(V.wing); }
-        if (l.tips[0] && u.kind !== 'wasp') for (let i = 0; i < 2; i++) { const want = near && V.tips > .12; if (want) { if (!l.trails[i]) l.trails[i] = fx.trail('contrail'); l.trails[i].push(v1.copy(l.tips[i]).applyQuaternion(o.quaternion).add(o.position), V.tips); } else if (l.trails[i]) { l.trails[i].end(); l.trails[i] = null; } }
+        if (l.tips[0]) for (let i = 0; i < 2; i++) { const want = near && V.tips > .12; if (want) { if (!l.trails[i]) l.trails[i] = fx.trail('contrail'); l.trails[i].push(v1.copy(l.tips[i]).applyQuaternion(o.quaternion).add(o.position), V.tips); } else if (l.trails[i]) { l.trails[i].end(); l.trails[i] = null; } }
       }
-      const hurt = !u.alive || u.burn || u.hp < u.max * .4 && u.team === 1; if (f && hurt && near && u.kind !== 'wasp') { if (!l.smoke) l.smoke = fx.trail('damage'); l.smoke.push(v1.copy(u.fwd).multiplyScalar(-u.radius * .55).add(o.position), u.alive ? .45 + .4 * (1 - u.hp / u.max) : 1); if (!u.alive || u.hp < u.max * .2) { if (!l.fire) l.fire = fx.trail('fire'); l.fire.push(v1, 1); } } else if (l.smoke && !hurt) { l.smoke.end(); l.smoke = null; }
+      const hurt = !u.alive || u.burn || u.hp < u.max * .4 && u.team === 1; if (f && hurt && near) { if (!l.smoke) l.smoke = fx.trail('damage'); l.smoke.push(v1.copy(u.fwd).multiplyScalar(-u.radius * .55).add(o.position), u.alive ? .45 + .4 * (1 - u.hp / u.max) : 1); if (!u.alive || u.hp < u.max * .2) { if (!l.fire) l.fire = fx.trail('fire'); l.fire.push(v1, 1); } } else if (l.smoke && !hurt) { l.smoke.end(); l.smoke = null; }
       if (u.k.ship && puff && near) { if (!u.alive || u.hp < u.max * .5) { const p = u.parts[1 + (g.tick >> 3) % (u.parts.length - 1)]; if (p.dead || !u.alive) { u.point(p.x, p.y, p.z, v1); if (fx.flame && g.rnd() < .5) fx.flame(v1, v2.set(2, 5, 1), 4); else fx.smoke(v1, v2.set(3, 7, 1), 7, .9); } } }
-      if (u.boss) this.fortress(u, l, puff, dt);
+      if (u.boss) this.fortress(u, l, puff, dt); else if (u.kind === 'hive') this.carrier(u, l, puff);
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
-    this.stepGates(dt);
+    S.near.end(); S.far?.end(); this.bolts(B, a); this.coreLights(dt); this.stepGates(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
   }
+  herd() { const g = this.g, M = g.models, mk = n => { try { return M.make(n); } catch { return null; } }; const near = new Flock(mk('wasp') || stand('wasp'), 128).into(g.engine.scene), far = mk('wasp_lod'); return { near, far: far && M.has && far.children.length && !/Cone/.test(far.children[0].geometry?.type || '') ? new Flock(far, 128).into(g.engine.scene) : null }; }
+  boltMesh() { const mk = (r, l, c) => { const m = new InstancedMesh(new CylinderGeometry(r, r * .4, l, 6, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: new Color().setRGB(...c), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 160); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.count = 0; this.g.engine.fx.add(m); return m; }; return [mk(.42, 30, [2.5, 16, 34]), mk(.15, 22, [60, 90, 120])]; }
+  bolts(B, a) { let n = 0; for (const b of this.g.nova.bolts) { if (!b.on) continue; v1.lerpVectors(b.prev, b.pos, a); q1.setFromUnitVectors(v3.set(0, 0, -1), v2.copy(b.vel).normalize()); m1.compose(v1, q1, ONE); B[0].setMatrixAt(n, m1); B[1].setMatrixAt(n++, m1); } for (const m of B) { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; } }
+  // Power cores: a turning crystal with its own light.
+  core(c) { if (this.g.fx.core) return; const o = c.obj = (this.spare ||= []).pop() || new Mesh(new IcosahedronGeometry(5, 0), new MeshBasicMaterial({ toneMapped: false })); o.material.color.setRGB(...({ repair: [6, 26, 9], missiles: [30, 18, 4], nova: [6, 20, 40] })[c.kind]); this.g.engine.scene.add(o); }
+  coreOff(c) { if (c.obj) { c.obj.removeFromParent(); this.spare.push(c.obj); c.obj = null; } }
+  coreLights(dt) { for (const c of this.g.nova.cores) if (c.obj) { c.obj.position.copy(c.pos); c.obj.rotation.set(c.t * 1.3, c.t * 2.1, 0); c.obj.scale.setScalar(1 + .15 * Math.sin(c.t * 6)); } }
   fortress(u, l, puff, dt) {
     const g = this.g, B = u.brain, P = l.parts; if (P.shield) { P.shield.visible = B.shield > 0; } for (const p of u.parts) { const n = P[p.name]; if (!n) continue; if (p.dead && n.visible && p.name[0] === 't') n.visible = false; else if (!p.dead && !n.visible) n.visible = true; if (p.dead && puff && g.rnd() < .35) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.8), 6); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.8), 6, .8); } }
     if (P.core && B.phase === 2) { const k = 1 + .06 * Math.sin(g.time * (B.mode === 'wind' ? 30 : 8)) + B.glow * .1; P.core.scale.setScalar(k); if (puff && B.glow > .3) { const c = B.core; g.fx.flash(u.point(c.x, c.y, c.z, v1), 30 * B.glow); } }
   }
+  carrier(u, l, puff) { const g = this.g, B = u.brain, P = l.parts; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i], n = P[p.name]; if (i && p.dead && puff && g.rnd() < .5) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.6), 5); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.6), 5, .8); } if (!n || p.name[0] !== 'b') continue; const open = B.open >= 0 && B.bays[B.open] === p && u.alive; n.traverse(o => { if (o.isMesh && o.material.emissive) { if (!o.userData.own) { o.userData.own = true; o.material = o.material.clone(); o.material.emissive.set(0xff7a20); } o.material.emissiveIntensity = open ? 14 + 6 * Math.sin(g.time * 9) : .05; } }); } }
   missile(m) { m.obj = this.take('missile'); m.obj.obj.position.copy(m.pos); }
   missileEnd(m) { if (m.obj) { m.obj.rest(); this.shelf.missile.push(m.obj); m.obj = null; } }
   meteor(u) { const l = this.used.get(u) || this.take('meteor'); this.used.set(u, l); u.look = l; l.obj.scale.setScalar(u.scale || 1); l.rock = this.g.fx.meteor?.(u.pos, u.vel, .5 * (u.scale || 1), 12) || null; }
