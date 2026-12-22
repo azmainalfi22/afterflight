@@ -12,7 +12,7 @@ export function bossUnit(model, scale = 1) {
   const P = model.userData.parts || {}, at = o => { model.updateMatrixWorld(true); return o.getWorldPosition(new Vector3()).applyMatrix4(M.copy(model.matrixWorld).invert()); }, S = model.userData.size || { x: 190, y: 46, z: 300 }, parts = [['hull', 0, 0, 0, S.x * .30, S.y * .32, S.z * .42, 0, 1], ['wings', 0, 0, S.z * .06, S.x * .5, S.y * .14, S.z * .20, 0, 1]];
   for (const n in P) { if (!/^(turret|bay)_\d+$|^core$/.test(n)) continue; const v = at(P[n]), k = n === 'core' ? 15 : n[0] === 't' ? 8 : 13; parts.push([n, v.x, v.y, v.z, k, n[0] === 'b' ? 8 : k, k, 1, 1]); }
   const u = new Unit('viper', 1, { spec: null, name: 'Obsidian', hp: 1e9, radius: Math.hypot(S.x, S.y, S.z) * .52, parts, heat: 3, rcs: 60, score: 5000 }); u.kind = 'obsidian'; u.boss = true; u.span = S.x; u.long = S.z;
-  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 4600 * scale : p.name[0] === 't' ? 210 * scale : p.name[0] === 'b' ? 330 * scale : 1e9; p.hp0 = p.max; } return u;
+  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 4600 * scale : p.name[0] === 't' ? 250 * scale : p.name[0] === 'b' ? 400 * scale : 1e9; p.hp0 = p.max; } return u;
 }
 
 export class Obsidian {
