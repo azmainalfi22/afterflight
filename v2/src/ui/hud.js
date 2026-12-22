@@ -9,9 +9,10 @@ import { store } from './store.js';
 import { Screens } from './screens.js';
 
 const TAU = Math.PI * 2, D2R = Math.PI / 180, { min, max, abs, sin, cos, tan, round, floor, hypot, PI, atan2, sqrt } = Math;
+const people = n => n >= 1e9 ? `${+(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : `${Math.round(n / 1000) * 1000}`.replace(/(\d)(?=(\d{3})+$)/g, '$1,');
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
 export const COLOURS = { green: [104, 255, 150], amber: [255, 190, 92], blue: [140, 216, 255], white: [240, 246, 244] };
-const RED = [255, 92, 74], FOE = [255, 104, 80], AMBER = [255, 196, 84], WHITE = [238, 243, 245], rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const RED = [255, 92, 74], FOE = [255, 104, 80], AMBER = [255, 196, 84], WHITE = [238, 243, 245], NOVA = [150, 226, 255], rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 export const UNITS = {
   aviation: { v: 1.943844, h: 3.28084, d: 1 / 1852, vn: 'kt', hn: 'ft', dn: 'nm', vMinor: 10, vMajor: 50, hMinor: 100, hMajor: 500, low: 1500 },
   metric: { v: 3.6, h: 1, d: .001, vn: 'km/h', hn: 'm', dn: 'km', vMinor: 20, vMajor: 100, hMinor: 50, hMajor: 200, low: 450 },
@@ -51,13 +52,13 @@ class Sheet {
 export class Hud {
   constructor(canvas = document.getElementById('hud'), { input = null } = {}) {
     this.canvas = canvas; this.c = canvas.getContext('2d'); this.input = input; this.sheets = new Map(); this.labels = new Map(); this.ink = new Ink(); this.dim = new Ink(); this.red = new Ink(); this.hot = new Ink(); this.pale = new Ink();
-    this.buf = new Uint8Array(16); this.o = { x: 0, y: 0 }; this.t = 0; this.acc = 0; this.v0 = -1; this.gk = 0; this.hurtK = 0; this.radioT = 0; this.radioA = 0; this.comboK = 0; this.combo = 0; this.vignettes = true; this.fade = 0;
+    this.buf = new Uint8Array(16); this.o = { x: 0, y: 0 }; this.t = 0; this.acc = 0; this.v0 = -1; this.gk = 0; this.hurtK = 0; this.radioT = 0; this.radioA = 0; this.comboK = 0; this.combo = 0; this.vignettes = true; this.lost = 1; this.cityK = 0; this.cityWas = 1; this.safeTxt = ''; this.safeN = -1; this.fullK = 0;
     this.display = new Screens(); this.screens = this.display.canvases; this.dirty = -1;
     this.resize(); addEventListener('resize', () => this.resize()); document.fonts?.load('700 16px "B612 Mono"').then(() => Promise.all(['16px "B612 Mono"', '16px B612', '700 16px B612'].map(f => document.fonts.load(f)))).then(() => { this.sheets.clear(); this.labels.clear(); }).catch(() => {});
     store.onSetting(k => { if (k === 'hud') { this.sheets.clear(); this.labels.clear(); } });
   }
   resize(w = innerWidth, h = innerHeight, dpr = min(devicePixelRatio || 1, 2)) {
-    this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = round(w * dpr); this.canvas.height = round(h * dpr); this.sheets.clear(); this.labels.clear(); const c = this.c, r = hypot(w, h) / 2;
+    this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = round(w * dpr); this.canvas.height = round(h * dpr); this.sheets.clear(); this.labels.clear(); const c = this.c, r = hypot(w, h) / 2, cs = getComputedStyle(document.documentElement); this.sl = parseFloat(cs.getPropertyValue('--safe-l')) || 0; this.sr = parseFloat(cs.getPropertyValue('--safe-r')) || 0;                  // rounded corners and camera notches
     const g = (a, b, col) => { const q = c.createRadialGradient(w / 2, h / 2, r * a, w / 2, h / 2, r * b); q.addColorStop(0, rgb(col, 0)); q.addColorStop(1, rgb(col, 1)); return q; }; this.vHurt = g(.45, 1.05, [150, 12, 4]); this.vG = g(.18, .85, [0, 0, 0]); this.vRed = g(.3, 1, [120, 0, 0]);
   }
 
@@ -70,8 +71,8 @@ export class Hud {
   dec(f, v, places, x, y, align = 0, digits = 1, sep = false) {
     const b = this.buf, neg = v < 0; let q = round(abs(v) * 10 ** places), n = 0, k = 0; if (!(q < 1e9)) q = 0;
     do { if (places && k === places) b[n++] = 46; else if (sep && k > places && (k - places) % 3 === 0) b[n++] = 44; b[n++] = 48 + q % 10; q = floor(q / 10); k++; } while (q > 0 || k < digits + places); if (neg) b[n++] = 45;
-    const a = f.adv; let w = n * a; for (let i = 0; i < n; i++) if (b[i] === 46 || b[i] === 44) w -= a * .42; x -= align < 0 ? 0 : align ? w : w / 2;
-    for (let i = n - 1; i >= 0; i--) { const p = b[i] === 46 || b[i] === 44; f.put(this.c, b[i], p ? x - a * .21 : x, y); x += p ? a * .58 : a; } return x;
+    const a = f.adv; let w = n * a; for (let i = 0; i < n; i++) if (b[i] === 46 || b[i] === 44) w -= a * .5; x -= align < 0 ? 0 : align ? w : w / 2;
+    for (let i = n - 1; i >= 0; i--) { const p = b[i] === 46 || b[i] === 44; f.put(this.c, b[i], p ? x - a * .25 : x, y); x += p ? a * .5 : a; } return x;
   }
   // Proportional text (names, sentences): drawn once, kept as a picture. Returns { w, h }.
   label(str, size, x, y, align = 0, col = WHITE, bold = false, alpha = 1, wrap = 0) {
@@ -96,8 +97,9 @@ export class Hud {
     if (mode === 'cine') { this.radio(s, dt); return; }
     this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch && H <= 560; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);
     if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
-    this.helmet(s, dt); this.edges(s, dt); this.radio(s, dt);
+    this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); this.radio(s, dt);
   }
+  clear() { const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); }
 
   // Which way is up on screen, and how many pixels one radian is, both measured at the nose.
   frame(s) {
@@ -214,7 +216,7 @@ export class Hud {
   }
   // Bottom right: what is left. Shapes first, numbers second.
   stores(s, k, S, f, F) {
-    const { c, W, H, ink, dim } = this, up = this.touch ? H * .02 + k * 5.2 : 0, R = this.touch ? W - k * 1.2 : W - 26 * this.k, w = k * 12; let y = this.touch ? up + k * 2 : H - 26 * this.k - k * 7.2;
+    if (this.phone) return; const { c, W, H, ink, dim } = this, up = this.touch ? H * .02 + k * 5.2 : 0, R = W - this.sr - (this.touch ? k * 1.2 : 26 * this.k), w = k * 12; let y = this.touch ? up + k * 2 : H - 26 * this.k - k * 7.2;
     this.label('Gun', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); this.int(s.ammo < 60 ? this.sheet(max(13, k * 1.3), AMBER) : F, s.ammo, R, y, 1); y += k * .95; dim.line(R - w, y, R, y); if (s.heat > .01) { c.fillStyle = s.heat > .8 ? 'rgb(255,110,80)' : this.css; c.fillRect(R - w, y - 1.5, w * min(1, s.heat), 3); }
     y += k * 1.3; this.label('Missiles', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); const n = min(8, s.maxMissiles || max(4, s.missiles)); for (let i = 0; i < n; i++) { const x = R - (n - 1 - i) * k * .72 - k * .3, on = i < s.missiles, q = on ? ink : dim; q.line(x, y - k * .6, x, y + k * .5); if (on) { q.line(x - k * .2, y + k * .55, x, y + k * .2); q.line(x + k * .2, y + k * .55, x, y + k * .2); } }
     y += k * 1.45; this.label('Flares', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); this.int(s.flares < 5 ? this.sheet(max(11, k), AMBER) : f, s.flares, R, y, 1);
@@ -223,25 +225,65 @@ export class Hud {
   }
   // Bottom left: radar seen from above, nose up.
   scope(s, k, small) {
-    const { c, W, H, dim } = this, r = small ? k * 3.9 : 62 * this.k, x = small ? 16 + r : 26 * this.k + r, y = small ? 12 + r : H - 26 * this.k - r, range = s.radarRange || 12000; this.scopeBox = small ? x + r : 0; c.globalAlpha = .3; c.fillStyle = '#04120c'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1;
+    const { c, W, H, dim } = this, r = small ? k * 3.9 : 62 * this.k, x = this.sl + (small ? 16 + r : 26 * this.k + r), y = small ? 12 + r : H - 26 * this.k - r, range = s.radarRange || 12000; this.scopeBox = small ? x + r : 0; c.globalAlpha = .3; c.fillStyle = '#04120c'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1;
     dim.arc(x, y, r); dim.arc(x, y, r * .5); dim.line(x, y, x - r * .5, y - r * .866); dim.line(x, y, x + r * .5, y - r * .866); this.ink.line(x, y - k * .35, x - k * .28, y + k * .3); this.ink.line(x, y - k * .35, x + k * .28, y + k * .3); this.blips(c, s, x, y, r, range, k * .2);
   }
   blips(c, s, x, y, r, range, q) { const a = s.radar || []; for (let i = 0; i < a.length; i++) { const b = a[i], d = hypot(b.dx, b.dz), m = d > range ? .97 : d / range, X = x + b.dx / (d || 1) * m * r, Y = y - b.dz / (d || 1) * m * r, k = b.kind; c.fillStyle = k === 'missile' ? 'rgb(255,214,90)' : k === 'friend' ? 'rgb(140,216,255)' : k === 'goal' ? this.css : 'rgb(255,112,86)'; const z = k === 'boss' || k === 'destroyer' ? q * 1.8 : k === 'missile' ? q * .6 : q; if (k === 'destroyer' || k === 'sam') c.fillRect(X - z, Y - z, z * 2, z * 2); else { c.beginPath(); c.arc(X, Y, z * 1.1, 0, TAU); c.fill(); } } }
 
   // --- screen edges, both views: objective, score, boss, transit -----------------------------------------------------------
   edges(s, dt) {
-    const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone && s.mode === 'chase', x = small ? (this.scopeBox || 0) + 14 : pad, o = s.objective;
+    const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone && s.mode === 'chase', x = small ? (this.scopeBox || 0) + 14 : pad + this.sl, o = s.objective;
     if (o) { let y = pad + k * .4; const room = small ? W * .37 - x - 8 : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86, room); y += m.h; } if (o.total > 1) { const n = min(o.total, 12), w = min(16 * K, 150 * K / n), g = 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, 4 * K); } } }
-    if (s.score !== undefined) { const X = this.phone ? W - 118 : W - pad; this.int(this.sheet(max(14, 20 * K), WHITE), s.score, X, pad + k * .5, 1, 1, true); if (s.combo > 1) { if (s.combo !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(12, 15 * K) * (1 + (this.calm ? 0 : this.comboK * .3)); this.text(this.sheet(round(z), AMBER), '×' + s.combo, X, pad + k * 2.1, 1); } this.combo = s.combo; }
+    let X = W - this.sr - (this.phone ? 118 : pad), y = this.phone ? 9 : pad;
+    // The city: how much of it still stands, and who is safe in it. What was just lost stays red for a moment.
+    if (s.city) {
+      const C = s.city, v = clamp(C.integrity, 0, 1), w = this.phone ? 118 : 190 * K; if (this.cityName !== C.name) { this.cityName = C.name; this.cityWas = this.lost = v; } if (v < this.cityWas - .001) this.cityK = 1; this.cityWas = v; this.lost += (v - this.lost) * min(1, dt * (this.cityK > .6 ? 0 : 2.2)); this.cityK = max(0, this.cityK - dt * .8);
+      const n = Math.round((C.people || 0) * v / 1e4); if (n !== this.safeN) { this.safeN = n; this.safeTxt = people((C.people || 0) * v) + ' safe'; }
+      this.label(C.name, k, X, y + k * .4, 1, WHITE, true); y += k * 1.15; const h = 6 * K, x0 = X - w; c.globalAlpha = .4; c.fillStyle = '#04120c'; c.fillRect(x0 - 1, y - 1, w + 2, h + 2); c.globalAlpha = 1; c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x0, y, w, h); c.fillStyle = 'rgb(255,92,74)'; c.fillRect(x0, y, w * max(v, this.lost), h); c.fillStyle = v < .3 ? 'rgb(255,146,84)' : v < .6 ? 'rgb(255,206,110)' : 'rgb(238,243,245)'; c.fillRect(x0, y, w * v, h); y += h + k * .8; this.label(this.safeTxt, k * .84, X, y, 1, this.cityK > .05 ? RED : WHITE, false, .9); y += k * .95;
+    }
+    if (s.score !== undefined) {
+      this.int(this.sheet(max(14, (s.city ? 16 : 20) * K), WHITE), s.score, X, y + k * .5, 1, 1, true); const C = s.combo, n = typeof C === 'number' ? C : C?.n || 0;
+      if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(13, (15 + min(n, 10)) * K) * (1 + (this.calm ? 0 : this.comboK * .3)); if (this.phone) this.text(this.sheet(15, AMBER), '×' + n, X - 66, y + k * .5, 1); else this.text(this.sheet(round(z), AMBER), '×' + n, X, y + k * 1.4 + z * .55, 1); if (C.left !== undefined && !this.phone) { const w = 74 * K; c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - w, y + k * 1.55 + z * 1.15, w, 3 * K); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - w * clamp(C.left, 0, 1), y + k * 1.55 + z * 1.15, w * clamp(C.left, 0, 1), 3 * K); } } this.combo = n; this.rightY = y + k * 4;
+    }
     const top = s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
-    if (b) { const w = min(W * .36, 520 * K), y = top + k * 1.5, n = b.phases || 1, g = 4, seg = (w - g * (n - 1)) / n, left = (b.phase ?? 0); this.label(b.name, k * .95, W / 2, top + k * .3, 0, WHITE, true); for (let i = 0; i < n; i++) { const X = W / 2 - w / 2 + i * (seg + g), v = i < n - 1 - left ? 1 : i === n - 1 - left ? clamp(b.hp, 0, 1) : 0; c.fillStyle = 'rgba(6,16,20,.55)'; c.fillRect(X - 1, y - 1, seg + 2, 8 * K + 2); c.fillStyle = 'rgba(255,120,92,.25)'; c.fillRect(X, y, seg, 8 * K); c.fillStyle = 'rgb(255,120,92)'; c.fillRect(X, y, seg * v, 8 * K); } }
+    if (b) { const w = min(W * .36, 520 * K), y = top + k * 1.5, n = b.phases || 1, g = 4, seg = (w - g * (n - 1)) / n, left = max(0, (b.phase ?? 1) - 1); this.label(b.name, k * .95, W / 2, top + k * .3, 0, WHITE, true); for (let i = 0; i < n; i++) { const X = W / 2 - w / 2 + i * (seg + g), v = i < n - 1 - left ? 1 : i === n - 1 - left ? clamp(b.hp, 0, 1) : 0; c.fillStyle = 'rgba(6,16,20,.55)'; c.fillRect(X - 1, y - 1, seg + 2, 8 * K + 2); c.fillStyle = 'rgba(255,120,92,.25)'; c.fillRect(X, y, seg, 8 * K); c.fillStyle = 'rgb(255,120,92)'; c.fillRect(X, y, seg * v, 8 * K); } }
     const t = s.transit; if (t) { const w = min(W * .3, 380 * K), y = top + k * (b ? 3.4 : .8), X = W / 2 - w / 2, p = clamp(t.progress, 0, 1); this.dim.dashes(X + w * p, y, X + w, y, 14); this.pale.line(X, y, X + w * p, y); this.pale.arc(X, y, 3); this.pale.arc(X + w, y, 3); this.pale.line(X + w * p + 7, y, X + w * p - 5, y - 6); this.pale.line(X + w * p + 7, y, X + w * p - 5, y + 6); this.dim.flush(c, this.css, 1.4, .8, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6, 1, .5); this.label(t.from, k * .88, X - 10, y, 1, WHITE); this.label(t.to, k * .88, X + w + 10, y, -1, WHITE); }
+  }
+
+  // The heroic weapons, bottom right in both views: blaster heat, the Nova drive in eight cells of one second each, and help.
+  power(s, dt) {
+    const B = s.blaster, N = s.nova, G = s.gift; this.input?.power?.(N ? (N.on ? 0 : N.fill) : 0, !!G?.ready, s.ammo, s.missiles, s.flares); if (this.phone) this.bars(s); if (!B && !N) return;
+    const { c, W, H, dim } = this, K = this.k, k = 14 * K, w = this.phone ? 116 : k * 12, R = W - this.sr - (this.phone ? 14 : 26 * K), small = max(10.5, k * .86); let y = this.phone ? 116 : H - 26 * K - (s.mode === 'chase' ? k * 8.9 : 6);
+    const key = a => { const n = this.input?.label?.(a); return n && this.device !== 'touch' ? n : ''; };
+    if (N) {
+      const on = N.on, n = 8, g = 3 * K, cw = (w - g * (n - 1)) / n, h = 9 * K, v = on ? clamp(N.left / 8, 0, 1) : clamp(N.fill, 0, 1), full = !on && v >= 1; this.fullK = full ? this.fullK + dt : 0; y -= h;
+      for (let i = 0; i < n; i++) { const f = clamp(v * n - i, 0, 1), x = R - w + i * (cw + g); c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, cw + 2, h + 2); c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(x, y, cw, h); if (f > 0) { c.fillStyle = full && !this.calm && (this.fullK * 9 | 0) % 14 === i ? '#ffffff' : 'rgb(150,226,255)'; c.fillRect(x, y, cw * f, h); } }
+      y -= k * .85; this.label(full ? 'Nova drive ready' : on ? 'Nova drive' : 'Nova', small, R - w, y, -1, full || on ? NOVA : WHITE, full || on, full || on ? 1 : .8); if (full) this.keycap(key('nova'), R, y, small); y -= k * 1.1;
+    }
+    if (B) {
+      const jam = B.jam, v = clamp(B.heat, 0, 1); y -= 3 * K; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(R - w - 1, y - 1, w + 2, 3 * K + 2); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(R - w, y, w, 3 * K); c.fillStyle = jam ? 'rgb(255,92,74)' : v > .7 ? 'rgb(255,196,84)' : 'rgb(150,226,255)'; c.fillRect(R - w, y, w * v, 3 * K); y -= k * .85; if (!this.phone) this.label('Blaster', small, R - w, y, -1, WHITE, false, .8); if (jam) this.label('cooling', small, R, y, 1, RED, true); y -= k * 1.35;
+      // Charge: a ring closing around the sight. It has to be where the eye already is.
+      if (B.charge > .02) { const p = s.aim || s.bore, r = 21 * K, q = clamp(B.charge, 0, 1), a = -PI / 2; this.pale.arc(p.x, p.y, r, a, a + q * TAU); if (q >= 1) for (let i = 0; i < 4; i++) { const b = i * PI / 2 + PI / 4 + (this.calm ? 0 : this.t * 2.2); this.pale.line(p.x + cos(b) * r * 1.15, p.y + sin(b) * r * 1.15, p.x + cos(b) * r * 1.5, p.y + sin(b) * r * 1.5); } this.pale.flush(c, 'rgb(150,226,255)', (q >= 1 ? 3 : 2.2) * max(1, K), 1, 1.6); }
+    }
+    if (G && !this.phone) { this.label(G.name, small, R - w, y, -1, G.ready ? this.col : WHITE, G.ready, G.ready ? 1 : .5); if (G.ready) this.keycap(key('gift'), R, y, small); else this.label('used', small, R, y, 1, WHITE, false, .5); }
+    // Eight seconds, along the lower edge of the picture: it closes from both sides.
+    if (N?.on) { const v = clamp(N.left / 8, 0, 1), h = 5 * K; c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(0, H - h, W, h); c.fillStyle = 'rgb(190,240,255)'; c.fillRect(W / 2 * (1 - v), H - h, W * v, h); }
+  }
+  bars(s) { const c = this.c, w = 116, x = this.W - this.sr - 14 - w, y = 64; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, w + 2, 13); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x, y, w, 11); c.fillStyle = 'rgb(140,216,255)'; c.fillRect(x, y, w * clamp(s.shield ?? 0, 0, 1), 4); c.fillStyle = s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)'; c.fillRect(x, y + 5, w * clamp(s.hp, 0, 1), 6); }
+  keycap(t, x, y, size) { if (!t) return; const c = this.c, m = this.measure(t, size, 0), w = m.w + size * .7; c.fillStyle = 'rgba(8,20,28,.6)'; c.strokeStyle = 'rgba(238,243,245,.8)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x - w, y - size * .72, w, size * 1.4, 3); c.fill(); c.stroke(); this.label(t, size, x - w / 2, y, 0, WHITE, true); }
+
+  // The one thing that may come near the middle: what is about to happen, and how long there is to stop it.
+  clock(s, dt) {
+    const T = s.threat; if (!T) { this.clockA = 0; return; } this.clockA = min(1, (this.clockA || 0) + dt * 5);
+    const { c, W, H } = this, K = this.k, left = max(0, T.left), hot = left < 15, beat = left % 1, z = round((hot ? 40 : 30) * K * (hot && !this.calm ? 1 + .10 * beat * beat * beat : 1)), f = this.sheet(max(this.phone ? 22 : 24, z), hot ? RED : WHITE), k = max(12, 15 * K); let y = s.mode === 'chase' ? (this.phone ? 50 : 98 * K) : (this.phone ? 8 : 26 * K); if (s.boss) y += 44 * K; if (s.transit) y += 26 * K;
+    c.globalAlpha = this.clockA; y += k * .6; this.label(T.title, k, W / 2, y, 0, WHITE, true, this.clockA); y += k * .7 + f.size * .72; const t = Math.ceil(left - .001), m = floor(t / 60), r = t % 60, a = f.adv, x = W / 2 - a * (m > 9 ? 2.3 : 1.8); if (hot && left < 10) this.dec(f, left, 1, W / 2, y); else { const e = this.int(f, m, x, y, -1); f.put(c, 58, e - a * .27, y); this.int(f, r, e + a * .46, y, -1, 2); }
+    const w = 190 * K, v = clamp(left / (T.total || 60), 0, 1); y += f.size * .72; c.globalAlpha = .45 * this.clockA; c.fillStyle = '#04120c'; c.fillRect(W / 2 - w / 2 - 1, y - 1, w + 2, 3 * K + 2); c.globalAlpha = this.clockA; c.fillStyle = hot ? 'rgb(255,92,74)' : 'rgb(238,243,245)'; c.fillRect(W / 2 - w / 2 * v, y, w * v, 3 * K); c.globalAlpha = 1;
   }
 
   // Radio captions: who, then what, on a plate dark enough to read over anything.
   radio(s, dt) {
     const r = s.radio, on = r && store.settings.captions; if (on && (r.id !== this.rid || r.text !== this.rtext)) { this.rid = r.id; this.rtext = r.text; this.rwho = r.who; } this.radioA = clamp(this.radioA + (on ? dt * 6 : -dt * 4), 0, 1); if (this.radioA <= 0 || !this.rtext) return;
-    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), k = max(13, 16 * K), wrap = min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = W / 2, y = H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : s.mode === 'cockpit' ? H * .1 : 34 * K) - h;
+    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), k = max(13, 16 * K), wrap = min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = W * (this.phone ? .465 : .5), y = H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : s.mode === 'cockpit' ? H * .1 : 34 * K) - h;
     c.globalAlpha = a * .62; c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x - w / 2, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = this.css || rgb(col); c.fillRect(x - w / 2, y, 3, h); c.globalAlpha = 1;
     this.label(this.rwho, k * .84, x - w / 2 + k * .95, y + k * .95, -1, col, true, a); this.label(this.rtext, k, x - w / 2 + k * .95, y + k * 2.05, -1, WHITE, false, a, wrap);
   }
