@@ -16,11 +16,11 @@ export const GUNS = {
   ciws: { rate: 34, speed: 1020, spread: .011, damage: 3, heat: .008, cool: .2, drag: 4e-4, life: 2.1, every: 2 },
   bolt: { rate: 3, speed: 620, spread: 0, damage: 9, heat: 0, cool: 1, drag: 0, life: 4.4, every: 1, straight: true, big: 2.2 },
 };
-// boost m/s2 for burn s; drag per metre at sea level; turn m/s2 per (m/s)2; g hard limit; cone the seeker can lock in, gimbal it can follow to (rad); fuse m; blast m
+// boost m/s2 for burn s; drag per metre at sea level; turn m/s2 per (m/s)2; tvc m/s2 more while the motor burns (it steers with its jet, so it can turn straight off the rail); g hard limit; cone the seeker can lock in, gimbal it can follow to (rad); fuse m; blast m
 export const MISSILES = {
-  dart: { name: 'Dart', heat: true, boost: 255, burn: 2.7, drag: 1.05e-4, turn: 1.0e-3, g: 40, cone: .21, gimbal: 1.15, lock: .55, min: 280, range: 5200, life: 14, fuse: 7, blast: 15, damage: 115 },
-  lance: { name: 'Lance', heat: false, boost: 205, burn: 4.8, drag: .82e-4, turn: .82e-3, g: 30, cone: .42, gimbal: .95, lock: 1.25, min: 700, range: 15000, life: 26, fuse: 9, blast: 17, damage: 150 },
-  sting: { name: 'Sting', heat: true, boost: 195, burn: 2.6, drag: 1.3e-4, turn: .5e-3, g: 20, lag: .19, cone: .16, gimbal: .9, lock: 1.5, min: 500, range: 4200, life: 11, fuse: 5, blast: 12, damage: 38 },
+  dart: { name: 'Dart', heat: true, tvc: 190, boost: 255, burn: 2.7, drag: 1.05e-4, turn: 1.0e-3, g: 40, cone: .21, gimbal: 1.15, lock: .55, min: 280, range: 5200, life: 14, fuse: 7, blast: 15, damage: 115 },
+  lance: { name: 'Lance', heat: false, tvc: 110, boost: 205, burn: 4.8, drag: .82e-4, turn: .82e-3, g: 30, cone: .42, gimbal: .95, lock: 1.25, min: 700, range: 15000, life: 26, fuse: 9, blast: 17, damage: 150 },
+  sting: { name: 'Sting', heat: true, boost: 195, burn: 2.6, drag: 1.15e-4, turn: .56e-3, g: 21, lag: .18, cone: .16, gimbal: .9, lock: 1.5, min: 500, range: 4200, life: 11, fuse: 5, blast: 12, damage: 38 },
   spike: { name: 'Spike', heat: false, boost: 160, burn: 6, drag: .95e-4, turn: .48e-3, g: 16, lag: .43, cone: 1.6, gimbal: 1.2, lock: 3, min: 900, range: 11000, life: 22, fuse: 6, blast: 13, damage: 42, guided: true },
 };
 
@@ -117,8 +117,8 @@ export class Weapons {
         if (m.age < .9 && off > .25) { const k = V * 2.4; ax += (rx / r - m.dir.x) * k; ay += (ry / r - m.dir.y) * k; az += (rz / r - m.dir.z) * k; }
       }
     }
-    const ad = ax * m.dir.x + ay * m.dir.y + az * m.dir.z; ax -= ad * m.dir.x; ay -= ad * m.dir.y; az -= ad * m.dir.z; const want = Math.sqrt(ax * ax + ay * ay + az * az), can = Math.min(T.g * G, T.turn * rho * V * V) * (m.age < .25 ? .2 : 1), s = want > can ? can / want : 1, lag = 1 - Math.exp(-dt / (T.lag || .11));
-    m.acc.x += (ax * s - m.acc.x) * lag; m.acc.y += (ay * s - m.acc.y) * lag; m.acc.z += (az * s - m.acc.z) * lag; const load = m.acc.length() / Math.max(60, T.turn * rho * V * V), push = m.age > .12 && m.age < T.burn ? T.boost : 0, slow = T.drag * rho * V * V * (1 + 2.2 * load * load) * (push ? .8 : 1);
+    const ad = ax * m.dir.x + ay * m.dir.y + az * m.dir.z; ax -= ad * m.dir.x; ay -= ad * m.dir.y; az -= ad * m.dir.z; const want = Math.sqrt(ax * ax + ay * ay + az * az), can = Math.min(T.g * G, T.turn * rho * V * V + (T.tvc && m.age < T.burn ? T.tvc : 0)) * (m.age < .2 ? .2 : 1), s = want > can ? can / want : 1, lag = 1 - Math.exp(-dt / (T.lag || .11));
+    m.acc.x += (ax * s - m.acc.x) * lag; m.acc.y += (ay * s - m.acc.y) * lag; m.acc.z += (az * s - m.acc.z) * lag; const load = Math.min(1.3, m.acc.length() / Math.max(60, T.turn * rho * V * V)), push = m.age > .12 && m.age < T.burn ? T.boost : 0, slow = T.drag * rho * V * V * (1 + 2.2 * load * load) * (push ? .8 : 1);
     v.x += (m.acc.x + m.dir.x * (push - slow)) * dt; v.y += (m.acc.y - G + m.dir.y * (push - slow)) * dt; v.z += (m.acc.z + m.dir.z * (push - slow)) * dt; p.addScaledVector(v, dt); m.burning = push > 0;
     m.trail?.push(p, m.burning ? 1 : .28);
     // --- fuse: nearest point during this step
@@ -133,7 +133,7 @@ export class Weapons {
   fool(m, t, dt, lx, ly, lz, r) {
     const T = m.T; if (r < 2600) for (const f of this.flares) {
       if (!f.on || f.team !== t.team || f.age < .12 || f.age > 2.6 || m.seen.has(f.id)) continue; v1.copy(f.pos).sub(m.pos); const d = v1.length(); if (v1.dot(m.dir) < d * .82) continue; m.seen.add(f.id); const wide = Math.acos(clamp((v1.x * lx + v1.y * ly + v1.z * lz) / d, -1, 1)); if (wide > .3) continue;
-      let p; if (T.heat) { const hot = t.heat * (1 + (t.f ? t.f.wetness * 2 - (1 - t.f.power) * .5 : 0)); p = .22 / Math.max(.35, hot) * (1 - smooth(1.4, 2.6, f.age) * .7); } else p = m.notch > .15 ? .5 : .11;
+      let p; if (T.heat) { const hot = t.heat * (1 + (t.f ? t.f.wetness * 2.8 - (1 - t.f.power) * .5 : 0)); p = (m.from?.player ? .16 : .22) / Math.max(.35, hot) * (1 - smooth(1.4, 2.6, f.age) * .7); } else p = m.notch > .15 ? .5 : .11;
       p *= .45 + .9 * smooth(3, 8, t.f ? Math.abs(t.f.nz) : 0); if (r < 260) p *= .5; if (this.rnd() < p) { m.decoy = f; f.taken = true; this.h.onDecoy?.(m); return; }
     }
     if (!T.heat && t.f) {                                                                     // radar: flying across the beam, below the seeker, looks like the ground

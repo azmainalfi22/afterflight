@@ -1,5 +1,5 @@
 // Drives the real page (index.html) in a browser and takes pictures. Parts that do not exist yet are replaced by empty stand-ins.
-//   node test/play.cjs <outDir> '[["name","?query",[["wait",2],["click",".go"],["key","KeyW",1.5],["eval","js"],["skip",30,"js, true stops"],["film",["clip",30],3,"js or bot"],["shot","a"]]]]' [w h] [quality]
+//   node test/play.cjs <outDir> '[["name","?query",[["wait",2],["click",".go"],["key","KeyW",1.5],["mouse",200,0,0.5],["button","left",1],["eval","js"],["skip",30,"js, true stops"],["film",["clip",30],3,"js or bot"],["shot","a"]]]]' [w h] [quality]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json', '.gz': 'application/gzip' };
 const STAND = { 'src/game/game.js': 'export class Game { constructor(o) { Object.assign(this, o); this.state = {}; } async load() {} async start() {} on() {} update() {} stop() {} restart() {} }', 'src/ui/audio.js': 'export class Sound { start() {} volume() {} music() {} engine() {} play() {} }' };
@@ -13,9 +13,12 @@ srv.listen(0, async () => {
     await p.addInitScript((q) => { if (!localStorage.length) localStorage.setItem('space-blaster-3d', JSON.stringify({ settings: { quality: q } })); }, quality);
     try { await p.goto(`http://localhost:${srv.address().port}/index.html${query}`); await p.waitForFunction('window.ready||window.fail', null, { timeout: 90000 }); const f = await p.evaluate('window.fail'); if (f) say('FAIL', f); say('ready after', Date.now() - t0, 'ms');
       await p.waitForFunction(() => !['boot', 'load'].includes(window.app?.mode), null, { timeout: 60000 }); await p.addScriptTag({ path: path.join(__dirname, 'bot.js') }); await p.evaluate('botReady');
-      const step = {
+      const hand = { x: width / 2, y: height / 2 }, step = {
         wait: (s) => p.waitForTimeout(s * 1000), click: (q) => p.click(q, { timeout: 9000 }), shot: (n) => p.screenshot({ path: path.join(out, n + '.png'), timeout: 60000 }), eval: async (js) => say(JSON.stringify(await p.evaluate(js))),
         key: async (k, s = .1) => { await p.keyboard.down(k); await p.waitForTimeout(s * 1000); await p.keyboard.up(k); },
+        // Real mouse: ["mouse", dx, dy, seconds] moves the hand, ["button", "left"|"right"|"middle", seconds] holds a button.
+        mouse: async (dx, dy, s = .3) => { const n = Math.max(1, Math.round(s * 30)); for (let i = 0; i < n; i++) { hand.x += dx / n; hand.y += dy / n; await p.mouse.move(hand.x, hand.y); await p.waitForTimeout(1000 * s / n); } },
+        button: async (b = 'left', s = .1) => { await p.mouse.down({ button: b }); await p.waitForTimeout(s * 1000); await p.mouse.up({ button: b }); },
         // Runs the game without drawing, much faster than real time.
         skip: async (s, js) => { const n = Math.ceil(s * 30); for (let i = 0; i < n; i += 600) if (await p.evaluate(([m, js]) => { const f = js === 'bot' ? () => bot(1 / 30) : js ? new Function(js) : null; for (let j = 0; j < m; j++) { app.input.update(1 / 30); if (f && f()) return 1; app.game.update(1 / 30); } return 0; }, [Math.min(600, n - i), js])) break; },
         // One picture per frame at full resolution, and a list of every sound with its time (see audio-mix.cjs --log). Third value: js that runs before each frame, "bot" flies.

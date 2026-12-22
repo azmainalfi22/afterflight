@@ -34,7 +34,7 @@ const LIFT = [0, 3.15, .6, 3.4, .9, 3.95, 1, 4.05, 1.2, 3.65, 1.6, 2.9, 2, 2.35,
 const VORTEX = [0, 1, .6, 1, .9, .82, 1.2, .5, 2, .25, 3, .15];
 const DRAG = [0, .0185, .8, .019, .88, .021, .94, .029, 1, .040, 1.1, .0475, 1.25, .0475, 1.5, .0435, 2, .0358, 2.4, .0322, 3, .030];
 const DRY = [0, 1, .4, .93, .8, .93, 1.2, .98, 1.6, .94, 2, .78, 2.5, .5];
-const WET = [0, 1, .4, .99, .8, 1.1, 1.2, 1.29, 1.6, 1.48, 2, 1.62, 2.25, 1.58, 2.5, 1.35, 3, .7];
+const WET = [0, 1.2, .4, 1.24, .8, 1.36, 1.05, 1.36, 1.2, 1.29, 1.6, 1.48, 2, 1.62, 2.25, 1.58, 2.5, 1.35, 3, .7];
 
 // mass, fuel kg; S wing area, b span, c chord m; I inertia kg m2; dry, wet thrust N; drag, lift scale the tables;
 // aLim angle-of-attack limit deg; gMax, gMin structural limits; roll deg/s; vec nozzle deflection deg; arm m from nozzle to centre of mass.
@@ -47,7 +47,7 @@ export const SPECS = {
 };
 
 const A = { T: 0, p: 0, rho: 0, a: 0 };
-const vA = new Vector3(), vB = new Vector3();
+const vA = new Vector3(), vB = new Vector3(), vC = new Vector3();
 let serial = 0;
 
 export class Flight {
@@ -59,8 +59,8 @@ export class Flight {
     this.fwd = new Vector3(0, 0, -1); this.up = new Vector3(0, 1, 0); this.right = new Vector3(1, 0, 0);
     this.acc = new Vector3(); this.p = this.q = this.r = 0;
     // What the pilot or the machine asks for. `aim` mode points the nose (or, with `path`, the flight path) along a world
-    // direction, `stick` mode is rate command. `override` lets the angle of attack run past the limiter at low speed.
-    this.ctl = { mode: 'stick', aim: new Vector3(0, 0, -1), pitch: 0, roll: 0, yaw: 0, throttle: .7, burner: false, brake: 0, gain: 1, gLimit: 99, override: false, path: false };
+    // direction, `stick` mode is rate command. `rate` is how fast that direction moves (rad/s): the nose is flown along with it, not after it. `override` lets the angle of attack run past the limiter at low speed.
+    this.ctl = { mode: 'stick', aim: new Vector3(0, 0, -1), rate: new Vector3(), pitch: 0, roll: 0, yaw: 0, throttle: .7, burner: false, brake: 0, gain: 1, gLimit: 99, override: false, path: false };
     this.dmg = { engine: 1, wingL: 1, wingR: 1, tail: 1 };                                      // 1 whole, 0 gone
     this.surf = { aileron_l: 0, aileron_r: 0, elevon_l: 0, elevon_r: 0, rudder_l: 0, rudder_r: 0, flap_l: 0, flap_r: 0, airbrake: 0, vane_l: 0, vane_r: 0 };
     this.vapour = { cone: 0, wing: 0, tips: 0 };
@@ -77,7 +77,7 @@ export class Flight {
     Object.assign(this.pilot, { stress: 0, black: 0, red: 0 }); Object.assign(this.vapour, { cone: 0, wing: 0, tips: 0 }); Object.assign(this.dmg, { engine: 1, wingL: 1, wingR: 1, tail: 1 });
     atmosphere(y, A); this.mach = speed / A.a; const m = this.spec.mass + this.fuel, a = clamp(m * G * c / (.5 * A.rho * speed * speed * this.spec.S * lut(LIFT, this.mach) * this.spec.lift), 0, this.spec.aLim * D2R);
     this.alpha = a; this.beta = 0; const hp = climb + a; this.quat.setFromAxisAngle(vB.set(0, 1, 0), -heading); this.rQuat.setFromAxisAngle(vB.set(1, 0, 0), hp); this.quat.multiply(this.rQuat);
-    this.axes(); this.ctl.aim.copy(this.fwd); this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.ctl.brake = 0; this.ctl.burner = false; this.ctl.override = false;
+    this.axes(); this.ctl.aim.copy(this.fwd); this.ctl.rate.set(0, 0, 0); this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.ctl.brake = 0; this.ctl.burner = false; this.ctl.override = false;
     this.tas = speed; this.qbar = .5 * A.rho * speed * speed; this.gAvail = 1; this.sync(); return this;
   }
   sync() { this.pPos.copy(this.pos); this.pQuat.copy(this.quat); this.rPos.copy(this.pos); this.rQuat.copy(this.quat); }
@@ -103,18 +103,21 @@ export class Flight {
   // Turns "point there" into load factor, roll rate and sideslip, the way an instructor would fly it.
   // It works on where the nose (or flight path) will be in a third of a second, so it rolls out of a turn on time.
   steer(V, liftN, rightN, g0, nl) {
-    const c = this.ctl, a = c.aim, path = c.path, f = vB; let ox, oy, oz; const T = path ? .42 : .24;
+    const c = this.ctl, path = c.path, f = vB, w = c.rate; let a = c.aim, ox, oy, oz; const loose = 1 / clamp(this.qbar / 21000, .3, 1), T = path ? .42 : .2 * Math.sqrt(loose) * (loose > 1.6 ? 1 + .5 * (loose - 1.6) : 1), K = path ? 1.9 : 3.3 * clamp(this.qbar / 12000, .6, 1);   // in thin or slow air the controls bite late: ask for less
+    // out of speed: let the nose fall through the horizon and come back flying, whatever the hand is pointing at
+    const slow = this.thin > 0 || c.override ? 0 : smooth(7000, 3300, this.qbar); if (slow > 0 && a.y > -.4) { const h = Math.hypot(this.vel.x, this.vel.z) || 1; a = vC.set(lerp(a.x, this.vel.x / h, slow), lerp(a.y, -.4, slow), lerp(a.z, this.vel.z / h, slow)).normalize(); }
     if (path) { f.copy(this.vel).normalize(); const k = G / V; ox = (liftN.x * nl + rightN.x * this.ny) * k; oy = (liftN.y * nl + rightN.y * this.ny - 1) * k; oz = (liftN.z * nl + rightN.z * this.ny) * k; const d = ox * f.x + oy * f.y + oz * f.z; ox -= f.x * d; oy -= f.y * d; oz -= f.z * d; }
     else { f.copy(this.fwd); ox = this.up.x * this.q + this.right.x * this.r; oy = this.up.y * this.q + this.right.y * this.r; oz = this.up.z * this.q + this.right.z * this.r; }
-    let d = clamp(a.x * f.x + a.y * f.y + a.z * f.z, -1, 1), e = Math.acos(d); this.aimError = e;
+    ox -= w.x; oy -= w.y; oz -= w.z; let d = clamp(a.x * f.x + a.y * f.y + a.z * f.z, -1, 1), e = Math.acos(d); this.aimError = e;
     if (e < 2.6) { const k = T * smooth(0, .12, e + Math.hypot(ox, oy, oz) * T); f.x += ox * k; f.y += oy * k; f.z += oz * k; f.normalize(); d = clamp(a.x * f.x + a.y * f.y + a.z * f.z, -1, 1); e = Math.acos(d); }
     let ex = a.x - f.x * d, ey = a.y - f.y * d, ez = a.z - f.z * d; const el = Math.hypot(ex, ey, ez);
     if (el > 1e-5) { ex /= el; ey /= el; ez /= el; } else { ex = this.up.x; ey = this.up.y; ez = this.up.z; }
-    const rate = Math.min(e * (path ? 1.9 : 2.6) * c.gain, 1.4), lat = ex * rightN.x + ey * rightN.y + ez * rightN.z, ver = ex * liftN.x + ey * liftN.y + ez * liftN.z;
-    // small sideways errors are cleaned up with the rudder, larger ones by banking
-    const fine = path ? 0 : 1 - smooth(1 * D2R, 6 * D2R, e), most = .96 * Math.min(this.gAvail, this.spec.gMax, c.gLimit), k = Math.min(V * rate / G, Math.sqrt(Math.max(.2, most * most - liftN.y * liftN.y)));   // keep back enough lift to carry the weight
-    const nr = lat * k * lerp(1, .3, fine) + rightN.y, nu = ver * k + liftN.y, far = smooth(22 * D2R, 48 * D2R, e), nue = lerp(Math.max(nu, .3), nu, far), need = Math.hypot(nr, nue);
-    const bank = Math.atan2(nr, nue); this.cmdRoll = clamp(bank * 3.6 * sat(need * 2), -9, 9);
+    const rate = Math.min(e * K * c.gain, 1.4), lat = ex * rightN.x + ey * rightN.y + ez * rightN.z, ver = ex * liftN.x + ey * liftN.y + ez * liftN.z;
+    // small sideways errors are cleaned up with the rudder, larger ones by banking; when slow the wings answer late, so more is left to the rudder
+    const fine = path ? 0 : 1 - smooth(1 * D2R * loose, 6 * D2R * loose, e), most = .96 * Math.min(this.gAvail, this.spec.gMax, c.gLimit), dx = lat * rate * lerp(1, .3, fine) + w.x * rightN.x + w.y * rightN.y + w.z * rightN.z, dy = ver * rate + w.x * liftN.x + w.y * liftN.y + w.z * liftN.z, all = Math.hypot(dx, dy), k = all > 1e-5 ? Math.min(V * all / G, Math.sqrt(Math.max(.2, most * most - liftN.y * liftN.y))) / all : 0;   // keep back enough lift to carry the weight
+    const nr = dx * k + rightN.y, nu = dy * k + liftN.y, far = smooth(22 * D2R, 48 * D2R, e), nue = lerp(Math.max(nu, .3), nu, far), need = Math.hypot(nr, nue);
+    // slow and at a high angle of attack a roll swings the nose sideways by itself: roll more gently, or the two chase each other
+    const swing = path ? 0 : V * K / G * Math.max(0, this.alpha) / Math.max(1, need), bank = Math.atan2(nr, nue), tame = lerp(clamp(Math.pow(this.qbar / 21000, 1.6), .16, 1), 1, smooth(9 * D2R, 28 * D2R, e)); this.cmdRoll = clamp(bank * 3.9 / (1 + .55 * Math.max(0, swing - 1.1)) * sat(need * 2), -5 * tame, 5 * tame);
     this.cmdN = Math.abs(bank) > 1.2 && far > .5 ? Math.max(nu, g0) : nu; this.cmdBeta = -clamp(lat * e * 1.2, -.05, .05) * fine; this.cmdYaw = lat * e * 2.4 * fine;
   }
 
@@ -131,7 +134,7 @@ export class Flight {
     this.alpha = al; this.beta = be; this.mach = M; this.tas = V; this.qbar = qb;
 
     // engine: the core spools, the burner lights when the core is up and the throttle asks for it
-    const want = this.fuel > 0 ? clamp(c.throttle, 0, 1) : 0, wantWet = c.burner && this.fuel > 0, tgt = wantWet ? 1 : want;
+    const wantWet = c.burner && this.fuel > 0, want = this.fuel > 0 && (wantWet || c.brake < .5) ? clamp(c.throttle, 0, 1) : 0, tgt = wantWet ? 1 : want;
     this.power += (tgt - this.power) * (1 - Math.exp(-dt / (tgt > this.power ? lerp(1.9, .55, this.power) : .8)));
     this.wetness += ((wantWet && this.power > .9 ? 1 : 0) - this.wetness) * (1 - Math.exp(-dt / (wantWet ? .45 : .25)));
     const thick = pos.y < 11000 ? Math.pow(sig, .75) : .4032 * sig / .2971, idle = .05;
@@ -143,7 +146,7 @@ export class Flight {
 
     // lift, drag and side force
     const cl = this.lift(al, M) * (1 + this.flp * .16 * (1 - smooth(18, 26, adeg))) * (.4 + .3 * (dm.wingL + dm.wingR)), suck = smooth(8, 23, adeg), Kf = lerp(.135, 1 / Math.max(1.4, lut(LIFT, M)), Math.max(suck, smooth(.85, 1.15, M))), ge = this.agl < sp.b ? .6 + .4 * this.agl / sp.b : 1;
-    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge + cdSep + .5 * be * be + this.brk * .065 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
+    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge + cdSep + .5 * be * be + this.brk * .12 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
     const L = qS * cl, D = qS * cd * (1 - .55 * this.ram), Y = qS * (-.95 * be + .16 * this.dr);
     let fF = -D * u / V + L * sa + T, fU = D * w / V + L * ca, fR = -D * v / V + Y;
     if (sp.vec) { fU -= T * Math.sin(this.tv) * .9; fR += T * this.tvy * .5; }
@@ -153,9 +156,9 @@ export class Flight {
     // ---- fly-by-wire ----------------------------------------------------------------------------
     const free = c.override && qS * 1.9 < sp.gMax * W, aLim = (free ? 62 : sp.aLim) * D2R, clMax = this.lift(sp.aLim * D2R, M) * (.4 + .3 * (dm.wingL + dm.wingR)); let nMax = (qS * clMax + T * Math.sin(sp.aLim * D2R)) / W, nLow = -.6 * nMax;
     const gasN = this.thin * 9.4 * smooth(26000, 9000, qb); if (gasN > 0) { nMax = Math.sqrt(nMax * nMax + gasN * gasN); nLow = -nMax * .6; }
-    this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, 6.4, smooth(.8, 1, this.pilot.stress)) : sp.gMax, hi = Math.min(nMax, strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
-    let nWant, psWant, bWant, yawFF = 0; const Vt = Math.max(V, 40), pMax = sp.roll * D2R * clamp(V / 175, .25, 1) * (1 - .78 * smooth(7, sp.aLim, adeg)) * (1 - .6 * smooth(.05, .2, Math.abs(be))) * (.35 + .325 * (dm.wingL + dm.wingR));
-    if (c.mode === 'aim') { this.steer(V, lx, R, g0, nl); nWant = this.cmdN; psWant = this.cmdRoll; bWant = this.cmdBeta + c.yaw * -.09; yawFF = this.cmdYaw; psWant += c.roll * pMax; }
+    this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, (this.gTol ?? 6.8) + this.thin * 2.6 - .1, (c.mode === 'aim' ? smooth(.42, .68, this.pilot.stress) : smooth(.62, .88, this.pilot.stress)) * (c.override ? 0 : 1)) : sp.gMax, hi = Math.min(nMax, strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
+    let nWant, psWant, bWant, yawFF = 0; const Vt = Math.max(V, 40), pMax = sp.roll * D2R * clamp(V / 200, .25, 1) * (1 - .78 * smooth(7, sp.aLim, adeg)) * (1 - .6 * smooth(.05, .2, Math.abs(be))) * (.35 + .325 * (dm.wingL + dm.wingR));
+    if (c.mode === 'aim') { this.steer(V, lx, R, g0, nl); nWant = this.cmdN; psWant = this.cmdRoll; bWant = this.cmdBeta + c.yaw * -.09; yawFF = this.cmdYaw; if (c.roll) { const k = Math.abs(c.roll); psWant = lerp(psWant, Math.sign(c.roll) * pMax, Math.min(1, k * 1.15)); } }
     else {
       const s = clamp(c.pitch, -1, 1), curve = s * (.45 + .55 * Math.abs(s)); nWant = curve >= 0 ? g0 + curve * (hi - g0) : g0 - curve * (lo - g0); const rs = clamp(c.roll, -1, 1); psWant = rs * (.35 + .65 * Math.abs(rs)) * pMax; bWant = c.yaw * -.11;
       // hands off: hold the flight path, and close to level pull the last degrees out
@@ -211,9 +214,9 @@ export class Flight {
   }
 
   // The pressure suit for the climb squeezes harder, so high up the pilot stands more.
-  // Blood leaves the head above about six g and comes back within a few seconds once the pull eases.
+  // Blood leaves the head above about seven g and comes back within a few seconds once the pull eases.
   strainPilot(dt) {
-    const p = this.pilot, tol = (this.gTol ?? 6.2) + this.thin * 2.6, over = this.nz - tol; p.stress = sat(p.stress + dt * (over > 0 ? .055 + .05 * over * over * .5 + .03 * over : -(.16 + .06 * Math.min(4, -over))));
-    p.black = smooth(.22, 1.02, p.stress); p.red += (smooth(-1.6, -3.2, this.nz) - p.red) * (1 - Math.exp(-dt / .7));
+    const p = this.pilot, tol = (this.gTol ?? 6.8) + this.thin * 2.6, over = this.nz - tol; p.stress = sat(p.stress + dt * (over > 0 ? .055 + .05 * over * over * .5 + .03 * over : -(.16 + .06 * Math.min(4, -over))));
+    p.black = smooth(.3, 1.1, p.stress); p.red += (smooth(-1.6, -3.2, this.nz) - p.red) * (1 - Math.exp(-dt / .7));
   }
 }

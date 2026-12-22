@@ -5,6 +5,7 @@
 //     pitch, roll, yaw   -1..1: nose up, right wing down, nose right. With the assist on (direct = false) pitch stays 0 and
 //                   roll is only the roll keys, to be added on top of what the assist flies.
 //     throttle      -1..1 rate of change; throttleSet 0..1 when a lever gives a position (touch), else -1.
+//     free          true while the browser has not given us the mouse: then aimX, aimY is where the pointer is on the page, and the jet flies there.
 //     moveX, moveY  raw mouse movement this frame in the units of aimX, aimY, not held inside the circle. 0 for other devices.
 //     boost, brake, fire, blaster: held. blasterUp: true for the frame the blaster is let go.
 //     nova, gift, missile, flare, target, view, pause, photo: true for one frame.
@@ -48,7 +49,7 @@ const ICON = {
 export class Input {
   constructor(el, { root = document.body } = {}) {
     this.el = el; this.root = root; this.cfg = store.settings; this.playing = false; this.locked = false; this.lockRefused = false; this.fns = {};
-    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, photo: false, lookX: 0, lookY: 0, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
+    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, photo: false, lookX: 0, lookY: 0, free: false, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
     this.held = Object.fromEntries(Object.keys(ACTIONS).map(k => [k, 0])); this.pending = Object.fromEntries(ONCE.map(k => [k, false]));
     this.dx = this.dy = 0; this.mx = this.my = 0; this.kx = this.ky = 0; this.kr = this.kyaw = 0; this.wheel = 0; this.lx = this.ly = 0;           // mouse aim, key aim, key roll and rudder, wheel, head
     this.pad = { on: false, x: 0, y: 0, rx: 0, ry: 0, rt: 0, lt: 0, yaw: 0, b: new Uint8Array(20), nav: 0, id: '' };
@@ -96,7 +97,7 @@ export class Input {
     on(this.el, 'wheel', e => { if (this.playing) { e.preventDefault(); this.wheel = clamp(this.wheel - Math.sign(e.deltaY) * .35); } }, { passive: false });
     on(this.el, 'contextmenu', e => e.preventDefault());
     on(document, 'pointerlockchange', () => { const l = document.pointerLockElement === this.el; if (this.locked && !l && this.playing && !this.leaving) this.pending.pause = true; this.locked = l; this.leaving = false; if (l) this.refusals = 0; });
-    on(document, 'pointerlockerror', () => { if (!this.promised) this.lockRefused = true; });
+    on(document, 'pointerlockerror', () => { if (!this.promised && ++this.refusals >= 5) this.lockRefused = true; });
     matchMedia('(orientation: portrait)').addEventListener?.('change', e => { if (e.matches && this.playing && this.s.device === 'touch') this.pending.pause = true; });
     on(window, 'gamepadconnected', e => { this.pad.on = true; this.emit('pad', e.gamepad.id); }); on(window, 'gamepaddisconnected', () => { this.pad.on = false; if (this.s.device === 'pad') { this.use('mouse'); if (this.playing) this.pending.pause = true; } });
     on(this.root, 'pointerdown', e => { if (e.pointerType === 'touch' && this.playing) this.use('touch'); }, true);
@@ -111,7 +112,7 @@ export class Input {
   // Call play(true) from the click that starts a flight, so the browser allows the lock.
   play(on) {
     this.playing = on; this.release(); for (const k of ONCE) this.pending[k] = false; this.lx = this.ly = 0;
-    if (on) { this.mx = this.my = this.kx = this.ky = 0; if (this.s.device === 'mouse' || this.s.device === 'keys') this.lock(); if (!this.touch.ui && matchMedia('(any-pointer: coarse)').matches) this.makeTouch(); if (this.cfg.tilt) this.askTilt(); }
+    if (on) { this.mx = this.my = this.kx = this.ky = 0; this.refusals = 0; this.lockRefused = !this.el.requestPointerLock; if (this.s.device === 'mouse' || this.s.device === 'keys') this.lock(); if (!this.touch.ui && matchMedia('(any-pointer: coarse)').matches) this.makeTouch(); if (this.cfg.tilt) this.askTilt(); }
     else if (document.pointerLockElement) { this.leaving = true; document.exitPointerLock(); }
     this.touch.ui?.classList.toggle('off', !on || this.s.device !== 'touch');
   }
@@ -119,7 +120,7 @@ export class Input {
     if (!this.el.requestPointerLock) { this.lockRefused = true; return; }
     const refused = e => {
       if (e?.name === 'NotSupportedError' && !this.plain) { this.plain = true; this.lock(); return; }                  // no raw movement here: ask for the plain kind
-      if (e?.name === 'SecurityError' && ++this.refusals < 3) return;                                                  // Esc and then a quick click is refused for a second: the next click asks again
+      if (++this.refusals < 5) return;                                                  // refused for now (Esc a moment ago, a start without a click, a slow load): the next click asks again
       this.lockRefused = true;
     };
     this.refusals ||= 0; try { const p = this.el.requestPointerLock(this.plain ? undefined : { unadjustedMovement: true }); this.promised = !!p?.catch; p?.catch?.(refused); } catch (e) { refused(e); }
@@ -174,7 +175,7 @@ export class Input {
 
   // --- once per frame ------------------------------------------------------------------------------------------
   update(dt) {
-    this.readPad(); const s = this.s, H = this.held, P = this.pad, T = this.touch, c = this.cfg, d = s.device, inv = c.invert ? -1 : 1; s.direct = !c.mouseAim;
+    this.readPad(); const s = this.s, H = this.held, P = this.pad, T = this.touch, c = this.cfg, d = s.device, inv = c.invert ? -1 : 1; s.direct = !c.mouseAim; s.free = d === 'mouse' && !this.locked;
     for (let i = 0; i < ONCE.length; i++) { const k = ONCE[i]; s[k] = this.pending[k]; this.pending[k] = false; }
     // Keys have no in-between: they push the aim out and let it spring back.
     const kx = H.right - H.left, ky = (H.up - H.down) * inv; this.kx = ease(this.kx, kx * .85, 1 - Math.exp(-dt * (kx ? 3.2 : 6))); this.ky = ease(this.ky, ky * .8, 1 - Math.exp(-dt * (ky ? 3 : 6)));
