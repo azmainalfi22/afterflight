@@ -22,10 +22,12 @@ def build(name):
     def light(rx, r):
         for p in P(rx): o = p.ob; m = decimated(from_obj(o), r); n = to_obj('d', (m[0], m[1], None)); o.data = n.data
     # what the pilot does not look at stays simple: small files matter more here than the stitching on a boot
-    drop(r'pk\d+|pipe\d|hose|latch\d|clip|buck.*|gstrap.*|lap.*|bk\d.*|con[LR]k\d+[12]\d|con[LR]t\d+[02]|pedal.*|fwd|slot|floor|boot|con[LR]edge')
-    light('hand[LR]', .17); light('arm[LR]', .3); light('leg', .16); light('torso', .15); light('vest', .3); light(r'osb.*|osc.*|key\d+|con[LR]b\d+', .32); light('rail|rear|canopy', .45); light(r'con[LR]k\d+|grip|tgrip|glare', .5); light('seatback|grab|strap.*|mir.*|jett|gearh|hudbox', .5); A = M.add; frame = dict(tag='frame', dens=1.1, smooth=50); drop(r'con[LR]t\d+[012][13]|con[LR]b\d+[02][02]')
+    drop(r'pk\d+|pipe\d|hose|vest|eject|ufk\d|tgr?\d+|grab|railpad|latch\d|clip|buck.*|gstrap.*|lap.*|bk\d.*|con[LR]k\d+[12]\d|con[LR]t\d+[02]|pedal.*|fwd|slot|floor|boot|con[LR]edge')
+    light('hand[LR]', .115); light('arm[LR]', .2); light('leg', .10); light('torso', .11); light(r'osb.*|osc.*|key\d+|con[LR]b\d+', .32); light('rail|rear|canopy', .34); light(r'con[LR]k\d+|grip|tgrip|glare|gr\d', .36); light('seat.*|strap.*|mir.*|jett|gearh|hudbox|con[LR]pl\d', .4); A = M.add
+    for p in M.parts: p.smooth = max(p.smooth, 62 if p.tag in ('button', 'key', 'knob', 'metal', 'plate', 'bezel') or p.name[:4] in ('lamp', 'conL', 'conR') else p.smooth)
+    frame = dict(tag='frame', dens=1.1, smooth=50); drop(r'con[LR]t\d+[012][13]|con[LR]b\d+[02][02]')
     def hoop(y, w, top, foot, sec, lean=.02, n='h'): h, c, o = arch(y, w, top, foot, sec, lean=lean); A(n, h, **frame); return c, o
-    bar = lambda n, pts, r: A(n, tube(catmull(pts, 18), r, 7), mir=True, **frame)
+    bar = lambda n, pts, r: A(n, tube(catmull(pts, 11), r, 6), mir=True, **frame)
     if name == 'wagtail':      # nothing between the pilot and the sky; two screens that matter and a small one
         drop(r'hoop\d?|bolt\d+|mir\w*[02]|compass|gr[03]'); screen(1, .84, 0, -.012); screen(0, 1.06, .012); screen(2, 1.06, -.012); bar('rimtop', [(.455, .62, -.262), (.36, .80, -.255), (.20, .92, -.250), (.0, .95, -.248)], .010); move_(r'mir\w*1', lambda v: v + [.0, .10, -.045])
     if name == 'shearwater':   # one thin bow far forward, a wide middle screen
@@ -51,5 +53,5 @@ def recolour(name, inner):
 if __name__ == '__main__':
     name = sys.argv[1]; mode = sys.argv[2] if len(sys.argv) > 2 else 'all'; M = build(name); V = [CAMS[int(c)] for c in os.environ.get('V', '0')]
     if mode == 'clay': M.finish(clay=True); clay([M.sk], V, f'{WORK}/{name}_pit.png', res=(620, 350), spp=8, sun=(40, 0, 150)); sys.exit()
-    M.finish(size=int(os.environ.get('TEX', 1024)), ao=int(os.environ.get('AO', 32)), dist=1.2); C.pack_tex = recolour(name, C.pack_tex); M.uvmats = ('screen',); T = C.paint(M); T['emit_size'] = 512
+    M.finish(size=int(os.environ.get('TEX', 896)), ao=int(os.environ.get('AO', 32)), dist=1.2); C.pack_tex = recolour(name, C.pack_tex); M.uvmats = ('screen',); T = C.paint(M); T['emit_size'] = 448
     M.export(T, {'glass': GLASS, 'canopy': dict(CANOPY, pbrMetallicRoughness=dict(CANOPY['pbrMetallicRoughness'], baseColorFactor=STYLE[name]['canopy'])), 'screen': SCREEN}, quality=dict(base=76, orm=62, normal=74, emit=76))
