@@ -33,7 +33,7 @@ export const ATTACKS = {
     spent(r, e) { r.g.say('HALE', 'The rest are down. It was one bomb too many.'); r.drop(e); r.next = 11; r.keep(); },
   },
   nest: {
-    name: 'Launcher nest', title: 'Clear the launchers', from: 3, needs: 'g', secs: 165, blow: 24,
+    name: 'Launcher nest', title: 'Clear the launchers', from: 3, needs: 'g', secs: 195, blow: 24,
     say: ['Launchers have dug in around $. They are firing at anything that moves.', 'Missile launchers on the ground at $. Stay below the roofs and they cannot see you.'], won: ['All launchers burning. Ambulances are rolling into $.', '$ is open again. That was some low flying.'],
     detail: () => 'Stay low, they lose you behind buildings',
     start(r, e, g) { const of = e.of = Math.min(8, 3 + (e.wave >> 1)), q = e.d; q.u = []; const n = Math.max(1, Math.round(of * e.str)); q.a ??= g.rnd() * 6.28; for (let i = 0; i < n; i++) { const a = q.a + i * 2.4, R = 420 + i * 240, u = r.battery('sam', e.x + Math.cos(a) * R, e.z + Math.sin(a) * R, { range: 5200, pause: clamp(13 - e.wave * .4, 7, 13) }); u.name = 'Launcher ' + (of - n + i + 1); q.u.push(u); } if (e.wave > 5) flock(r, e, 10, { first: 20 }); },
