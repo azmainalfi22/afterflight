@@ -165,7 +165,8 @@ def inside(poly, x, y):
     return r
 
 class Part:
-    def __init__(s, name, m, node='body', mir=False, mat='skin', proj='none', smooth=38, dens=1., tag=None):
+    def __init__(s, name, m, node='body', mir=False, mat='skin', proj='none', smooth=38, dens=1., tag=None, inside=False):
+        s.inside = inside                                     # rooms and tubs are seen from within
         s.name, s.node, s.mir, s.mat, s.proj, s.smooth, s.dens, s.tag = name, node, mir, mat, proj, smooth, dens, tag or name; s.ob = to_obj(name, m); s.uv = m[2] is not None
 
 class Model:
@@ -238,7 +239,7 @@ class Model:
                     c = f.calc_center_median(); n = f.normal; e = max(1e-4, min(.003, math.sqrt(f.calc_area()) * .05))
                     for sg in (1, -1):
                         for j in J: d = (n * sg + Vector(j) - n * min(0, Vector(j).dot(n) * sg) * sg).normalized(); h = bvh.ray_cast(c + n * sg * e, d, reach); vote += sg * (h[3] if h[0] is not None else reach) * math.sqrt(f.calc_area())
-                if vote < 0: todo += comp; flips += 1
+                if (vote < 0) != p.inside: todo += comp; flips += 1
             if todo: bmesh.ops.reverse_faces(bm, faces=todo)
             bm.to_mesh(p.ob.data); bm.free()
         log('orient: flipped', flips)
@@ -354,13 +355,31 @@ class Model:
             return ix[n]
         for n in nodes: make(n)
         for n, (p, *r) in points.items(): g.node(n, root, p, r[0] if r else {})
+    def lod(s, T, name, tris, skip=(), size=512, points=None):
+        """One plain mesh for things far away or in large numbers: both halves joined, thinned out, same picture at a smaller size."""
+        d = s.data; L = s.sk[1]; pos, uv = [], []
+        for k, p in enumerate(L):
+            if p.tag in skip or p.name in skip: continue
+            t = d['pid'] == k; pos.append(d['pos'][t]); uv.append(d['uv'][t])
+            if p.mir: pos.append(d['pos'][t][:, [0, 2, 1]] * np.float32([-1, 1, 1])); uv.append(d['uv'][t][:, [0, 2, 1]])
+        P, U = np.concatenate(pos), np.concatenate(uv); n = len(P); o = to_obj('lod', weld((P.reshape(-1, 3), np.arange(n * 3).reshape(-1, 3).tolist(), U.astype(float).tolist()), 1e-4)); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, tris / n); r = from_obj(o, True); bpy.data.objects.remove(o); o = to_obj('lod2', r); mark_sharp(o.data, np.array([35.]), np.zeros(len(r[1]), int)); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons)); e = extract(o, False); bpy.data.objects.remove(o)
+        g = GLB(); f = lambda a: dilate(a, s.mask) if a.shape[0] == s.size else a; mt = {'name': name + '_skin', 'pbrMetallicRoughness': {'metallicFactor': 1, 'roughnessFactor': 1, 'baseColorTexture': {'index': g.texture(f(T['base']), 84, 'base', size)}, 'metallicRoughnessTexture': {'index': g.texture(f(T['orm']), 78, 'orm', size)}}}
+        if T.get('emit') is not None: mt['emissiveTexture'] = {'index': g.texture(f(T['emit']), 84, 'emit', size // 2)}; mt['emissiveFactor'] = [1, 1, 1]; mt['extensions'] = {'KHR_materials_emissive_strength': {'emissiveStrength': T['emit_strength']}}
+        i = g.material(mt); root = g.node(name); g.mesh('body', g.node('body', root), e['pos'], e['nrm'], e['uv'], i); [g.node(k, root, v[0]) for k, v in (points or {}).items()]; p = os.path.join(OUT, name + '.glb'); g.save(p); log('wrote', p, os.path.getsize(p) // 1024, 'KB', g.tris, 'triangles'); return p
     def normal_map(s, h, k=1.):
         """Height in metres -> tangent space normals, using the texel size so slopes are true."""
         m = s.mask; gx = np.zeros_like(h); gy = np.zeros_like(h); r = np.roll
         for ax, g in ((1, gx), (0, gy)):
             a, b = r(h, -1, ax), r(h, 1, ax); ma, mb = r(m, -1, ax) & (r(s.I, -1, ax) == s.I), r(m, 1, ax) & (r(s.I, 1, ax) == s.I); a = np.where(ma, a, h); b = np.where(mb, b, h); g[:] = (a - b) * np.where(ma & mb, .5, 1.) * s.ppm
         n = np.dstack([-gx * k, gy * k, np.ones_like(h)]); n /= np.linalg.norm(n, axis=-1, keepdims=True); n[~m] = [0, 0, 1]; return n * .5 + .5
-    def save_blend(s): os.makedirs(BLEND, exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND, s.name + '.blend'), compress=True)
+    def save_final(s, mt):
+        """The .blend that goes into the repository: finished mesh, compressed textures packed inside."""
+        for im in bpy.data.images:
+            if im.filepath.endswith('.png') and os.path.exists(bpy.path.abspath(im.filepath)): f = bpy.path.abspath(im.filepath)[:-4] + '.webp'; Image.open(bpy.path.abspath(im.filepath)).convert('RGB').resize((1024, 1024)).save(f, 'WEBP', quality=80); im.filepath = f; im.reload(); im.pack()
+        ob = s.sk[0]; ob.data.materials.clear(); ob.data.materials.append(mt)
+        for o in list(bpy.data.objects):
+            if o.type == 'MESH' and o is not ob and o not in [v[0] for v in s.other.values()]: bpy.data.objects.remove(o)
+        os.makedirs(BLEND, exist_ok=True); bpy.ops.outliner.orphans_purge(do_recursive=True); f = os.path.join(BLEND, s.name + '.blend'); bpy.ops.wm.save_as_mainfile(filepath=f, compress=True); log('blend', os.path.getsize(f) // 1024, 'KB')
 
 def tri_area(p): return np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
 def weld(m, d=1e-5):
@@ -480,6 +499,9 @@ def clay(objs, cams, out, res=(720, 420), spp=20, target=(0, 0, 0), sun=(55, 0, 
     w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (.55, .65, .8, 1); bg.inputs[1].default_value = .55
     l = bpy.data.lights.new('sun', 'SUN'); l.energy = 3.2; l.angle = .02; lo = bpy.data.objects.new('sun', l); lo.rotation_euler = [math.radians(a) for a in sun]; sc.collection.objects.link(lo); ims = []; tmp = []
     if mat is None: mat = bpy.data.materials.new('clay'); mat.use_nodes = True; b = mat.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (white, white, white, 1); b.inputs['Roughness'].default_value = .45
+    show = {sk[0] for sk in objs}
+    for o in bpy.data.objects:
+        if o.type == 'MESH': o.hide_render = o not in show
     for sk in objs:
         if not sk[0].data.materials: sk[0].data.materials.append(mat)
         if mirror: tmp.append(mirrored_copy(sk))

@@ -5,7 +5,9 @@
 //     pitch, roll, yaw   -1..1: nose up, right wing down, nose right. With the assist on (direct = false) pitch stays 0 and
 //                   roll is only the roll keys, to be added on top of what the assist flies.
 //     throttle      -1..1 rate of change; throttleSet 0..1 when a lever gives a position (touch), else -1.
-//     boost, brake, fire: held. missile, flare, target, view, pause, photo: true for one frame.
+//     moveX, moveY  raw mouse movement this frame in the units of aimX, aimY, not held inside the circle. 0 for other devices.
+//     boost, brake, fire, blaster: held. blasterUp: true for the frame the blaster is let go.
+//     nova, gift, missile, flare, target, view, pause, photo: true for one frame.
 //     lookX, lookY  -1..1 head turned right / up while looking around. device: mouse, keys, touch, pad.
 //
 // Pointer lock can be refused (some embeds, some phones). Then the pointer's place on the page aims instead.
@@ -13,16 +15,16 @@ import { store } from './store.js';
 
 export const ACTIONS = {
   up: 'Nose up', down: 'Nose down', left: 'Turn left', right: 'Turn right', rollLeft: 'Roll left', rollRight: 'Roll right', yawLeft: 'Rudder left', yawRight: 'Rudder right',
-  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', missile: 'Fire missile', flare: 'Drop flares', target: 'Next target', view: 'Change view', look: 'Look around', photo: 'Photo mode', pause: 'Pause',
+  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', blaster: 'Nova blaster (hold to charge)', missile: 'Fire missile', nova: 'Nova drive', gift: 'Call for help', flare: 'Drop flares', target: 'Next target', view: 'Change view', look: 'Look around', photo: 'Photo mode', pause: 'Pause',
 };
 const KEYS = {
-  up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], rollLeft: ['KeyA'], rollRight: ['KeyD'], yawLeft: ['KeyQ'], yawRight: ['KeyE'], faster: ['KeyW'], slower: ['KeyS'],
-  boost: ['ShiftLeft', 'ShiftRight'], brake: ['KeyX'], fire: ['Space', 'Mouse0'], missile: ['KeyF', 'Mouse2'], flare: ['KeyC'], target: ['KeyT', 'Tab', 'Mouse1'], view: ['KeyV'], look: ['KeyR'], photo: ['KeyO'], pause: ['KeyP', 'Escape'],
+  up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], rollLeft: ['KeyA'], rollRight: ['KeyD'], yawLeft: ['KeyZ'], yawRight: ['KeyX'], faster: ['KeyW'], slower: ['KeyS'],
+  boost: ['ShiftLeft', 'ShiftRight'], brake: ['KeyB'], fire: ['Space', 'Mouse0'], blaster: ['KeyF', 'Mouse2'], missile: ['KeyE', 'Mouse1'], nova: ['KeyQ'], gift: ['KeyG'], flare: ['KeyC'], target: ['KeyT', 'Tab'], view: ['KeyV'], look: ['KeyR'], photo: ['KeyO'], pause: ['KeyP', 'Escape'],
 };
-const ONCE = ['missile', 'flare', 'target', 'view', 'pause', 'photo'], isOnce = new Set(ONCE);
-// Standard gamepad: triggers are the throttle, shoulders the rudder, as in most jet games.
-const PAD = { 0: 'fire', 1: 'missile', 2: 'flare', 3: 'target', 8: 'photo', 9: 'pause', 11: 'view', 12: 'faster', 13: 'slower', 14: 'rollLeft', 15: 'rollRight' };
-const PADNAME = { fire: 'A', missile: 'B', flare: 'X', target: 'Y', photo: 'View button', pause: 'Menu button', view: 'Right stick press', faster: 'Right trigger', boost: 'Right trigger', slower: 'Left trigger', brake: 'Left trigger', yawLeft: 'Left shoulder', yawRight: 'Right shoulder', look: 'Right stick', up: 'Left stick', down: 'Left stick', left: 'Left stick', right: 'Left stick', rollLeft: 'D-pad left', rollRight: 'D-pad right' };
+const ONCE = ['nova', 'gift', 'missile', 'flare', 'target', 'view', 'pause', 'photo'], isOnce = new Set(ONCE);
+// Standard gamepad: triggers are the throttle, the right shoulder is the blaster, the left one the Nova drive.
+const PAD = { 0: 'fire', 1: 'missile', 2: 'flare', 3: 'target', 4: 'nova', 5: 'blaster', 8: 'photo', 9: 'pause', 10: 'brake', 11: 'view', 12: 'gift', 14: 'yawLeft', 15: 'yawRight' };
+const PADNAME = { fire: 'A', missile: 'B', flare: 'X', target: 'Y', blaster: 'Right shoulder', nova: 'Left shoulder', gift: 'D-pad up', photo: 'View button', pause: 'Menu button', view: 'Right stick press', faster: 'Right trigger', boost: 'Right trigger', slower: 'Left trigger', brake: 'Left stick press', yawLeft: 'D-pad left', yawRight: 'D-pad right', look: 'Right stick', up: 'Left stick', down: 'Left stick', left: 'Left stick', right: 'Left stick', rollLeft: 'Not set', rollRight: 'Not set' };
 const CODENAME = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', Tab: 'Tab', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' };
 export const keyName = c => CODENAME[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 
@@ -35,6 +37,9 @@ const ICON = {
   missile: '<path d="M12 2c2 2.4 2.6 4.4 2.6 7v7.5l2.9 3V22l-5.5-1.6L6.5 22v-2.5l2.9-3V9C9.4 6.4 10 4.4 12 2z"/>',
   flare: '<circle cx="12" cy="5" r="2.2"/><path d="M12 9v5M8 8.5l-4 4.5M16 8.5l4 4.5M9.5 12l-3 7M14.5 12l3 7"/>',
   target: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>',
+  blaster: '<path d="M4 12h9M13 7l6 5-6 5M4 7.5h5M4 16.5h5"/>',
+  nova: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/>',
+  gift: '<path d="M4 9.5C6.5 7 9 6 12 6s5.5 1 8 3.5M7 13c1.5-1.5 3.2-2.2 5-2.2s3.5.7 5 2.2"/><circle cx="12" cy="17" r="1.8"/>',
   view: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
   boost: '<path d="M12 3c3.5 4 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 10 8.5 7 12 3z"/><path d="M12 12c1.5 1.7 2.2 2.9 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.5 2.2-4.2z"/>',
@@ -43,11 +48,11 @@ const ICON = {
 export class Input {
   constructor(el, { root = document.body } = {}) {
     this.el = el; this.root = root; this.cfg = store.settings; this.playing = false; this.locked = false; this.lockRefused = false; this.fns = {};
-    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, boost: false, brake: false, fire: false, missile: false, flare: false, target: false, view: false, pause: false, photo: false, lookX: 0, lookY: 0, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
+    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, photo: false, lookX: 0, lookY: 0, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
     this.held = Object.fromEntries(Object.keys(ACTIONS).map(k => [k, 0])); this.pending = Object.fromEntries(ONCE.map(k => [k, false]));
-    this.mx = this.my = 0; this.kx = this.ky = 0; this.kr = this.kyaw = 0; this.wheel = 0; this.lx = this.ly = 0;           // mouse aim, key aim, key roll and rudder, wheel, head
+    this.dx = this.dy = 0; this.mx = this.my = 0; this.kx = this.ky = 0; this.kr = this.kyaw = 0; this.wheel = 0; this.lx = this.ly = 0;           // mouse aim, key aim, key roll and rudder, wheel, head
     this.pad = { on: false, x: 0, y: 0, rx: 0, ry: 0, rt: 0, lt: 0, yaw: 0, b: new Uint8Array(20), nav: 0, id: '' };
-    this.touch = { x: 0, y: 0, fire: 0, boost: 0, lever: -1, ui: null, tiltX: 0, tiltY: 0, tilt: false, zero: null };
+    this.touch = { x: 0, y: 0, fire: 0, blaster: 0, boost: 0, lever: -1, ui: null, tiltX: 0, tiltY: 0, tilt: false, zero: null };
     this.map(); this.listen();
   }
   on(name, fn) { (this.fns[name] ||= []).push(fn); return this; }
@@ -61,7 +66,7 @@ export class Input {
   }
   resetKeys() { store.set('keys', {}); this.release(); this.map(); }
   capture(fn) { this.grab = fn; }                                             // the next key or mouse button goes to fn (null on Esc)
-  label(action) { const d = this.s.device; if (d === 'pad') return PADNAME[action]; const k = this.keys[action], m = d === 'mouse' && (action === 'fire' || action === 'missile') && k.find(c => c.startsWith('Mouse')); return k.length ? keyName(m || k.find(c => !c.startsWith('Mouse')) || k[0]) : 'Not set'; }
+  label(action) { const d = this.s.device; if (d === 'pad') return PADNAME[action]; const k = this.keys[action], m = d === 'mouse' && (action === 'fire' || action === 'blaster') && k.find(c => c.startsWith('Mouse')); return k.length ? keyName(m || k.find(c => !c.startsWith('Mouse')) || k[0]) : 'Not set'; }
 
   // --- events --------------------------------------------------------------------------------------------------
   listen() {
@@ -73,8 +78,9 @@ export class Input {
     });
     on(window, 'keyup', e => { const a = this.byCode.get(e.code); if (a) this.press(a, 0); });
     on(window, 'blur', () => this.release()); on(document, 'visibilitychange', () => { if (document.hidden) { this.release(); if (this.playing) this.pending.pause = true; } });
+    on(window, 'pointerdown', e => { if (!this.grab || e.pointerType === 'touch') return; e.preventDefault(); e.stopPropagation(); const g = this.grab, stop = c => { c.stopPropagation(); c.preventDefault(); }; this.grab = null; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true), 400); g('Mouse' + e.button); }, true);   // a mouse button for a binding, wherever it lands
     on(this.el, 'pointerdown', e => {
-      if (e.pointerType === 'touch') return; if (this.grab) { const g = this.grab; this.grab = null; e.preventDefault(); return g('Mouse' + e.button); }
+      if (e.pointerType === 'touch') return;
       if (!this.playing) return; e.preventDefault(); this.use('mouse'); if (!this.locked && !this.lockRefused) this.lock(); const a = this.byCode.get('Mouse' + e.button); if (a) this.press(a, 1);
     });
     on(window, 'pointerup', e => { if (e.pointerType !== 'touch') { const a = this.byCode.get('Mouse' + e.button); if (a) this.press(a, 0); } });
@@ -83,8 +89,8 @@ export class Input {
       const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy || this.locked && Math.abs(dx) + Math.abs(dy) > r * 1.4) return;   // some browsers report a jump across the screen now and then
       if (this.s.device !== 'mouse') { this.nudge = (this.nudge || 0) + Math.abs(dx) + Math.abs(dy); if (this.nudge < 14) return; this.nudge = 0; this.use('mouse'); }  // a knocked desk is not a change of mind
       if (this.held.look) { this.lx = clamp(this.lx + dx / r * .8); this.ly = clamp(this.ly - dy / r * .8); return; }
-      if (this.locked) { const k = this.cfg.sensitivity * 1.05 / r; this.mx += dx * k; this.my -= dy * k * (this.cfg.invert ? -1 : 1); }
-      else { this.mx = (e.clientX - w / 2) / (r * .86); this.my = (h / 2 - e.clientY) / (r * .86) * (this.cfg.invert ? -1 : 1); }
+      if (this.locked) { const k = this.cfg.sensitivity * 1.05 / r; const X = dx * k, Y = -dy * k * (this.cfg.invert ? -1 : 1); this.mx += X; this.my += Y; this.dx += X; this.dy += Y; }
+      else { const X = (e.clientX - w / 2) / (r * .86), Y = (h / 2 - e.clientY) / (r * .86) * (this.cfg.invert ? -1 : 1); this.dx += X - this.mx; this.dy += Y - this.my; this.mx = X; this.my = Y; }
       const m = Math.hypot(this.mx, this.my); if (m > 1) { this.mx /= m; this.my /= m; }
     });
     on(this.el, 'wheel', e => { if (this.playing) { e.preventDefault(); this.wheel = clamp(this.wheel - Math.sign(e.deltaY) * .35); } }, { passive: false });
@@ -97,7 +103,7 @@ export class Input {
   }
   steers(a) { return a === 'up' || a === 'down' || a === 'left' || a === 'right'; }
   press(a, v) { this.held[a] = v; if (v && isOnce.has(a)) this.pending[a] = true; }
-  release() { for (const a in this.held) this.held[a] = 0; this.touch.fire = this.touch.boost = this.touch.x = this.touch.y = 0; }
+  release() { for (const a in this.held) this.held[a] = 0; this.touch.fire = this.touch.blaster = this.touch.boost = this.touch.x = this.touch.y = 0; }
   use(d) { if (this.s.device === d) return; this.s.device = d; if (d === 'keys') { this.kx = this.mx; this.ky = this.my; } if (d === 'mouse' && this.locked) { this.mx = this.s.aimX; this.my = this.s.aimY; } this.touch.ui?.classList.toggle('off', d !== 'touch'); if (d !== 'touch') this.touch.lever = -1; this.emit('device', d); }
 
   // --- pointer lock --------------------------------------------------------------------------------------------
@@ -121,8 +127,8 @@ export class Input {
   // --- touch ---------------------------------------------------------------------------------------------------
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
-    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg></button>`;
-    u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
+    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${a === 'fire' || a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
+    u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     let sid = null, ox = 0, oy = 0; const R = 58, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };
@@ -132,8 +138,8 @@ export class Input {
     const pull = e => { const r = lever.getBoundingClientRect(); T.lever = clamp(1 - (e.clientY - r.top - 18) / (r.height - 36), 0, 1); grip.style.bottom = `calc(${T.lever} * (100% - 36px))`; };
     lever.addEventListener('pointerdown', e => { lever.setPointerCapture(e.pointerId); pull(e); }); lever.addEventListener('pointermove', e => { if (lever.hasPointerCapture(e.pointerId)) pull(e); }); this.showLever = v => { grip.style.bottom = `calc(${v} * (100% - 36px))`; };
     for (const k of u.querySelectorAll('.tb')) {
-      const a = k.dataset.a, up = () => { k.classList.remove('on'); if (a === 'fire' || a === 'boost') T[a] = 0; };
-      k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); k.classList.add('on'); if (a === 'fire' || a === 'boost') T[a] = 1; else this.pending[a] = true; if (this.cfg.vibration) navigator.vibrate?.(8); });
+      const a = k.dataset.a, up = () => { k.classList.remove('on'); if (a in T) T[a] = 0; };
+      k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); k.classList.add('on'); if (a in T) T[a] = 1; else this.pending[a] = true; if (this.cfg.vibration) navigator.vibrate?.(8); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) k.addEventListener(n, up);
     }
     u.addEventListener('contextmenu', e => e.preventDefault());
@@ -154,6 +160,11 @@ export class Input {
     if (any) this.use('pad'); this.actuator = g.vibrationActuator;
     if (!this.playing) { const now = performance.now(), n = r > .6 ? (Math.abs(ax[0]) > Math.abs(ax[1]) ? (ax[0] > 0 ? 'right' : 'left') : (ax[1] > 0 ? 'down' : 'up')) : ''; if (n && now > P.nav) { this.emit('nav', n); P.nav = now + (P.last === n ? 150 : 380); } if (!n) P.nav = 0; P.last = n; }
   }
+  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, and what is left.
+  power(nova, gift, ammo, missiles, flares) {
+    const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const full = nova >= 1; if (full !== Q.full) { Q.full = full; u.querySelector('.tb-nova').classList.toggle('wait', !full); } if (gift !== Q.gift) { Q.gift = gift; u.querySelector('.tb-gift').classList.toggle('gone', !gift); }
+    if (ammo !== Q.ammo) { Q.ammo = ammo; u.querySelector('.tb-fire b').textContent = ammo; } if (missiles !== Q.missiles) { Q.missiles = missiles; u.querySelector('.tb-missile b').textContent = missiles; } if (flares !== Q.flares) { Q.flares = flares; u.querySelector('.tb-flare b').textContent = flares; }
+  }
   // strong and weak 0..1. Phones only have one motor.
   rumble(strong, weak = strong, ms = 120) {
     if (!this.cfg.vibration) return; const d = this.s.device;
@@ -171,6 +182,7 @@ export class Input {
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } s.aimX = x; s.aimY = y; const kr = d === 'pad' ? H.rollRight - H.rollLeft : this.kr;
     if (s.direct) { s.pitch = y; s.roll = clamp(x + kr); } else { s.pitch = 0; s.roll = kr; } s.yaw = clamp(this.kyaw + (d === 'pad' ? P.yaw : 0));
     s.throttle = clamp(H.faster - H.slower + this.wheel + (d === 'pad' ? P.rt - P.lt : 0)); s.throttleSet = d === 'touch' && T.lever >= 0 ? Math.min(1, T.lever / .9) : -1;
+    s.moveX = d === 'mouse' ? this.dx : 0; s.moveY = d === 'mouse' ? this.dy : 0; this.dx = this.dy = 0; const bl = !!(H.blaster || T.blaster); s.blasterUp = s.blaster && !bl; s.blaster = bl;
     s.fire = !!(H.fire || T.fire); s.boost = !!(H.boost || T.boost || d === 'pad' && P.rt > .92 || d === 'touch' && T.lever > .93); s.brake = !!(H.brake || d === 'pad' && P.lt > .6 || d === 'touch' && T.lever >= 0 && T.lever < .04);
     if (d === 'pad') { this.lx = P.rx; this.ly = P.ry; } else if (!H.look) { const k = Math.exp(-dt * 9); this.lx *= k; this.ly *= k; if (Math.abs(this.lx) + Math.abs(this.ly) < .002) this.lx = this.ly = 0; } s.lookX = this.lx; s.lookY = this.ly;
   }

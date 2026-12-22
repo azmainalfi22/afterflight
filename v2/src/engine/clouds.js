@@ -31,6 +31,7 @@ float cloudDensity(vec3 p, float alt, vec3 w, float b, float h, float fade){
 }
 `;
 
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 export class Clouds {
   constructor(renderer) {
     this.r = renderer;
@@ -67,7 +68,7 @@ export class Clouds {
   make(steps) {
     this.steps = steps;
     this.pMarch = new Pass(ATMO + AERIAL + DENSITY + /* glsl */`
-uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull; uniform float uFrame, uCirrus; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8];
+uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull, uJit; uniform float uFrame, uCirrus; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8];
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oD;
 float viewDist(vec2 uv, float k){ float z = texture(uDepth, uv).r; return z >= 1. ? 1e9 : (uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x))) * k; }
 // roots of  y0 + dy t + K |dxz|^2 t^2 = H
@@ -82,7 +83,8 @@ float sunOD(vec3 p, float jit){
   return od * uCloudA.w;
 }
 void main(){
-  vec3 ray = mix(mix(uRay[0], uRay[1], vUv.x), mix(uRay[2], uRay[3], vUv.x), vUv.y); vec3 fw = (uRay[0] + uRay[3]) * .5; float k = length(ray) / length(fw) ; vec3 d = normalize(ray);
+  vec2 ju = vUv + uJit; vec3 ray = mix(mix(uRay[0], uRay[1], ju.x), mix(uRay[2], uRay[3], ju.x), ju.y); vec3 fw =   // a new spot inside the pixel every frame: thin far clouds get smooth edges instead of steps
+    (uRay[0] + uRay[3]) * .5; float k = length(ray) / length(fw) ; vec3 d = normalize(ray);
   vec2 e = .5 / uFull; float sd = max(max(viewDist(vUv + e, k), viewDist(vUv - e, k)), max(viewDist(vUv + vec2(e.x, -e.y), k), viewDist(vUv + vec2(-e.x, e.y), k)));
   if (sd < 700.) sd = 1e9;                       // near aircraft are resolved at full resolution later
   float jit = fract(ign(gl_FragCoord.xy) + uFrame * .61803399);
@@ -125,7 +127,7 @@ void main(){
     vec3 cl = sunAtAlt(9800.) * (hg(cs, .72) * .9 + hg(cs, 0.) * .5) + ambT * .5; vec4 ap = aerial(vUv, tc * .001);
     ci = saturate(ci); L += T * ci * (cl * ap.a + ap.rgb); T *= 1. - ci * .75; if (wsum <= 0.) md = tc; } } }
   oC = vec4(min(L, vec3(900.)), T); oD = vec4(md, wsum, 0., 1.);
-}`.replaceAll('STEPS', String(steps)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uFrame: { value: 0 } });
+}`.replaceAll('STEPS', String(steps)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uFrame: { value: 0 } });
     this.pTemporal ||= new Pass(/* glsl */`
 uniform sampler2D uCur, uCurD, uHist; uniform vec3 uRay[4]; uniform mat4 uPrevVP; uniform vec2 uRes; uniform float uBlend; out vec4 o;
 void main(){
@@ -151,7 +153,7 @@ void main(){
   render(camera, depthTex, fullW, fullH, prevVP) {
     const m = this.pMarch.u, c = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     for (let i = 0; i < 4; i++) { m.uRay.value[i].set(c[i][0], c[i][1], .5).unproject(camera).sub(camera.position); }
-    m.uDepth.value = depthTex; m.uNF.value.set(camera.near, camera.far); m.uFull.value.set(fullW, fullH); m.uFrame.value = this.frame % 64;
+    m.uDepth.value = depthTex; m.uNF.value.set(camera.near, camera.far); m.uFull.value.set(fullW, fullH); m.uFrame.value = this.frame % 64; m.uJit.value.set((halton(this.frame % 16 + 1, 2) - .5) / this.resolution[0], (halton(this.frame % 16 + 1, 3) - .5) / this.resolution[1]);
     this.pMarch.render(this.r, this.cur);
     const t = this.pTemporal.u, a = this.hist[this.frame & 1], b = this.hist[(this.frame + 1) & 1];
     t.uCur.value = this.cur.textures[0]; t.uCurD.value = this.cur.textures[1]; t.uHist.value = a.texture; t.uPrevVP.value.copy(prevVP); t.uRes.value.set(...this.resolution); t.uBlend.value = this.reset ? 0 : .9;
