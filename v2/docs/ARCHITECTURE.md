@@ -1,5 +1,7 @@
 # Space Blaster 3D, second edition: how the parts fit
 
+**Read `docs/SAVE-THE-WORLD.md` too: it sets the story, the stakes and the blaster, and wins where the two disagree.**
+
 Plain ES modules, no build step. `three` comes from `vendor/three.min.js` through the import map
 (it also exports `GLTFLoader` and `mergeGeometries`). Everything must run from a static folder at any sub-path,
 so use relative URLs (`new URL('../../assets/x', import.meta.url)`).

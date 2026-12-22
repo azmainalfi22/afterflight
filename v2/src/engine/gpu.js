@@ -8,7 +8,7 @@ export const U = {
   uTransLUT: { value: null }, uMultiLUT: { value: null }, uSkyLUT: { value: null }, uAmbientTex: { value: null }, uAPAtlas: { value: null },
   uHeightTex: { value: null }, uNormalTex: { value: null }, uAuxTex: { value: null }, uTerrShadow: { value: null },
   uCloudShadow: { value: null }, uCloudShadowP: { value: new THREE.Vector4(0, 0, 48000, 1) },
-  uNoise2D: { value: null }, uSnow: { value: 1650 }, uWet: { value: 0 }, uNight: { value: 0 },
+  uNoise2D: { value: null }, uSnow: { value: 1650 }, uWet: { value: 0 }, uNight: { value: 0 }, uPower: { value: new THREE.Vector4(0, 0, 0, 0) }, uPowerL: { value: new THREE.Vector2(1, 1) },
   uReg: { value: [new THREE.Vector4(1e7, 1e7, 0, 0), new THREE.Vector4(1e7, 1e7, 0, 0)] },
   uCityMap: { value: null }, uCityBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uCityOn: { value: 0 }, uCityDepth: { value: null }, uCityVP: { value: new THREE.Matrix4() },
   uCityGlow: { value: new THREE.Vector4(0, 0, 1, 0) },

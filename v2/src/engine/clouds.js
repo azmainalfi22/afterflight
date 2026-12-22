@@ -110,7 +110,7 @@ void main(){
         float up = cloudBase(p + vec3(0., 260., 0.), al + 260., w, B) * 1.0; S += mix(ambS * .42, ambT * 1.1, saturate(h * .9 + .1)) * (.30 + .70 * h) * mix(1.15, .38, saturate(up * 1.6)) * mix(1.1, .6, saturate(dn));
         if (uFlash.w > 0.){ vec3 q = p - uFlash.xyz; S += vec3(.72, .8, 1.) * uFlash.w * exp(-dot(q, q) / 7.0e6); }
         if (uCityGlow.w > 0.){ vec2 q = (p.xz - uCityGlow.xy) / uCityGlow.z; S += vec3(1., .58, .30) * uCityGlow.w * exp(-dot(q, q)) * (1. - h * .7) * exp(-al / 2600.); }
-        for (int j = 0; j < 8; j++) if (uLightC[j].w > 0.){ vec3 q = uLightP[j].xyz - p; S += uLightC[j].rgb * uLightC[j].w * .05 / (1. + dot(q, q) / 9.0e4); }
+        for (int j = 0; j < 8; j++) if (uLightC[j].w > 0.){ vec3 q = uLightP[j].xyz - p; S += uLightC[j].rgb * .16 / (dot(q, q) + uLightC[j].w + 2500.); }
         float s = exp(-sig * ds), wgt = T * (1. - s); L += S * wgt; mean += t * wgt; wsum += wgt; T *= s;
       }
     }

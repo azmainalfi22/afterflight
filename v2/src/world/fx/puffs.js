@@ -39,8 +39,8 @@ void main(){
   else if (vF.z < 1.5){ a = mix(textureLod(puffA, u0, vLod), textureLod(puffA, u1, vLod), vF.y); b = mix(textureLod(puffB, u0, vLod), textureLod(puffB, u1, vLod), vF.y); }
   else { a = mix(textureLod(splashA, u0, vLod), textureLod(splashA, u1, vLod), vF.y); b = mix(textureLod(splashB, u0, vLod), textureLod(splashB, u1, vLod), vF.y); }
   if (b.z < .004) discard;
-  float al = max(0., b.z - vH.z * .8) / (1. - vH.z * .8 + 1e-4) , k = al / b.z * vC.w * sf; vec3 c = six(a, b.xy) * vC.rgb * k + fire(b.w * vH.x) * uFireK * min(1., vC.w * 1.4) * sf;
-  float A = al * vC.w * sf; o = vec4(c * vAir.a + vAir.rgb * A, A);
+  float al = max(0., b.z - vH.z * .8) / (1. - vH.z * .8 + 1e-4); al = 1. - pow(max(0., 1. - al), max(vC.w, 1.)); float dn = min(vC.w, 1.) * sf, k = al / b.z * dn; vec3 c = six(a, b.xy) * vC.rgb * k + fire(max(0., b.w * 1.22 - .22) * vH.x) * uFireK * min(1., vC.w * 1.4) * sf;
+  float A = al * dn; o = vec4(c * vAir.a + vAir.rgb * A, A);
 }`;
 
 export class Puffs {

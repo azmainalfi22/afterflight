@@ -42,7 +42,7 @@ float sceneZ(){ float z = texture(uDepth, gl_FragCoord.xy / uRes).r; return uNF.
 // 0 behind solid things, 1 in the open, soft in between. zv: own distance along the view axis.
 float soft(float zv, float range){ return saturate((sceneZ() - zv) / range); }
 // Glow of burning gas. e runs 0..1; brightness goes with its fourth power.
-vec3 fire(float e){ vec3 c = mix(vec3(1., .10, .012), vec3(1., .27, .045), smoothstep(.12, .5, e)); c = mix(c, vec3(1., .46, .14), smoothstep(.5, .85, e)); c = mix(c, vec3(1., .74, .46), smoothstep(.85, 1.25, e)); float q = e * e; return c * q * q; }
+vec3 fire(float e){ vec3 c = mix(vec3(1., .07, .006), vec3(1., .20, .022), smoothstep(.10, .45, e)); c = mix(c, vec3(1., .37, .075), smoothstep(.45, .8, e)); c = mix(c, vec3(1., .68, .36), smoothstep(.85, 1.15, e)); float q = e * e; return c * q * q; }
 `;
 
 export const PREMUL = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide };
