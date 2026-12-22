@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><title>Landmarks</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"../vendor/three.min.js"}}</script>
+<!-- ?c=sydney & p=x,y,z eye & t=x,y,z target (city metres) & w=dawn weather & n=0..1 night & fov & q quality & box=1 collision boxes & live=1 fly round -->
+<script type=module>
+import * as THREE from 'three'; import { Engine } from '../src/engine/engine.js'; import { U } from '../src/engine/gpu.js'; import { WEATHER } from '../src/game/weather.js'; import { loadLandmarks } from '../src/world/landmarks.js';
+try {
+const P = new URLSearchParams(location.search), n3 = (k, d) => (P.get(k) || d).split(',').map(Number), city = P.get('c') || 'sydney', e = window.E = new Engine(document.getElementById('c'), P.get('q') || 'high'); await e.load('../assets/');
+const NIGHT = { ...WEATHER.dusk, sunEl: 28, sunAz: 140, sunE: .035, haze: 1.2, cloud: [2600, 4200, .35, .03], look: { exposure: .75, sat: 1.1, contrast: 1.15, rays: 0 } };        // moonlight, until the game has a night of its own
+{ const b = await createImageBitmap(await (await fetch(`../assets/cities/${city}-h.png`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d'); x.drawImage(b, 0, 0); const d = x.getImageData(0, 0, b.width, b.height).data, H = e.terrain.H; for (let i = 0; i < H.length; i++) H[i] = -220 + (d[i * 4] * 256 + d[i * 4 + 1]) * 3220 / 65535; const a = e.terrain.aux.image.data; for (let i = 0; i < a.length; i += 4) { a[i] = a[i + 1] = 0; a[i + 2] = 255; } e.terrain.aux.needsUpdate = true; }
+e.terrain.finalize(); e.terrain.setTrees(0); U.uNight.value = +(P.get('n') || 0); const w = P.get('w') || 'dawn'; e.setWeather(WEATHER[w] || NIGHT);
+const g = window.G = await loadLandmarks(city); e.scene.add(g); window.THREE = THREE; window.U = U;
+if (P.get('box')) for (const b of g.userData.collide) { const m = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2)), new THREE.LineBasicMaterial({ color: 0xff2200 })); m.material.color.setRGB(20, 1, 0); m.position.set(b.x, b.y, b.z); m.rotation.y = b.yaw; g.add(m); }
+window.look = (p, t) => { e.camera.position.set(...p); e.camera.lookAt(...t); }; e.camera.fov = +(P.get('fov') || 55); const eye = n3('p', '-900,120,-900'), at = n3('t', '-300,60,-200'); look(eye, at);
+window.run = (n = 8) => { for (let i = 0; i < n; i++) { U.uTime.value += .016; e.render(.016); } e.r.getContext().finish(); return ''; };
+if (P.get('live')) { let last = 0, a = 0; const R = Math.hypot(eye[0] - at[0], eye[2] - at[2]), a0 = Math.atan2(eye[2] - at[2], eye[0] - at[0]); addEventListener('resize', () => e.resize(innerWidth, innerHeight, devicePixelRatio)); const go = (t) => { const dt = Math.min(.05, (t - last) / 1000); last = t; a += dt * .08; U.uTime.value += dt; look([at[0] + Math.cos(a0 + a) * R, eye[1], at[2] + Math.sin(a0 + a) * R], at); e.render(dt); requestAnimationFrame(go); }; requestAnimationFrame(go); }
+window.ready = true; } catch (x) { window.fail = x.stack || String(x); console.error(x); }
+</script>
