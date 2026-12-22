@@ -7,7 +7,7 @@ import bridge as br
 def world_trade(k):
     x, z = k.site.at(40.71274, -74.01338); g = 4.
     with k.at((x, g, z), frame(120)), k.named('wtc'):
-        k.site_(0, 0, 44); h = 30.5; k.prism('wtc', [(-h, -h), (h, -h), (h, h), (-h, h)], -12, 57, step=12, topmat='concrete', topcol='#8b9094')
+        k.site_(0, 0, 44); k.point('wtc', (0, 280, 0)); h = 30.5; k.prism('wtc', [(-h, -h), (h, -h), (h, h), (-h, h)], -12, 57, step=12, topmat='concrete', topcol='#8b9094')
         C = np.array([(h, -h), (-h, -h), (-h, h), (h, h)]); T = np.array([(0, -h - .7), (-h - .7, 0), (0, h + .7), (h + .7, 0)])          # the top square sits over the middles of the base's sides
         def ring(y): t = (y - 57) / 360; q = np.empty((8, 3)); q[:, 1] = y; q[0::2][:, [0, 2]] = lerp(C, np.roll(T, 1, 0), t); q[1::2][:, [0, 2]] = lerp(C, T, t); return q
         R = np.stack([ring(y) for y in cuts(57, 406, 22)]); Q = np.concatenate([R, R[:, :1]], 1).transpose(1, 0, 2); k.grid('wtc', Q, col='#ffffff'); k.loft('paint', [ring(406), ring(409)], cap=(False, False), col='#c9d3d8'); k.loft('wtc', [ring(409), ring(417)], cap=(False, True), capmat='concrete')
@@ -62,7 +62,7 @@ def brooklyn(k):
         k.block([X, 18, 0], [9, 30, 22]); [k.block([X, 60, z], [8, 25, 4.2 if z else 2.1]) for z in (-16.5, 0, 16.5)]; k.block([X, 77, 0], [8, 8, 22]); k.lamp([[X, 97.5, 0]], '#ff2616', .5, 110, .2 if s > 0 else .7, .5)
         for d in (-1, 1):
             for z in (-19, 19): k.flood([X + d * 20, 4, z * 1.35], (-d * 13, 34, -z * .3), '#ffd9a6', .8, 34, 40)
-            for z in (-16.5, 0, 16.5): k.flood([X + d * 19, 46, z], (-d * 11, 20, 0), '#ffd9a6', .95, 56, 24)
+            for z in (-16.5, 0, 16.5): k.flood([X + d * 19, 46, z], (-d * 11, 20, 0), '#ffd9a6', 1.3, 56, 24)
     Z = (-12.3, -3.7, 3.7, 12.3); hx = x[1:-1]; hx = np.sort(np.concatenate([hx, (x[1:] + x[:-1]) / 2])); hx = hx[np.abs(np.abs(hx) - H) > 7]
     for z in Z:
         br.cable(k, C.points(48, 24), z, .28, '#8f8a80', n=6); br.hangers(k, hx, C.y(hx), yd(hx), z, .13, '#a59c8c'); d = np.arange(12, 124, 4.7); necklace(k, C, z, 13., '#e9f1ff')
@@ -135,4 +135,4 @@ def rivers(k):
     at = lambda A, b, t: (np.array([A[0], 0, A[1]]) + frame(b)[:, 0] * t, frame(b))
     for f, A, b, t in ((brooklyn, (-1132, 2080), 136.3, 865), (manhattan, (-367, 1786), 157.0, 844), (williamsburg, (953, 1607), 111.8, 596)):
         o, R = at(A, b, t)
-        with k.at(o, R), k.named(f.__name__): f(k)
+        with k.at(o, R), k.named(f.__name__): f(k); k.point(f.__name__, (0, 45, 0))

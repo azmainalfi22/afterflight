@@ -67,7 +67,7 @@ def figure(tris=(12000, 3100)):
 def liberty(k):
     x, z = k.site.at(40.68925, -74.04450); g = 4.6
     with k.at((x, g, z), frame(149)), k.named('liberty'):
-        k.site_(0, 0, 58)
+        k.site_(0, 0, 58); k.point('liberty', (0, 68, 0)); k.point('torch', (.62, 90, 5.95))
         # Fort Wood: eleven points of granite, then the stepped foundation
         t = np.arange(22) * math.pi / 11; star = lambda R, r: np.array([((R if i % 2 == 0 else r) * math.cos(a), (R if i % 2 == 0 else r) * math.sin(a)) for i, a in enumerate(t)]); k.prism('stone', star(50, 36.5), -8, 7.6, step=9, col='#b3a68e', topmat='concrete', topcol='#a29a88')
         k.prism('stone', star(49.9, 36.4), 7.6, 9.3, holes=[star(47.6, 35.0)], step=9, col='#c4b79e'); k.prism('concrete', star(40, 30), 7.6, 8.4, step=12, col='#8f9a6a', topcol='#6f8050')
