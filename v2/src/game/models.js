@@ -115,9 +115,9 @@ function prepare(name, scene) {
 /** Glass keeps its full highlight however clear it is: only the tint is blended, reflections are added on top. */
 export function canopyGlass(m, rim = .8, shine = 1) {
   m.transparent = true; m.depthWrite = false; m.side = THREE.FrontSide; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  const uGlass = { value: new THREE.Vector2(rim, shine) };
-  m.onBeforeCompile = s => { s.uniforms.uGlass = uGlass; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uGlass;').replace('#include <opaque_fragment>', `float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 4.); float al = mix(diffuseColor.a, 1., fr * uGlass.x);
-    gl_FragColor = vec4(totalDiffuse * al + totalSpecular * uGlass.y + totalEmissiveRadiance, al);`); }; m.customProgramCacheKey = () => 'canopy';
+  const uGlass = { value: new THREE.Vector3(rim, shine, .10) };                              // z: glass scatters almost nothing, it tints and reflects
+  m.onBeforeCompile = s => { s.uniforms.uGlass = uGlass; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGlass;').replace('#include <opaque_fragment>', `float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 4.); float al = mix(diffuseColor.a, 1., fr * uGlass.x);
+    gl_FragColor = vec4(totalDiffuse * al * uGlass.z + totalSpecular * uGlass.y + totalEmissiveRadiance, al);`); }; m.customProgramCacheKey = () => 'canopy';
 }
 /** Plating drawn in real metres on top of the texture, so a hull hundreds of metres long still has hatches and seams up close. Fades out before it can shimmer. */
 function plating(m, big) {

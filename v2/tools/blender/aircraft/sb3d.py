@@ -28,7 +28,7 @@ def rot_preview(M, i, p):
     n = M.nodes[p.node]; ax = Vector(n['extras']['axis']); from mathutils import Matrix; R = Matrix.Rotation(math.radians(n['extras']['max']), 3, ax); pv = Vector(n['pivot']); me = M.sk[0].data; vs = {v for f in me.polygons if me.attributes['pid'].data[f.index].value == i for v in f.vertices}
     for v in vs: me.vertices[v].co = R @ (me.vertices[v].co - pv) + pv
 DECAL = {'pbrMetallicRoughness': {'metallicFactor': .1, 'roughnessFactor': .6}, 'alphaMode': 'BLEND'}
-GLASS = {'pbrMetallicRoughness': {'baseColorFactor': [.80, .52, .20, .34], 'metallicFactor': .25, 'roughnessFactor': .04}, 'alphaMode': 'BLEND'}
+GLASS = {'pbrMetallicRoughness': {'baseColorFactor': [.95, .58, .20, .42], 'metallicFactor': .45, 'roughnessFactor': .035}, 'alphaMode': 'BLEND'}
 def points():
     y = lambda s: float(Y(s)); P = {'eye': ((0, 5.28, .955),), 'gun': ((1.38, y(8.0), .40),), 'gun_l': ((-1.38, y(8.0), .40),), 'light_t': ((0, y(17.8), .1),)}
     for f, k in ((1, 'r'), (-1, 'l')): P.update({f'nozzle_{k}': ((XN * f, y(18.1), ZE),), f'tip_{k}': ((6.74 * f, y(14.3), 0.),), f'light_{k}': ((6.46 * f, y(13.6), 0.),), f'flare_{k}': ((1.7 * f, y(17.6), -.08),)})
@@ -45,7 +45,7 @@ if __name__ == '__main__':
     if mode == 'geo': sys.exit()
     if mode in ('paint', 'final'): M = Model.load('sb3d')
     import sb3d_paint as S; K = S.boards(M); M.uvmats = ('decal',); T = S.paint_stealth(M, K, S.STYLE, S.details); log('painted'); M.export(T, {'glass': GLASS, 'decal': dict(DECAL, image=decal_sheet())}, points=points()); M.uvmats = (); mt = tex_material(T, 'sb3d')
-    if mode == 'final': M.save_final(mt); sys.exit()
+    if mode == 'final' or 'blend' in sys.argv: M.save_final(mt); sys.exit()
     if 'norender' in sys.argv: sys.exit()
     ob = M.sk[0]; ob.data.materials.clear(); ob.data.materials.append(mt); g = bpy.data.materials.new('glass'); g.use_nodes = True; b = g.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.9, .62, .25, 1); b.inputs['Roughness'].default_value = .04; b.inputs['Alpha'].default_value = .4; b.inputs['Metallic'].default_value = .3; M.other['glass'][0].data.materials.clear(); M.other['glass'][0].data.materials.append(g); d = bpy.data.materials.new('decal'); d.use_nodes = True; b = d.node_tree.nodes['Principled BSDF']; n = d.node_tree.nodes.new('ShaderNodeTexImage'); f = WORK + '/decal.png'; Image.fromarray((decal_sheet() * 255).astype(np.uint8)).save(f); n.image = bpy.data.images.load(f); d.node_tree.links.new(n.outputs[0], b.inputs[0]); d.node_tree.links.new(n.outputs[1], b.inputs['Alpha']); M.other['decal'][0].data.materials.clear(); M.other['decal'][0].data.materials.append(d)
     v = os.environ.get('V', '0123'); clay([M.sk, M.other['glass'], M.other['decal']], [VIEWS[int(c)] for c in v], WORK + '/sb_tex.png', res=(860, 520), spp=24)

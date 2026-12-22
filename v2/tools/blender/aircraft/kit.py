@@ -262,7 +262,7 @@ class Model:
         class Meta: pass
         def back(t):
             L = []
-            for m in t[1]: p = Meta(); p.name, p.node, p.mir, p.mat, p.proj, p.tag, p.inst = m; L.append(p)
+            for m in t[1]: p = Meta(); p.name, p.node, p.mir, p.mat, p.proj, p.tag, p.inst = (tuple(m) + (None,))[:7]; L.append(p)
             return bpy.data.objects[t[0]], L
         for k in ('size', 'nodes', 'ppm', 'data', 'P', 'N', 'I', 'ao'): setattr(s, k, d[k])
         s.mask = s.I >= 0; s.sk = back(d['sk']); s.other = {k: back(v) for k, v in d['other'].items()}; s.parts = s.sk[1] + [p for v in s.other.values() for p in v[1]]; log('state loaded'); return s

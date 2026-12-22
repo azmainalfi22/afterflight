@@ -28,21 +28,22 @@ czt = pchip([3.3, 3.42, 3.8, 4.3, 4.9, 5.5, 6.1, 6.8, 7.45, 7.6], [.405, .485, .
 
 def P3(x, s, z): x, s, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(s, float), np.asarray(z, float)); return np.stack([x, Y(s), z], -1)
 
+KNOTS = [.15, .5, 1, 2, 3.5, 5, 5.9, 6.3, 7, 8, 9]          # both skins use the corner points of the edge line, so no light shows between them
 def skin_top():
-    S = np.unique(np.r_[0, .05, .12, .22, np.arange(.35, 3.3, .24), 3.3, 3.42, np.arange(3.55, 7.45, .16), 7.45, 7.6, np.arange(7.75, 15.2, .21), 15.25, 15.44, np.arange(15.6, 17.1, .18), 17.15].round(3)); xe = np.where(S < 9, edge(S), np.where(S < 15.3, XR, 1.80)); sl = np.maximum(sill(S), np.minimum(.10, .22 * xe) * ((S < 3.35) | (S > 7.55)) + 0)
-    sl = np.maximum(sl, .02 * (S > .01)); a = np.linspace(0, 1, 6); b = np.r_[np.linspace(0, .84, 19), .9, .95, .98, 1][1:]; X = np.concatenate([sl[:, None] * a, sl[:, None] + (xe - sl)[:, None] * b], 1); Z = upper(X, S[:, None]); Z[:, -1] = np.where(S < 6, zp(S), Z[:, -1])
+    S = np.unique(np.r_[KNOTS, 0, .05, .12, .22, np.arange(.35, 3.3, .24), 3.3, 3.42, np.arange(3.55, 7.45, .16), 7.45, 7.6, np.arange(7.75, 15.2, .21), 15.25, 15.44, np.arange(15.6, 17.1, .18), 17.15].round(3)); xe = np.where(S < 9, edge(S), np.where(S < 15.3, XR, 1.80)); sl = np.maximum(sill(S), np.minimum(.10, .22 * xe) * ((S < 3.35) | (S > 7.55)) + 0)
+    sl = np.maximum(sl, .02 * (S > .01)); a = np.linspace(0, 1, 6); b = np.r_[np.linspace(0, .84, 19), .9, .95, .98, 1][1:]; X = np.concatenate([sl[:, None] * a, sl[:, None] + (xe - sl)[:, None] * b], 1); Z = upper(X, S[:, None]); Z[:, -1] = np.where(S < 9.01, zp(S), Z[:, -1])
     V, F, U = grid(P3(X, S[:, None], Z)); c = np.array([V[f].mean(0) for f in F]); s = Y0 - c[:, 1]; hole = (s > 3.42) & (s < 7.45) & (c[:, 0] < sill(s) - .001 + 0 * s) & (c[:, 2] > 0)
     U = [[(u + (30. if s[i] > 7.6 else 0.), v) for u, v in q] for i, q in enumerate(U)]                 # two charts: one 19 m strip would set the scale of everything
     keep = [i for i in range(len(F)) if not hole[i]]; return V, [F[i] for i in keep], [U[i] for i in keep]
 def skin_bottom_plate():
     """Underside of the strakes and wing roots; the intake trunks grow out of it."""
-    S = np.unique(np.r_[5.7, 5.9, 6.1, 6.3, np.arange(6.5, 15.3, .3), 15.25, 15.44, 16, 16.6, 17.15].round(3)); xe = np.where(S < 9, edge(S), np.where(S < 15.3, XR, 1.80)); t = np.linspace(0, 1, 9); x0 = np.where(S < 8.8, .7, 1.45); X = x0[:, None] + (xe - x0)[:, None] * t; Z = lower(X, S[:, None]); Z[:, -1] = np.where(S < 9, np.maximum(Z[:, -1], zp(S) - .004), Z[:, -1]); return grid(P3(X, S[:, None], Z), flip=True)
+    S = np.unique(np.r_[KNOTS[6:], 5.7, 6.1, np.arange(6.5, 15.3, .3), 15.25, 15.44, 16, 16.6, 17.15].round(3)); xe = np.where(S < 9, edge(S), np.where(S < 15.3, XR, 1.80)); t = np.linspace(0, 1, 9); x0 = np.where(S < 8.8, .7, 1.45); X = x0[:, None] + (xe - x0)[:, None] * t; Z = lower(X, S[:, None]); Z[:, -1] = np.where(S < 9.01, zp(S), Z[:, -1]); return grid(P3(X, S[:, None], Z), flip=True)
 def bend(p, r, n):
     """Open polyline of three points with a soft corner."""
     a, c, b = map(np.array, p); u, v = a - c, b - c; lu, lv = np.linalg.norm(u), np.linalg.norm(v); d = min(r, lu * .8, lv * .8); q0, q1 = c + u / lu * d, c + v / lv * d; t = np.linspace(0, 1, n[1])[:, None]; m = (1 - t) ** 2 * q0 + 2 * t * (1 - t) * c + t * t * q1
     return np.vstack([a + (q0 - a) * np.linspace(0, 1, n[0], endpoint=False)[:, None], m, q1 + (b - q1) * np.linspace(0, 1, n[2] + 1)[1:, None]])
 def fore_low():
-    S = np.r_[.004, .05, .12, .22, np.arange(.35, 9.6, .3), 9.7]; P = []
+    S = np.unique(np.r_[KNOTS, .004, .05, .12, .22, np.arange(.35, 9.6, .3), 9.7].round(3)); P = []
     for s in S:
         c = float(np.where(s < 5.9, edge(s), np.interp(s, [5.9, 7, 9.7], [.94, .93, .84]))); z0 = float(zp(s)) - (.0 if s < 5.9 else min(.05, (s - 5.9) * .1)); b = float(zb(s)); k = c * np.interp(s, [0, 2, 6, 9], [.50, .56, .66, .8]); q = bend([(c, z0), (k, b + .015 * c), (0, b)], .34 * c + .01, (6, 6, 3)); P.append(P3(q[:, 0], s, q[:, 1]))
     return grid(np.array(P), flip=True)
