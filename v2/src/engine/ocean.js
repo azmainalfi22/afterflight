@@ -96,7 +96,7 @@ export class Ocean {
             if (al > -90. && al < 1500.){ float ww = 9. + max(al, 0.) * .055, e = smoothstep(ww, ww * .5, ac) * exp(-max(al, 0.) / 420.), v = smoothstep(7., 0., abs(ac - max(al, 0.) * .3 - 8.)) * exp(-max(al, 0.) / 500.) * step(-60., al); foam = max(foam, (e + v * .8) * w.w * smoothstep(.15, .6, fn + e * .35)); } }
           foam *= smoothstep(26000., 6000., dist); col = mix(col, vec3(.86) * (sunC * max(uSunDir.y, .05) + amb) / PI, saturate(foam) * .92);
           if (uNight > 0. && town){                         // shore lights smeared down the swell
-            vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * .30 * smoothstep(.32, .02, R.y); }
+            vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * cityPower(vP + R.xz * 500.) * .30 * smoothstep(.32, .02, R.y); }
           col += pointLights(vW, normalize(mix(vec3(0, 1, 0), H, .5))) * .06; o = vec4(col, 1.);
         }`,
     });

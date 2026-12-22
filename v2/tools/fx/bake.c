@@ -141,10 +141,10 @@ int main(int c, char **v){
 
   mgInit(); F R = (trail ? 15 : fire ? 13 : 20) * g; int wx = 24;
 #pragma omp parallel for schedule(static)
-  EACH { size_t i = ID(x, y, z); F X = (x - NX * .5f) / g, Y = (y - NY * (fire ? .36f : .46f)) / g, Z = (z - NZ * .5f) / g, r;
+  EACH { size_t i = ID(x, y, z); F X = (x - NX * .5f) / g, Y = (y - NY * (fire ? .35f : .46f)) / g, Z = (z - NZ * .5f) / g, r;
     F q = 1 / (R / g); if (trail){ F xx = x * (F)wx / NX; F oy = fbm(xx * .5f, 3.1f, 7.7f, seed + 5, 3, wx / 2) * 5, oz = fbm(xx * .5f, 9.1f, 1.7f, seed + 9, 3, wx / 2) * 5; Y -= oy; Z -= oz; r = sqrtf(Y * Y + Z * Z) * q; F nn = fbm(xx, Y * .16f + 5, Z * .16f + 5, seed, 5, wx); r += nn * 1.5f; S[i] = sst(1.15f, .6f, r) * 1.2f;
       F k = 150 * g * sst(1.9f, .3f, r); U[i] = k * (.8f * fbm(xx, Y * .2f, Z * .2f, seed + 40, 4, wx) + .35f); V[i] = k * fbm(xx, Y * .2f, Z * .2f, seed + 60, 4, wx) * 1.5f; W[i] = k * fbm(xx, Y * .2f, Z * .2f, seed + 80, 4, wx) * 1.5f; continue; }
-    r = sqrtf(X * X + Y * Y + Z * Z) * q; F nn = fbm(X * q * 1.5f + 9, Y * q * 1.5f + 9, Z * q * 1.5f + 9, seed, 5, 0); F rr = r + nn * (fire ? 1.25f : 1.1f);
+    r = sqrtf(X * X + Y * Y + Z * Z) * q; F fr = fire ? 1.9f : 1.5f, nn = fbm(X * q * fr + 9, Y * q * fr + 9, Z * q * fr + 9, seed, 5, 0); F rr = r + nn * (fire ? 1.15f : 1.1f);
     F in = sst(1.15f, .75f, rr), l = 1 / (r / q + 1e-3f), jet = 1 + 1.6f * fbm(X * l * 2.2f + 3, Y * l * 2.2f + 3, Z * l * 2.2f + 3, seed + 30, 3, 0);
     F k = (fire ? 150 : 88) * g * in * jet * mn(r, 1.2f); U[i] = X * l * k; V[i] = Y * l * k; W[i] = Z * l * k;
     if (fire){ Q[i] = in * (1.0f + .8f * nn); T[i] = in * 1.0f; S[i] = in * .1f; } else S[i] = in * 1.15f; }
@@ -156,7 +156,7 @@ int main(int c, char **v){
       F dt = mn(tk - t, mn(.045f, 4.5f / vm)); t += dt; sub++;
 #pragma omp parallel for schedule(static)
       EACH { size_t i = ID(x, y, z); D[i] = 0; if (fire){ F b = mn(Q[i], dt * (4.2f * sst(.12f, .4f, T[i]) * (.35f + Q[i]))); Q[i] -= b; T[i] = mn(T[i] + b * 2.4f, 1.25f); S[i] += b * 1.35f; D[i] = b * 1.9f / dt * 1.f; T[i] -= dt * (.24f * T[i] + .85f * powf(T[i], 3)); if (T[i] < 0) T[i] = 0; }
-        S[i] *= 1 - dt * (trail ? .30f : fire ? .13f : .34f); F by = (fire ? 50 * T[i] - 1.2f * S[i] : trail ? 0 : 3.f * S[i]) * g * dt; V[i] += by; }
+        S[i] *= 1 - dt * (trail ? .30f : fire ? .13f : .34f); F by = (fire ? 42 * T[i] - 1.2f * S[i] : trail ? 0 : 3.f * S[i]) * g * dt; V[i] += by; }
       // Fine stirring where there is something to stir keeps the edges ragged.
       { F am = (fire ? 34 : trail ? 40 : 22) * g * dt, fq = (trail ? .115f : .085f) / g; int s = seed + 300 + (int)(t * 9);
 #pragma omp parallel for schedule(static)
