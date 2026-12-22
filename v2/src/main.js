@@ -26,6 +26,7 @@ class App {
     addEventListener('resize', () => { this.engine.resize(innerWidth, innerHeight, devicePixelRatio || 1); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); });
     view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'lost'; this.menu.show('error', { title: 'The graphics card stopped responding', text: 'Load the page again. If it keeps happening, close other tabs or lower the detail in Settings.' }); });
+    view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { h.yaw -= e.movementX * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - e.movementY * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
     store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.engine.setQuality(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
   }
   async boot() {
@@ -33,19 +34,23 @@ class App {
      this.game = new Game({ engine: this.engine, world: this.world, fx: this.fx, sound: this.sound, input: this.input, hud: this.hud });
     await Promise.all([this.game.load((t, k) => step(t || 'Fuelling the jet', .3 + (k || 0) * .5)), at, this.fx.ready, m.ready]); step('Checking the light', .92); this.world.setMood('sydney'); await tick();
     const g = this.game; m.on('start', (o) => this.fly(o)); m.on('resume', () => this.resume()); m.on('restart', () => { g.restart(); this.resume(); }); m.on('quit', () => this.title());
-    m.on('next', ({ level }) => level > 4 ? m.show(m.p_ending ? 'ending' : 'credits') : m.show('brief', { level })); m.on('upgrade', ({ id }) => { g.upgrade?.(id); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { this.engine.camera.fov = p.fov; g.photo?.(p); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo?.(null); m.show('pause', this.brief()); this.mode = 'pause'; });
-    g.on('win', (r) => this.debrief(r, true)); g.on('lose', (r) => this.debrief(r, false)); g.on('upgrade', (d) => { this.hold('hangar', d); }); g.on('photo', () => this.camera_());
+    m.on('next', ({ level }) => { const d = this.shop; this.shop = null; if (d) this.hold('hangar', d); else if (level > 4) this.hold('ending', { cities: store.progress.cities }); else m.show('brief', { level }); });
+    m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { g.photo(p); this.hour(p.hours || 0); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo(null); this.hour(0); this.hold('pause', this.brief()); });
+    // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
+    g.on('win', (r) => { this.won = r; store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
     if (new URLSearchParams(location.search).has('fly')) this.fly({ level: +new URLSearchParams(location.search).get('fly') || 0 }); else this.title(); requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   }
   comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!S.reduceFlash; }
-  title() { this.mode = 'title'; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false); this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (this.world.slot?.[0] !== 'sydney') this.world.begin('sydney'); this.world.setMood('sydney'); }
-  async fly({ level = 0, upgrades = store.progress.upgrades } = {}) { this.mode = 'load'; this.menu.show('loading', { text: 'Getting you airborne', progress: .6 }); try { await this.game.start(level, upgrades); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
+  title() { this.shop = null; this.mode = 'title'; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false); this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (this.world.slot?.[0] !== 'sydney') this.world.begin('sydney'); this.world.setMood('sydney'); }
+  async fly({ level = 0, upgrades = store.progress.upgrades } = {}) { this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Getting you airborne', progress: .6 }); try { await this.game.start(level, upgrades); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
   brief() { return { objective: this.game.state?.objective }; }
   hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
-  pause() { if (this.mode === 'play') this.hold('pause', this.brief()); }
-  resume() { this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
-  debrief(r, won) { if (won) store.finish(r.level, r.score, r.medals || []); this.hold('debrief', { ...r, won, best: store.progress.best[r.level] || 0 }); }
-  camera_() { this.hold('photo', { fov: Math.round(this.engine.camera.fov) }); }
+  pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
+  resume() { this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
+  debrief(r, won) { this.hold('debrief', { ...r, won, best: store.progress.best[r.level] || 0 }); }
+  camera_() { this.hold('photo', { fov: 45 }); this.game.photo({ fov: 45 }); }
+  // Photo mode moves the sun: up in the morning, down in the evening.
+  hour(h) { if (h === (this.hours || 0)) return; this.hours = h; const w = this.world.mood, el = Math.max(-12, Math.min(75, w.sunEl + h * 11 * (w.sunAz % 360 < 180 ? 1 : -1))); this.engine.setWeather(h ? { ...w, sunEl: el, sunAz: w.sunAz + h * 14, night: Math.max(w.night * .5, Math.min(1, Math.max(0, (6 - el) / 12))) } : w, true); }
 
   // Slow passes over the four cities behind the title.
   fly_by(dt) {
@@ -53,8 +58,9 @@ class App {
   }
   loop(t) {
     requestAnimationFrame((n) => this.loop(n)); const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
-    this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief', still = m === 'pause';
+    this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief' || m === 'ending', still = m === 'pause';
     if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
+    if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
     if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
     if (m === 'play') this.hud.draw(this.game.state, dt); else this.hud.clear?.(); this.pace(raw);
   }
