@@ -44,7 +44,7 @@ export class Rig {
       if (T) v1.copy(T.f ? T.f.rPos : T.pos).sub(P).normalize(); else { v1.copy(fwd).multiplyScalar(.62).addScaledVector(g.input.s.direct ? fwd : g.aim, .38).normalize(); }
       v2.copy(UP).lerp(up, T ? .1 : .3); if (Math.abs(v1.y) > .82) v2.lerp(up, clamp((Math.abs(v1.y) - .82) * 6, 0, 1)); m1.lookAt(ZERO, v1, v2.normalize()); q1.setFromRotationMatrix(m1); if (this.snap) this.q.copy(q1); else this.q.slerp(q1, 1 - Math.exp(-dt * (T ? 7 : 4.6)));
       if (Math.abs(s.lookX) + Math.abs(s.lookY) > .01) { e1.set(s.lookY * 1.1, -s.lookX * 3, 0); c.quaternion.copy(this.q).multiply(q1.setFromEuler(e1)); } else c.quaternion.copy(this.q);
-      const push = clamp(f.nx, -1.5, 1.5); this.arm = this.snap ? 21 : ease(this.arm, 20 + push * 3.4 + f.wetness * 1.5, 2.6, dt); v1.set(-f.ny * .25, 4.6 - clamp(f.nz - 1, -3, 8) * .16, this.arm).applyQuaternion(c.quaternion); c.position.copy(P).add(v1); const b = f.buffet * (this.calm ? .2 : 1); c.position.y += Math.sin(g.time * 61) * .05 * b; c.position.x += Math.sin(g.time * 47) * .04 * b;
+      const push = clamp(f.nx, -1.5, 1.5); const big = (p.size?.[0] ?? 19) / 19; this.arm = this.snap ? 21 * big : ease(this.arm, (20 + push * 3.4 + f.wetness * 1.5) * big, 2.6, dt); v1.set(-f.ny * .25, 4.6 * big - clamp(f.nz - 1, -3, 8) * .16, this.arm).applyQuaternion(c.quaternion); c.position.copy(P).add(v1); const b = f.buffet * (this.calm ? .2 : 1); c.position.y += Math.sin(g.time * 61) * .05 * b; c.position.x += Math.sin(g.time * 47) * .04 * b;
       const lo = g.world.roof(c.position.x, c.position.z) + 2.5; if (c.position.y < lo) c.position.y = lo; fov = 58 + clamp((f.tas - 220) * .03, -3, 14) + f.wetness * 4;
     }
     this.snap = false; this.fov = ease(this.fov, fov, 3, dt); c.fov = this.fov;

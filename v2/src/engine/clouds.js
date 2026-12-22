@@ -7,9 +7,10 @@ uniform sampler3D uShape, uDetail; uniform sampler2D uWeather;
 uniform vec4 uCloudA;                     // base, top (m), coverage, extinction (1/m)
 uniform vec4 uCloudB;                     // weather, shape, detail tile (m), towering 0..1
 uniform vec2 uWind; uniform vec4 uFog;   // fog bank: a point on its edge, the way it thins, strength
+float gFoot = 0.;                         // size of a pixel out there, in metres: far clouds use blurred noise, or they break into stripes
 float altitude(vec3 p){ vec2 d = p.xz - uCamPos.xz; return p.y + dot(d, d) * EARTH_K; }
 vec3 weatherAt(vec2 xz){
-  vec2 q = (xz + uWind * .6) / uCloudB.x; vec4 w = texture(uWeather, q), v = texture(uWeather, q * .37 + .31);
+  vec2 q = (xz + uWind * .6) / uCloudB.x; float lod = log2(max(1., gFoot * float(textureSize(uWeather, 0).x) / uCloudB.x)); vec4 w = textureLod(uWeather, q, lod), v = textureLod(uWeather, q * .37 + .31, max(0., lod - 1.4));   // inside a loop the GPU cannot work the level out by itself
   float f = ((w.r * .62 + v.b * .38) - .5) * 1.9 + .5;
   float cov = uCloudA.z; if (uFog.w > 0.){ float s = dot(xz - uFog.xy, vec2(cos(uFog.z), sin(uFog.z))); cov = mix(cov, 1.1 - smoothstep(-3200., 5200., s + (v.g - .5) * 5200.) * 1.25, uFog.w); }
   float c = saturate(remap(f, 1. - cov, 1. - cov + .50, 0., 1.));
@@ -18,14 +19,14 @@ vec3 weatherAt(vec2 xz){
 float cloudBase(vec3 p, float alt, vec3 w, out float h){
   h = (alt - uCloudA.x - (uCloudA.y - uCloudA.x) * .09 * w.z) / ((uCloudA.y - uCloudA.x) * w.y); if (h <= 0. || h >= 1. || w.x <= .001) return 0.;
   vec3 q = (p + vec3(uWind.x, 0., uWind.y) + vec3(h * h * 260., 0., 0.)) / uCloudB.y; q.y = alt / uCloudB.y;
-  vec4 n = texture(uShape, q);
+  vec4 n = textureLod(uShape, q, log2(max(1., gFoot * 128. / uCloudB.y)));
   float f = n.g * .625 + n.b * .25 + n.a * .125, b = saturate(remap(n.r, -(1. - f), 1., 0., 1.));
   float g = smoothstep(0., .07, h) * mix(1. - smoothstep(.30, 1., h), 1. - pow(h, 3.), w.x * .8);
   return saturate(remap(b * g, 1. - w.x * .92, 1., 0., 1.)) * mix(.55, 1., w.x);
 }
 float cloudDensity(vec3 p, float alt, vec3 w, float b, float h, float fade){
   vec3 q = (p + vec3(uWind.x * 1.4, uTime * -2.5, uWind.y * 1.4)) / uCloudB.z;
-  vec3 n = texture(uDetail, q).rgb; float f = n.r * .625 + n.g * .25 + n.b * .125;
+  vec3 n = textureLod(uDetail, q, log2(max(1., gFoot * 32. / uCloudB.z))).rgb; float f = n.r * .625 + n.g * .25 + n.b * .125;
   float m = mix(f, 1. - f, saturate(h * 8.)) * .38 * fade;
   float d = saturate(remap(b, m, 1., 0., 1.)); return min(1., d * 3.2) * mix(.55, 1.2, h);
 }
@@ -35,7 +36,7 @@ const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i
 export class Clouds {
   constructor(renderer) {
     this.r = renderer;
-    const v3 = (n) => new THREE.WebGL3DRenderTarget(n, n, n, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    const v3 = (n) => new THREE.WebGL3DRenderTarget(n, n, n, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     this.shape = v3(128); this.detail = v3(32);
     for (const t of [this.shape, this.detail]) { t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = THREE.RepeatWrapping; }
     this.weather = rt(512, 512, { type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
@@ -59,7 +60,7 @@ export class Clouds {
     const s = new Pass(TILE_NOISE + /* glsl */`uniform float uZ; out vec4 o; void main(){ vec3 p = vec3(vUv, uZ); float a = pfbm(p, 4., 5) * .5 + .5, w = wfbm(p, 4.);
       o = vec4(saturate(remap(mix(1., a * 1.35 - .12, .62), 0., 1., w * .86, 1.)), wfbm(p, 4.), wfbm(p + .37, 8.), wfbm(p + .71, 14.)); }`, { uZ: { value: 0 } });
     const d = new Pass(TILE_NOISE + `uniform float uZ; out vec4 o; void main(){ vec3 p = vec3(vUv, uZ); o = vec4(wfbm(p, 2.), wfbm(p + .3, 4.), wfbm(p + .6, 6.), 1.); }`, { uZ: { value: 0 } });
-    for (const [p, t] of [[s, this.shape], [d, this.detail]]) for (let i = 0; i < t.depth; i++) { p.u.uZ.value = (i + .5) / t.depth; p.render(this.r, t, i); }
+    for (const [p, t] of [[s, this.shape], [d, this.detail]]) for (let i = 0; i < t.depth; i++) { p.u.uZ.value = (i + .5) / t.depth; t.texture.generateMipmaps = i === t.depth - 1; p.render(this.r, t, i); }
     new Pass(TILE_NOISE + /* glsl */`out vec4 o; void main(){ vec3 p = vec3(vUv, .5);
       float a = pfbm(p, 5., 5) * .5 + .5, w = wfbm(p, 5.); o = vec4(saturate(remap(a * 1.25 - .1, w * -.4 + .35, 1., 0., 1.)), saturate(pfbm(p + .4, 3., 4) * .8 + .5), saturate(pfbm(p + .8, 3., 3) * .9 + .5), 1.); }`).render(this.r, this.weather);
     new Pass(TILE_NOISE + /* glsl */`out vec4 o; void main(){ vec3 p = vec3(vUv, .5);
@@ -68,7 +69,7 @@ export class Clouds {
   make(steps) {
     this.steps = steps;
     this.pMarch = new Pass(ATMO + AERIAL + DENSITY + /* glsl */`
-uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull, uJit; uniform float uFrame, uCirrus; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8];
+uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull, uJit; uniform float uFrame, uCirrus, uPix; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8];
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oD;
 float viewDist(vec2 uv, float k){ float z = texture(uDepth, uv).r; return z >= 1. ? 1e9 : (uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x))) * k; }
 // roots of  y0 + dy t + K |dxz|^2 t^2 = H
@@ -101,9 +102,11 @@ void main(){
   if (end > start){
     // Steps grow in proportion to distance, so one jitter value shifts every sample by the
     // same fraction of a step and the frames average to a smooth integral, without bands.
-    float t0 = clamp((uCloudA.y - uCloudA.x) * .55, 90., 1500.), g = max(pow((end + t0) / (start + t0), 1. / float(STEPS)) - 1., .012), t = start + (start + t0) * g * jit, ds;
-    for (int i = 0; i < STEPS + 2 && T > .012; i++, t += ds){
-      ds = (t + t0) * g; if (t >= end) break; vec3 p = uCamPos + d * t; float al = altitude(p), h; vec3 w = weatherAt(p.xz); float b = w.x > .001 ? cloudBase(p, al, w, h) : 0.; if (b <= 0.) continue;
+    float t0 = clamp((uCloudA.y - uCloudA.x) * .55, 90., 1500.), g = max(pow((end + t0) / (start + t0), 1. / float(STEPS)) - 1., .012), t = start + (start + t0) * g * jit, ds, fine = 0., open = 1.;
+    for (int i = 0; i < STEPS + 10 && T > .012; i++, t += ds){
+      ds = (t + t0) * g; if (fine > 0.){ ds *= .18; fine -= 1.; } if (t >= end) break; gFoot = t * uPix; vec3 p = uCamPos + d * t; float al = altitude(p), h; vec3 w = weatherAt(p.xz); float b = w.x > .001 ? cloudBase(p, al, w, h) : 0.; if (b <= 0.){ open = 1.; continue; }
+      if (open > .5){ open = 0.; if (fine <= 0. && ds > 70.){   // entering a cloud on a long step: find its edge, then walk in slowly, or sun and shade are down to chance
+        float lo = max(start, t - ds), hi = t; for (int j = 0; j < 4; j++){ float m = (lo + hi) * .5, a2, h2; vec3 q = uCamPos + d * m; a2 = altitude(q); vec3 w2 = weatherAt(q.xz); if (cloudBase(q, a2, w2, h2) > 0.) hi = m; else lo = m; } fine = 7.; ds *= .18; t = hi + ds * (jit - 1.); continue; } }
       float dn = cloudDensity(p, al, w, b, h, 1. - smoothstep(9000., 32000., t) * .55);
       if (dn > .002){
         float od = sunOD(p, jit), sig = dn * uCloudA.w; vec3 sun = sunAtAlt(al), S = vec3(0); float A = 1., B = 1.;
@@ -127,7 +130,7 @@ void main(){
     vec3 cl = sunAtAlt(9800.) * (hg(cs, .72) * .9 + hg(cs, 0.) * .5) + ambT * .5; vec4 ap = aerial(vUv, tc * .001);
     ci = saturate(ci); L += T * ci * (cl * ap.a + ap.rgb); T *= 1. - ci * .75; if (wsum <= 0.) md = tc; } } }
   oC = vec4(min(L, vec3(900.)), T); oD = vec4(md, wsum, 0., 1.);
-}`.replaceAll('STEPS', String(steps)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uFrame: { value: 0 } });
+}`.replaceAll('STEPS', String(steps)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPix: { value: .004 } });
     this.pTemporal ||= new Pass(/* glsl */`
 uniform sampler2D uCur, uCurD, uHist; uniform vec3 uRay[4]; uniform mat4 uPrevVP; uniform vec2 uRes; uniform float uBlend; out vec4 o;
 void main(){
@@ -153,7 +156,7 @@ void main(){
   render(camera, depthTex, fullW, fullH, prevVP) {
     const m = this.pMarch.u, c = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     for (let i = 0; i < 4; i++) { m.uRay.value[i].set(c[i][0], c[i][1], .5).unproject(camera).sub(camera.position); }
-    m.uDepth.value = depthTex; m.uNF.value.set(camera.near, camera.far); m.uFull.value.set(fullW, fullH); m.uFrame.value = this.frame % 64; m.uJit.value.set((halton(this.frame % 16 + 1, 2) - .5) / this.resolution[0], (halton(this.frame % 16 + 1, 3) - .5) / this.resolution[1]);
+    m.uDepth.value = depthTex; m.uNF.value.set(camera.near, camera.far); m.uFull.value.set(fullW, fullH); m.uFrame.value = this.frame % 64; m.uPix.value = 1.7 * Math.tan(camera.fov * Math.PI / 360) / this.resolution[1]; m.uJit.value.set((halton(this.frame % 16 + 1, 2) - .5) / this.resolution[0], (halton(this.frame % 16 + 1, 3) - .5) / this.resolution[1]);
     this.pMarch.render(this.r, this.cur);
     const t = this.pTemporal.u, a = this.hist[this.frame & 1], b = this.hist[(this.frame + 1) & 1];
     t.uCur.value = this.cur.textures[0]; t.uCurD.value = this.cur.textures[1]; t.uHist.value = a.texture; t.uPrevVP.value.copy(prevVP); t.uRes.value.set(...this.resolution); t.uBlend.value = this.reset ? 0 : .9;

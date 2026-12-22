@@ -135,7 +135,7 @@ export class Flight {
 
     // engine: the core spools, the burner lights when the core is up and the throttle asks for it
     const wantWet = c.burner && this.fuel > 0, want = this.fuel > 0 && (wantWet || c.brake < .5) ? clamp(c.throttle, 0, 1) : 0, tgt = wantWet ? 1 : want;
-    this.power += (tgt - this.power) * (1 - Math.exp(-dt / (tgt > this.power ? lerp(1.9, .55, this.power) : .8)));
+    this.power += (tgt - this.power) * (1 - Math.exp(-dt / ((tgt > this.power ? lerp(1.9, .55, this.power) : .8) * (sp.spool ?? 1))));
     this.wetness += ((wantWet && this.power > .9 ? 1 : 0) - this.wetness) * (1 - Math.exp(-dt / (wantWet ? .45 : .25)));
     const thick = pos.y < 11000 ? Math.pow(sig, .75) : .4032 * sig / .2971, idle = .05;
     let T = (sp.dry * lerp(idle, 1, Math.pow(this.power, 1.35)) * lut(DRY, M) + this.wetness * (sp.wet * lut(WET, M) - sp.dry * lut(DRY, M))) * thick * dm.engine;
@@ -146,7 +146,7 @@ export class Flight {
 
     // lift, drag and side force
     const cl = this.lift(al, M) * (1 + this.flp * .16 * (1 - smooth(18, 26, adeg))) * (.4 + .3 * (dm.wingL + dm.wingR)), suck = smooth(8, 23, adeg), Kf = lerp(.135, 1 / Math.max(1.4, lut(LIFT, M)), Math.max(suck, smooth(.85, 1.15, M))), ge = this.agl < sp.b ? .6 + .4 * this.agl / sp.b : 1;
-    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge + cdSep + .5 * be * be + this.brk * .12 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
+    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge * (sp.bleed ?? 1) + cdSep + .5 * be * be + this.brk * .14 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
     const L = qS * cl, D = qS * cd * (1 - .55 * this.ram), Y = qS * (-.95 * be + .16 * this.dr);
     let fF = -D * u / V + L * sa + T, fU = D * w / V + L * ca, fR = -D * v / V + Y;
     if (sp.vec) { fU -= T * Math.sin(this.tv) * .9; fR += T * this.tvy * .5; }

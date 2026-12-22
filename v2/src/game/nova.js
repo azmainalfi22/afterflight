@@ -13,7 +13,7 @@ export class Nova {
   }
   reset() { this.charge = 0; this.heat = 0; this.jam = false; this.held = 0; this.wait = 0; this.fill = 0; this.on = 0; this.side = 1; this.hum = false; if (this.bolts) for (const b of this.bolts) if (b.on) this.end(b); if (this.cores) { for (const c of this.cores) this.hide(c); this.cores.length = 0; } if (this.queue) this.queue.length = 0; if (this.marks) this.marks.length = 0; this.gain = 1; this.arcs = false; }
   end(b) { b.on = false; b.target = null; }
-  give(k) { if (this.on > 0) return; const was = this.fill; this.fill = Math.min(1, this.fill + k * this.gain); if (was < 1 && this.fill >= 1) { this.g.play2('nova', 'lock', .7); this.g.chat('novaReady', 'HALE', ['Nova drive is full. Whenever you need it.', 'Nova is ready, Comet. Pick your moment.'], 25); } }
+  give(k) { if (this.on > 0) return; const was = this.fill; this.fill = Math.min(1, this.fill + k * this.gain); if (was < 1 && this.fill >= 1) { this.g.play2('nova', 'lock', .7); this.g.hint('nova', `Nova drive is full: press ${this.g.keyOf('nova')}`, 3); this.g.chat('novaReady', 'HALE', ['Nova drive is full. Whenever you need it.', 'Nova is ready, Comet. Pick your moment.'], 25); } }
 
   // One physics step with the trigger held or not.
   step(dt, held) {
