@@ -66,9 +66,9 @@ export class Unit {
 
   // Takes damage on a part. Broken parts change how it flies. Returns true when this blow finished it.
   hurt(amount, part = 0) {
-    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; if (p.immune) return false; amount *= this.armour;
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; if (p.immune) return false; amount *= this.armour; this.over = 0;
     this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
-    if (this.hp <= 0) { this.hp = 0; this.alive = false; return true; } return false;
+    if (this.hp <= 0) { this.over = -this.hp; this.hp = 0; this.alive = false; return true; } return false;
   }
   broken(p) {
     const d = this.f?.dmg; if (d) { if (p.name === 'engine') { d.engine = .45; this.burn = 1; } else if (p.name.startsWith('engine_')) { d.engine = Math.max(.1, d.engine - .24); this.burn = 1; } else if (p.name === 'wing_l') d.wingL = .45; else if (p.name === 'wing_r') d.wingR = .45; else if (p.name === 'tail') d.tail = .4; }

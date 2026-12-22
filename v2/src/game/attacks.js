@@ -14,7 +14,7 @@ const flock = (r, e, n, o = {}) => { const g = r.g, W = e.wave, S = g.swarm({ go
 
 export const ATTACKS = {
   swarm: {
-    name: 'Drone swarm', title: 'Break the swarm', from: 1, secs: 125, blow: 22,
+    name: 'Drone swarm', title: 'Break the swarm', from: 1, secs: 142, blow: 22,
     say: ['Drones over $. A whole cloud of them, diving one by one.', 'A swarm is on $. Shoot the ones that dive first.'], won: ['Sky is clear. $ is still there.', 'That was the last of them. $ is waving at you.'],
     detail: e => `${e.of - e.done} Wasps left`,
     start(r, e, g) { const full = Math.min(54, 15 + e.wave * 3), n = Math.max(4, Math.round(full * e.str)); e.of = full; e.d.s = flock(r, e, n); if (e.wave > 5) escort(r, e, e.wave > 9 ? 2 : 1); },
@@ -26,7 +26,7 @@ export const ATTACKS = {
     detail: e => `${e.of - e.done} still flying`, clock: () => 'Next bomb falls',
     start(r, e, g) { const W = e.wave, of = e.of = 1 + (W > 3) + (W > 8) + (W > 13), n = Math.max(1, Math.round(of * e.str)), q = e.d, a0 = q.a ??= g.rnd() * 6.28; q.b = []; q.bomb = null; q.hits ||= 0; for (let i = 0; i < n; i++) { const v = 172, a = a0 + i * .5, R = Math.max(5200, (Math.max(e.left, 26) + i * 24) * v + 700), y = 1150 + i * 120, x = e.x + Math.sin(a) * R, z = e.z - Math.cos(a) * R, u = g.spawn('anvil', x, y, z, a + Math.PI, v); r.bomb(u, { x: e.x, z: e.z }, y, v, b => { q.bomb = b; }); u.name = 'Anvil ' + (of - n + i + 1); q.b.push(u); } if (W > 2) { const b = q.b[0], S = g.swarm({ guns: .16 }); S.burst(Math.min(18, 5 + W), b.pos.x - Math.sin(a0) * 700, b.pos.y + 40, b.pos.z + Math.cos(a0) * 700, a0 + Math.PI, 30, 175); } if (W > 4) escort(r, e, 1 + (W > 9), 1600); },
     step(r, e, g, dt) {
-      const q = e.d; let near = null, t = 1e9, n = 0; for (const u of q.b) if (u.alive && !u.brain.dropped) { n++; const s = Math.max(0, (u.brain.dist - 700) / Math.max(60, u.f.tas)); if (s < t) { t = s; near = u; } } e.str = clamp(n / e.of, .1, 1); e.done = e.of - n; const B = q.bomb;
+      const q = e.d; let near = null, t = 1e9, n = 0; for (const u of q.b) if (u.alive && !u.brain.dropped) { n++; const s = Math.max(0, (Math.hypot(u.pos.x - e.x, u.pos.z - e.z) - 700) / Math.max(60, u.f.tas)); if (s < t) { t = s; near = u; } } e.str = clamp(n / e.of, .1, 1); e.done = e.of - n; const B = q.bomb;
       if (B) { const h = g.world.roof(B.pos.x, B.pos.z); e.left = clamp((B.pos.y - h) / 80, .1, 20); e.mark.copy(B.pos); if (!B.alive || B.gone) { q.bomb = null; r.bonus('bomb', 'Shot down the bomb itself', 500); } else if (B.pos.y < h + 5) { B.alive = false; B.gone = true; q.bomb = null; q.hits++; g.fx.explosion(B.pos, 6); g.impact('large', B.pos); r.hurt(e.city, 22, v1.copy(B.pos), true); if (!r.events.includes(e)) return false; g.say('HALE', 'That one got through.'); } return false; }
       if (near) { e.left = Math.max(t, .1); e.mark.copy(near.pos); return false; } if (q.hits > 0) { e.str = 0; e.A.spent(r, e); return false; } return true;
     },
@@ -54,7 +54,7 @@ export const ATTACKS = {
     step(r, e, g, dt) { const q = e.d; let n = 0, b = null, d = 1e18; for (const u of q.u) if (u.alive && !u.gone) { n++; const k = u.pos.distanceToSquared(g.player.pos); if (k < d) { d = k; b = u; } } e.done = e.of - n; e.str = clamp(n / e.of, .3, 1); if (b) e.mark.copy(b.pos); if (n && (q.shot = (q.shot ?? 8) - dt) <= 0) { q.shot = 9; v1.copy(b.pos); g.fx.beam(v1, e.at, 1.4, 0xff4030, .4); r.hurt(e.city, .9, e.at); } return n === 0; },
   },
   rail: {
-    name: 'Rail gun ship', title: 'Destroy the rail gun', from: 6, needs: 'w', secs: 150, blow: 32,
+    name: 'Rail gun ship', title: 'Destroy the rail gun', from: 6, needs: 'w', secs: 165, blow: 32,
     say: ['A destroyer has slipped in off $. Its rail gun is charging.', 'Rail gun, aimed straight at $. The reactor is behind the bridge of the ship.'], won: ['She is going down by the stern. $ will be talking about that one.', 'Rail gun is scrap. $ is safe.'],
     detail: e => e.d.u?.hot ? 'Reactor open. Now!' : 'Wait for the reactor to glow', clock: e => `Rail gun fires at ${e.name}`,
     start(r, e, g) {

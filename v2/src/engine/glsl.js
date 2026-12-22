@@ -126,6 +126,8 @@ vec4 cityMap(vec2 xz){                     // a = how far inside the mapped area
   vec2 u = (xz - uCityBox.xy) / uCityBox.zw; vec2 e = min(u, 1. - u); float k = uCityOn * smoothstep(0., .012, min(e.x, e.y));
   return k > 0. ? vec4(texture(uCityMap, u).rgb, k) : vec4(0);
 }
+uniform sampler2D uRoofTex;              // how much building stands around a spot, in metres
+float roofMass(vec2 xz, float lod){ vec2 u = (xz - uCityBox.xy) / uCityBox.zw, e = abs(u - .5); return uCityOn > 0. && max(e.x, e.y) < .5 ? textureLod(uRoofTex, u, lod).r * 510. : 0.; }
 float cityShadow(vec3 p, vec3 n){
   if (uCityOn <= 0. || uSunDir.y < 0.) return 1.; vec4 q = uCityVP * vec4(p + n * 1.6, 1.); vec3 c = q.xyz * .5 + .5; vec2 e = abs(q.xy); float k = smoothstep(.98, .86, max(e.x, e.y)); if (k <= 0. || c.z >= 1.) return 1.;
   vec2 t = 1. / vec2(textureSize(uCityDepth, 0)); float s = 0.; c.z -= .0006;

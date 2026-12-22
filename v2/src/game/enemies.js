@@ -52,7 +52,7 @@ class Pilot {
     if (this.up > 0) { this.up -= .05; need = Math.max(need, .8); }
     if (need > dir.y) { const h = Math.hypot(dir.x, dir.z) || 1, y = Math.min(.97, need + .05), k = Math.sqrt(1 - Math.min(.94, y * y)) / h; dir.set(dir.x * k, y, dir.z * k).normalize(); this.path = true; if (soon < 2) this.gl = 9; this.low = true; if (V < 170) this.want = Math.max(this.want, 260); } else this.low = false;
   }
-  fly() { const c = this.u.f.ctl; c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.gl; this.pace(this.want); }
+  fly() { const c = this.u.f.ctl, w = c.rate; if (c.aim.dot(this.dir) < .97) w.set(0, 0, 0); else { t1.copy(this.dir).sub(c.aim).multiplyScalar(20); if (t1.length() > .5) t1.setLength(.5); w.lerp(t1, .4); } c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.gl; this.pace(this.want); }
   // Hold a place next to a leader: steer for where the slot will be.
   keep(L, x, y, z) { L.point(x, y, z, t1); const d = t1.distanceTo(this.u.pos); t2.copy(t1).addScaledVector(L.vel, 1.6).sub(this.u.pos); this.dir.copy(t2).normalize(); t3.copy(t1).sub(this.u.pos); const along = t3.dot(L.fwd); this.want = L.vel.length() + clamp(along * .22, -70, 130); this.path = true; this.gl = 6; return d; }
 }
