@@ -52,7 +52,7 @@ void main(){
   else if (kind == 2){ float w = .0035 + .02 * vP.x, q = r / .97, n = texture(uNoise2D, vUv * .35 + vP.z).g; float sh = q < 1. ? 1. / sqrt(max(1. - q * q, w)) - .92 : 0.; float edge = exp(-pow((q - 1.) / .010, 2.)) * 5.; A = saturate((sh * .055 + edge * .05) * (.45 + n * 1.1) * vCol.a * vCol.r); c = vLit * A; }
   else if (kind == 3){ float w = mix(.05, .16, vP.x), d = (r - .9 + w * .5) / w, n = .7 + .6 * texture(uNoise2D, vec2(a * .32, vP.x * .4 + vP.z)).r; c = vCol.rgb * (exp(-d * d * 5.) * n + .16 * smoothstep(0., .9, r) * step(r, .92) * n + exp(-d * d * 40.) * 1.2); c *= smoothstep(1., .95, r); }
   else if (kind == 4){ float x = vUv.x * .5 + .5, y = abs(vUv.y), n = texture(uNoise2D, vec2(vUv.x * .22 + vP.z, vUv.y * .3 + vP.z * 7.)).r; float w = mix(.18, .62, smoothstep(0., .45, x)) * (1. - x * x) * (.7 + n * .8); float b = smoothstep(w, w * .15, y) * smoothstep(1., .5, x + (n - .5) * .5) * smoothstep(-.05, .10, x); c = vCol.rgb * (b * b + exp(-dot(vUv + vec2(.8, 0.), vUv + vec2(.8, 0.)) * 9.) * .8); }
-  else { float d = r * r; c = vCol.rgb * (smoothstep(.16, .04, r) * 3. + exp(-d * 26.) + .035 * e * e / (d * 5. + .03)) * smoothstep(1., .6, r); }
+  else { float d = r * r; c = vCol.rgb * (smoothstep(.085, .02, r) * 3. + exp(-d * 90.) * .5 + .0003 * e * e / (d * r + .0004)) * smoothstep(1., .5, r); }
   o = vec4((c * sf) * vAir.a + vAir.rgb * A * sf, A * sf);
 }`;
 
