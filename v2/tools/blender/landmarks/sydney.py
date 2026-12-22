@@ -129,8 +129,8 @@ def side_shell(k, a, b, top, w, y0=14., R=75., rise=7.5):
     for s in (-1, 1):
         A, B, V = np.array([a[0], y0, a[1]]), np.array([b[0], y0, b[1]]), np.array([top[0], top[1], 1.])
         e = lerp(A, B, u[:, None]); e[:, 1] += rise * np.sin(math.pi * u) ** .8; e[:, 2] -= 1.2 * np.sin(math.pi * u); P = np.stack([lerp(e, V, t) for t in v], 1); P[..., 2] += (4.2 * np.sin(math.pi * v) * (.45 + .55 * np.sin(math.pi * u)[:, None])); P[..., 1] += 2.2 * np.sin(math.pi * v); m = np.array([1, 1, s])
-        k.grid('sails', P * m, uv=np.stack(np.broadcast_arrays(u[:, None] * 6, v[None] * 5), -1).reshape(-1, 2), flip=s > 0, sm=60); k.grid('concrete', P * m - [0, .6, .8 * s], col='#b9b0a2', flip=s < 0, sm=60)
-        q = np.stack([np.stack([e[:, 0], 0 * u + y0 - 2, e[:, 2] - 1.6], 1), np.stack([e[:, 0], e[:, 1] + .6, e[:, 2] - 1.6], 1)], 1) * m; k.grid('foyer', q, flip=s > 0)
+        k.grid('sails', P * m, uv=np.stack(np.broadcast_arrays(u[:, None] * 6, v[None] * 5), -1).reshape(-1, 2), flip=s < 0, sm=60); k.grid('concrete', P * m - [0, .6, .8 * s], col='#b9b0a2', flip=s > 0, sm=60)
+        q = np.stack([np.stack([e[:, 0], 0 * u + y0 - 2, e[:, 2] - 1.6], 1), np.stack([e[:, 0], e[:, 1] + .6, e[:, 2] - 1.6], 1)], 1) * m; k.grid('foyer', q, flip=s < 0)
 
 def hall(k, f):
     y = lambda h: 14 + (h - 14) * f; q = lambda t: t * f
@@ -142,6 +142,7 @@ def hall(k, f):
     k.flood([q(96), 9, 22 * f], (-1, .55, -.35), '#fff1dc', .5, 40, 50); k.flood([q(96), 9, -22 * f], (-1, .55, .35), '#fff1dc', .5, 40, 50); k.flood([q(-84), 14, 0], (1, .5, 0), '#fff1dc', .8, 45, 45)
 
 def opera_house(k):
+    k.site_(10, 95, 95); k.site_(-5, 175, 75)
     halls = [((-14, 91), 9.5, 1.), ((41, 96), 17.5, .83)]; rest = ((-33, 171), 14, .40); PINK = '#a8917e'
     loc = lambda p, b: (lambda R: lambda q: (np.asarray(q, float) @ np.stack([R[[0, 2], 0], R[[0, 2], 2]])) + p)(frame(b)); H = [loc(p, b) for p, b, _ in halls]
     ends = lambda a, b, w, c: [(a, -w), (b - c, -w), (b, -w + c), (b, w - c), (b - c, w), (a, w)]; site = loc((10, 150), 11.5)
@@ -152,6 +153,8 @@ def opera_house(k):
         k.prism('concrete', h(ends(-38 * f, 62 * f, 29.5 * f, 13 * f)), 12.5, 13.4, step=12, col=PINK, topcol='#b9a592'); k.prism('concrete', h(ends(-34 * f, 59 * f, 27.8 * f, 12 * f)), 13.4, 14.3, step=12, col=PINK, topcol='#c2ae9a')
         for (t0, w0), (t1, w1), y in (((-1, 24), (27.5, 21), 19.), ((32, 20), (51.5, 15.4), 18.4)):                       # glazed side foyers between the feet
             k.prism('foyer', h([(t0 * f, -w0 * f), (t1 * f, -w1 * f), (t1 * f, w1 * f), (t0 * f, w0 * f)]), 14.3, 14 + (y - 14) * f, step=6, topmat='concrete', topcol='#7d695a')
+    quay = k.site.land(-120, -20, 130, 214).buffer(-.5).simplify(.5); k.prism('concrete', ring(quay), -5, 3.3, step=14, col='#a39685', topcol='#bdb09f')                          # the broadwalk, cut to the harbour wall
+    e = np.array(quay.exterior.segmentize(16).coords); e = e[(e[:, 1] < 205)]; e = lerp(e, quay.centroid.coords[0], .02); k.lamp(np.stack([e[:, 0], 0 * e[:, 0] + 6.8, e[:, 1]], 1), '#ffe6c0', .32, 26); q = np.stack([e[:, 0], 0 * e[:, 0] + 3.3, e[:, 1]], 1); k.strut(q, q + [0, 3.4, 0], .14, .14, (1, 0, 0), '#5a5148')
     R = frame(11.5); o = np.array([10., 0, 150]); n = 27                                    # the great steps
     with k.at(o, R):
         for i in range(n): y1 = 12.5 - i * (12.5 - 3.2) / n; x1 = -34 - i * 1.05; k.box('concrete', (x1 - 1.05, y1 - 4, -43), (x1, y1 - .34, 43), 20, col='#bfa993', faces='xYzZ')
@@ -169,6 +172,7 @@ def opera_house(k):
 def tower(k):
     x, z = k.site.at(-33.87045, 151.20890); g = k.site.h(x, z); GOLD, CREAM = '#c79a45', '#d9d0bb'
     with k.at((x, g, z)), k.named('tower'):
+        k.site_(0, 0, 24)
         oct_ = lambda r, a=math.pi / 8: np.array([(r * math.cos(t), r * math.sin(t)) for t in np.arange(8) * math.pi / 4 + a]); base = 48.
         k.prism('office', oct_(21), -14, 38, step=10, col='#cfc8bb', topmat='concrete', topcol='#8f8b84'); k.prism('concrete', oct_(15), 38, base, step=8, col='#c9c2b4')
         prof = [(3.7, base)] + [(3.7 + (.18 if i % 2 else 0), y) for i, y in enumerate(np.repeat(cuts(base + 4, 226, 23), 2))] + [(3.7, 228)]; k.lathe('metal', [(r, y) for r, y in prof], 20, col='#d3bd8b', sm=20)       # stacked barrel units

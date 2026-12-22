@@ -26,7 +26,7 @@ def cuts(a, b, n): return np.linspace(a, b, int(n) + 1)
 
 class Kit:
     def __init__(k, city):
-        k.site = Site(city); k.city = city; k.R, k.T = np.eye(3), np.zeros(3); k.warp = None; k.part = 'x'; k.mats = {}; k.chunks = []; k.S = []; k.L = []; k.F = []; k.collide = []; k.bridges = []
+        k.site = Site(city); k.city = city; k.R, k.T = np.eye(3), np.zeros(3); k.warp = None; k.part = 'x'; k.mats = {}; k.chunks = []; k.S = []; k.L = []; k.F = []; k.collide = []; k.bridges = []; k.sites = []
 
     # ---- placing
     @contextmanager
@@ -146,6 +146,9 @@ class Kit:
         """A lamp that lights surfaces, baked: at `reach` metres straight ahead a white wall shows radiance `power`."""
         p = np.atleast_2d(np.asarray(p, float)); d = unit(np.broadcast_to(np.asarray(d, float), p.shape)); reach = reach or 40.
         for a, b in zip(k.w(p), d @ k.R.T): k.F.append(dict(p=a, d=b, c=lin(col) * power * reach ** 2, cos=math.cos(math.radians(half)), part=part or k.part, reach=reach))
+    def site_(k, x, z, r):
+        """Ground this model covers: no trees, no map buildings."""
+        p = k.w([x, 0, z]); k.sites.append(dict(x=round(float(p[0]), 1), z=round(float(p[2]), 1), r=round(float(r), 1)))
     def block(k, c, half, yaw=0., kind=None):
         """A collision box (centre, half sizes) in the current frame."""
         c = k.w(c); y = yaw + math.atan2(-k.R[2, 0], k.R[0, 0]); d = dict(zip(('x', 'y', 'z', 'hx', 'hy', 'hz'), [round(float(v), 1) for v in (*c, *half)])); d['yaw'] = round(y, 4)
