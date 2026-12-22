@@ -62,7 +62,7 @@ def brooklyn(k):
         k.block([X, 18, 0], [9, 30, 22]); [k.block([X, 60, z], [8, 25, 4.2 if z else 2.1]) for z in (-16.5, 0, 16.5)]; k.block([X, 77, 0], [8, 8, 22]); k.lamp([[X, 97.5, 0]], '#ff2616', .5, 110, .2 if s > 0 else .7, .5)
         for d in (-1, 1):
             for z in (-19, 19): k.flood([X + d * 20, 4, z * 1.35], (-d * 13, 34, -z * .3), '#ffd9a6', .8, 34, 40)
-            for z in (-zc, zc): k.flood([X + d * 15, 41, z], (-d * 9, 24, 0), '#ffd9a6', .75, 46, 26)
+            for z in (-16.5, 0, 16.5): k.flood([X + d * 19, 46, z], (-d * 11, 20, 0), '#ffd9a6', .95, 56, 24)
     Z = (-12.3, -3.7, 3.7, 12.3); hx = x[1:-1]; hx = np.sort(np.concatenate([hx, (x[1:] + x[:-1]) / 2])); hx = hx[np.abs(np.abs(hx) - H) > 7]
     for z in Z:
         br.cable(k, C.points(48, 24), z, .28, '#8f8a80', n=6); br.hangers(k, hx, C.y(hx), yd(hx), z, .13, '#a59c8c'); d = np.arange(12, 124, 4.7); necklace(k, C, z, 13., '#e9f1ff')
