@@ -2,7 +2,7 @@
 import { Vector3, Quaternion } from 'three';
 import { Flight } from './flight.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, P0 = new Vector3();
 
 // Hit volumes in body axes (nose -Z), metres: [name, x, y, z, half x, half y, half z, share of damage taken, own strength]
 const JET = (l, s, h) => [['body', 0, 0, -.05 * l, .055 * l, .05 * l, .40 * l, 1, 1], ['nose', 0, 0, -.42 * l, .035 * l, .035 * l, .10 * l, 1.5, .3], ['wing_l', -.29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['wing_r', .29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['engine', 0, 0, .40 * l, .08 * l, .05 * l, .12 * l, 1.4, .35], ['tail', 0, h * .3, .36 * l, .16 * s, h * .34, .10 * l, .8, .35]];
@@ -50,6 +50,12 @@ export class Unit {
       if (ok && t0 < best) { best = t0; at = i; }
     }
     if (at >= 0) hit.t = best; return at;
+  }
+  // A shot at the glowing part counts, even when armour is what it touches first: follow the line a little way in and
+  // take the open part it was meant for. (x, y, z) is the hit in the world, (dx, dy, dz) the unit direction of flight.
+  soft(i, x, y, z, dx, dy, dz, grow = 6) {
+    if (this.f || this.parts.length < 4 || i > 0 && !this.parts[i].immune && this.parts[i].name !== 'wings') return i; const q = this.pos; let best = 1e9, at = i;
+    for (let k = 1; k < this.parts.length; k++) { const p = this.parts[k]; if (!p.on || p.immune || p.dead || p.name === 'wings') continue; this.point(p.x, p.y, p.z, P0); const ox = P0.x - x, oy = P0.y - y, oz = P0.z - z, t = ox * dx + oy * dy + oz * dz; if (t < -30 || t > 130) continue; const off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - t * t)) - Math.max(p.hx, p.hz) - grow; if (off < 0 && off < best) { best = off; at = k; } } return at;
   }
   // World position of a point given in body axes.
   point(x, y, z, out) { const p = this.pos, r = this.right, u = this.up, f = this.fwd; return out.set(p.x + r.x * x + u.x * y - f.x * z, p.y + r.y * x + u.y * y - f.y * z, p.z + r.z * x + u.z * y - f.z * z); }

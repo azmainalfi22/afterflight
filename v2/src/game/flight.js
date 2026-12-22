@@ -151,7 +151,7 @@ export class Flight {
     const lx = vA.set(U.x * ca + F.x * sa, U.y * ca + F.y * sa, U.z * ca + F.z * sa), g0 = lx.y; let nl = (fU * ca + fF * sa) / W;
     // ---- fly-by-wire ----------------------------------------------------------------------------
     const free = c.override && qS * 1.9 < sp.gMax * W, aLim = (free ? 62 : sp.aLim) * D2R, clMax = this.lift(sp.aLim * D2R, M) * (.4 + .3 * (dm.wingL + dm.wingR)); let nMax = (qS * clMax + T * Math.sin(sp.aLim * D2R)) / W, nLow = -.6 * nMax;
-    const gasN = this.thin * 6.8 * smooth(26000, 9000, qb); if (gasN > 0) { nMax = Math.sqrt(nMax * nMax + gasN * gasN); nLow = -nMax * .6; }
+    const gasN = this.thin * 9.4 * smooth(26000, 9000, qb); if (gasN > 0) { nMax = Math.sqrt(nMax * nMax + gasN * gasN); nLow = -nMax * .6; }
     this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, 6.4, smooth(.8, 1, this.pilot.stress)) : sp.gMax, hi = Math.min(nMax, strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
     let nWant, psWant, bWant, yawFF = 0; const Vt = Math.max(V, 40), pMax = sp.roll * D2R * clamp(V / 175, .25, 1) * (1 - .78 * smooth(7, sp.aLim, adeg)) * (1 - .6 * smooth(.05, .2, Math.abs(be))) * (.35 + .325 * (dm.wingL + dm.wingR));
     if (c.mode === 'aim') { this.steer(V, lx, R, g0, nl); nWant = this.cmdN; psWant = this.cmdRoll; bWant = this.cmdBeta + c.yaw * -.09; yawFF = this.cmdYaw; psWant += c.roll * pMax; }
@@ -209,9 +209,10 @@ export class Flight {
     if (!(pos.x * 0 === 0 && this.quat.w * 0 === 0 && vel.x * 0 === 0)) this.reset(this.pPos.x || 0, Math.max(300, this.pPos.y || 1000), this.pPos.z || 0, 0, 220);   // never let one bad number spread
   }
 
+  // The pressure suit for the climb squeezes harder, so high up the pilot stands more.
   // Blood leaves the head above about six g and comes back within a few seconds once the pull eases.
   strainPilot(dt) {
-    const p = this.pilot, tol = this.gTol ?? 6.2, over = this.nz - tol; p.stress = sat(p.stress + dt * (over > 0 ? .055 + .05 * over * over * .5 + .03 * over : -(.16 + .06 * Math.min(4, -over))));
+    const p = this.pilot, tol = (this.gTol ?? 6.2) + this.thin * 2.6, over = this.nz - tol; p.stress = sat(p.stress + dt * (over > 0 ? .055 + .05 * over * over * .5 + .03 * over : -(.16 + .06 * Math.min(4, -over))));
     p.black = smooth(.22, 1.02, p.stress); p.red += (smooth(-1.6, -3.2, this.nz) - p.red) * (1 - Math.exp(-dt / .7));
   }
 }
