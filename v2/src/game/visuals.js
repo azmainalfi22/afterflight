@@ -17,6 +17,9 @@ const STAND = {
   bomb(g) { box(g, '', 0, 0, 0, 2.6, 2.6, 8, 0x3a3f44); box(g, '', 0, 0, 4, 5, .4, 2, 0x50565c); box(g, 'lamp', 0, 1.6, 0, .8, .8, .8, 0x401008, 30); },
   hive(g) { box(g, '', 0, 0, 0, 44, 15, 104, 0x3a4046); box(g, '', 0, 8, -8, 20, 7, 62, 0x2c3136); box(g, '', 0, 0, 38, 92, 4, 30, 0x343a40); for (const [n, x, z] of [['bay_1', -15, -22], ['bay_2', 15, 2], ['bay_3', -15, 26]]) box(g, n, x, -7.6, z, 15, 3, 22, 0x101214, .1); for (const [n, x, y, z] of [['engine_1', -26, 1, 48], ['engine_2', 26, 1, 48], ['engine_3', -11, 4, 58], ['engine_4', 11, 4, 58]]) box(g, n, x, y, z, 9, 9, 16, 0x1c2024, 6); },
 };
+// Pieces of the big machines that also stand or fall on their own: the clamp a siphon leg holds on to, and the bomb out of the Anvil's belly.
+const piece = (M, from, part, k, x, y, z, lamp) => { let src; try { src = M.make(from).userData.parts[part]; } catch { return null; } if (!src?.children.length && !src?.isMesh) return null; const g = new Group(), o = src.clone(true); g.userData.parts = {}; o.position.set(x * k, y * k, z * k); o.quaternion.identity(); o.scale.setScalar(k); o.visible = true; g.add(o); box(g, 'lamp', 0, lamp[0], 0, lamp[1], lamp[2], lamp[1], 0x201008, 40); return g; };
+const OWN = { anchor: M => piece(M, 'siphon', 'anchor_1', .3, -1.9, 113.4, -13.5, [33, 5, 3]), bomb: M => piece(M, 'anvil', 'bomb', 2.6, 0, 0, .2, [2.6, .9, .6]) };
 function stand(name) { const g = new Group(); g.name = name; g.userData.parts = {}; (STAND[name] || (q => box(q, '', 0, 0, 0, 6, 2, 9, 0x50565c)))(g); return g; }
 
 // Many copies of one small model in a couple of draw calls.
@@ -30,7 +33,7 @@ class Flock {
 
 class Look {
   constructor(g, kind) {
-    const M = g.models, name = MODEL[kind] || kind; let made; try { made = M.make(name); } catch { made = stand(name); } const o = this.obj = made, P = this.parts = o.userData.parts || {}, fx = g.fx; this.kind = kind; this.fly = kind in NOZZLE; o.updateMatrixWorld(true); const at = n => P[n] ? P[n].getWorldPosition(new Vector3()).applyMatrix4(m1.copy(o.matrixWorld).invert()) : null; this.at = at;
+    const M = g.models, name = MODEL[kind] || kind; let made = OWN[name]?.(M) || null; if (!made) try { made = M.make(name); } catch { made = stand(name); } const o = this.obj = made, P = this.parts = o.userData.parts || {}, fx = g.fx; this.kind = kind; this.fly = kind in NOZZLE; o.updateMatrixWorld(true); const at = n => P[n] ? P[n].getWorldPosition(new Vector3()).applyMatrix4(m1.copy(o.matrixWorld).invert()) : null; this.at = at;
     this.moving = !!o.userData.moving?.length; this.bays = !!o.userData.bays?.length; this.bay = 0; this.open = 0;
     const jets = []; for (const n in P) if (/^nozzle/.test(n)) jets.push(at(n)); if (!jets.length && kind === 'missile') jets.push(new Vector3(0, 0, 1.5)); if (jets.length && NOZZLE[kind]) this.plume = fx.plume(o, jets, o.userData.nozzleRadius || NOZZLE[kind]);
     this.tips = [at('tip_l'), at('tip_r')]; if (kind === 'sb3d' || kind === 'viper' || kind === 'ace') { this.cone = fx.cone(o, kind === 'sb3d' ? 15 : 12); const s = this.tips; if (s[0] && s[1]) this.vap = fx.vapour(o, s.map(t => [new Vector3(t.x * .22, t.y, t.z - 4.5), new Vector3(t.x * .9, t.y, t.z)])); }
@@ -69,7 +72,7 @@ export class Visuals {
       if (u.k.ship && puff && near) { if (!u.alive || u.hp < u.max * .5) { const p = u.parts[1 + (g.tick >> 3) % (u.parts.length - 1)]; if (p.dead || !u.alive) { u.point(p.x, p.y, p.z, v1); if (fx.flame && g.rnd() < .5) fx.flame(v1, v2.set(2, 5, 1), 4); else fx.smoke(v1, v2.set(3, 7, 1), 7, .9); } } }
       if (near && u.alive) { const w = u.k.ship ? u.hot && u.part('reactor') : u.kind === 'siphon' ? u.part('heart') : null; if (w && !w.immune && !w.dead) { const k = 1 + .25 * Math.sin(g.time * 11); fx.shine(u.point(w.x, w.y, w.z, v1), u.k.ship ? 26 : 60, 150 * k, 62 * k, 20 * k); } }
       if (u.kind === 'anvil' && g.campaign.leg?.storm) l.shape ||= fx.silhouette(o);
-      if (u.boss) this.fortress(u, l, puff, dt); else if (u.kind === 'hive') this.carrier(u, l, puff);
+      if (u.kind === 'siphon') this.siphon(u, l); if (u.boss) this.fortress(u, l, puff, dt); else if (u.kind === 'hive') this.carrier(u, l, puff);
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
@@ -92,7 +95,7 @@ export class Visuals {
   }
   // Places that were hit keep burning, with smoke that is seen across the city. After the win they go out one by one.
   fires(dt) {
-    const g = this.g, S = g.scars, B = this.burning; for (const q of S) { if (q.fire !== undefined) continue; q.fire = this.fireN = (this.fireN || 0) + 1; if (q.y > g.world.roof(q.x, q.z) + 14) continue; B.set(q.fire, q); g.fx.fire('scar' + q.fire, v1.set(q.x, q.y, q.z), .3 + q.size * .42, q.old || 0); }
+    const g = this.g, S = g.scars, B = this.burning; for (const q of S) { if (q.fire !== undefined) continue; q.fire = this.fireN = (this.fireN || 0) + 1; if (q.y > g.world.roof(q.x, q.z) + 14) continue; B.set(q.fire, q); g.fx.fire('scar' + q.fire, v1.set(q.x, q.y, q.z), .7 + q.size * .6, q.old || 7); }
     if (!B.size) return; const out = g.over === 'win' && (this.quench = (this.quench ?? 3) - dt) < 0; if (out) this.quench = 1.1; else if (g.over !== 'win') this.quench = 3; for (const [id, q] of B) if (out || !S.includes(q)) { g.fx.fireOff('scar' + id); B.delete(id); if (out) break; }
   }
   // Where the next lightning strikes. Half of them go off behind a bomber, so that it stands dark in the lit cloud.
@@ -107,7 +110,9 @@ export class Visuals {
     if (B.phase === 1 && B.open >= 0) for (const b of B.bays) if (!b.dead) { const k = 1 + .3 * Math.sin(g.time * 13 + b.x); g.fx.shine(u.point(b.x, b.y - 6, b.z, v1), 44, 190 * k, 70 * k, 20 * k); }
     if (P.core && B.phase === 2) { const k = 1 + .06 * Math.sin(g.time * (B.mode === 'wind' ? 30 : 8)) + B.glow * .1; P.core.scale.setScalar(k); if (B.glow > .05) { const c = B.core, q = B.glow; g.fx.shine(u.point(c.x, c.y, c.z, v1), 60 + 50 * q, 260 * q, 60 * q, 26 * q); } }
   }
-  carrier(u, l, puff) { const g = this.g, B = u.brain, P = l.parts; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i], n = P[p.name]; if (i && p.dead && puff && g.rnd() < .5) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.6), 5); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.6), 5, .8); } if (!n || p.name[0] !== 'b') continue; const open = B.open >= 0 && B.bays[B.open] === p && u.alive; n.traverse(o => { if (o.isMesh && o.material.emissive) { if (!o.userData.own) { o.userData.own = true; o.material = o.material.clone(); o.material.emissive.set(0xff7a20); } o.material.emissiveIntensity = open ? 14 + 6 * Math.sin(g.time * 9) : .05; } }); } }
+  carrier(u, l, puff) { const g = this.g, B = u.brain, P = l.parts; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i], n = P[p.name]; if (i && p.dead && puff && g.rnd() < .5) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.6), 5); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.6), 5, .8); } if (p.name[0] !== 'b') continue; const open = B.open >= 0 && B.bays.indexOf(p) >> 1 === B.open && u.alive; if (open) { const k = 1 + .3 * Math.sin(g.time * 9 + i); g.fx.shine(u.point(p.x * 1.12, p.y, p.z, v1), 30, 170 * k, 64 * k, 18 * k); } if (!n || !n.isMesh && !n.children.length) continue; n.traverse(o => { if (o.isMesh && o.material.emissive) { if (!o.userData.own) { o.userData.own = true; o.material = o.material.clone(); o.material.emissive.set(0xff7a20); } o.material.emissiveIntensity = open ? 14 + 6 * Math.sin(g.time * 9) : .05; } }); } }
+  // Its ring turns, and a leg that lost its anchor is gone.
+  siphon(u, l) { const P = l.parts, g = this.g; if (P.ring) P.ring.rotation.y = g.time * .3; for (let i = 0; i < 3; i++) { const n = P['anchor_' + (i + 1)]; if (n) n.visible = !((u.cut || 0) >> i & 1); } if (P.heart) P.heart.scale.setScalar(u.part('heart').immune ? .72 : 1 + .06 * Math.sin(g.time * 7)); }
   missile(m) { const l = m.from?.look; if (l) l.bay = .9; m.obj = this.take('missile'); m.obj.obj.position.copy(m.pos); }
   missileEnd(m) { if (m.obj) { m.obj.rest(); this.shelf.missile.push(m.obj); m.obj = null; } }
   meteor(u) { const l = this.used.get(u) || this.take('meteor'); this.used.set(u, l); u.look = l; l.obj.scale.setScalar(u.scale || 1); l.rock = this.g.fx.meteor?.(u.pos, u.vel, .5 * (u.scale || 1), 12) || null; }

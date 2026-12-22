@@ -65,6 +65,9 @@ def fittings(M):
     def strip(p, u, v, w, h_, n): p, u, v, n = map(np.array, (p, u, v, n)); return grid(np.array([[p - u * w - v * h_, p + u * w - v * h_], [p - u * w + v * h_, p + u * w + v * h_]]) + n * .006)
     c = FO + FD * 1.55; c = c + [0, float(Y(f_le(1.55))) - .55, 0]; L('strip_f', strip(c + FN * .036, (0, 1, 0), FD, .28, .045, FN), 'strip', dens=1.6)
     s0 = 2.9; e, k = float(edge(s0)), .56 * float(edge(s0)); d = np.array([k - e, 0, float(zb(s0)) + .01 - float(zp(s0))]); d /= np.linalg.norm(d); nn = np.array([-d[2], 0, d[0]]); nn *= np.sign(nn[0]); c = np.array([e, y(s0), float(zp(s0))]) + d * .20; u = np.array([float(edge(s0 - .3)) - float(edge(s0 + .3)), .6, 0]); u /= np.linalg.norm(u); L('strip_n', strip(c + nn * .006, u, d, .30, .045, nn), 'strip', dens=1.6)
+    # formation strips the chase camera can see at night: wing tips, shoulders, inner faces of the fins
+    def up(n, x, s, w, h_, rot): c_, s_ = math.cos(rot), math.sin(rot); q = [[(x + a * c_ - b * s_, s + a * s_ + b * c_) for a in (-w, 0, w)] for b in (-h_, h_)]; L(n, grid(np.array([[(a, y(b), float(upper(a, b)) + .006) for a, b in r] for r in q])), 'strip', dens=1.5)
+    up('strip_w', 5.35, 13.05, .30, .035, .80); up('strip_s', 1.70, 8.62, .26, .035, 1.02); up('strip_a', 1.70, 14.6, .03, .26, 0); c = FO + FD * 1.55; c = c + [0, float(Y(f_le(1.55))) - .55, 0]; L('strip_i', strip(c - FN * .036, (0, 1, 0), FD, .28, .045, -FN), 'strip', dens=1.6)
     # gun port fairing on the shoulder
     P = []
     for s, w, h_ in ((8.05, .01, .0), (8.2, .06, .018), (8.7, .085, .03), (9.4, .06, .02), (9.9, .01, .0)): x = np.linspace(-1, 1, 7); X = 1.38 + x * w; P.append(P3(X, s, upper(X, s) + h_ * (1 - x ** 2) + .001))

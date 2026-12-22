@@ -9,15 +9,17 @@ export const PHASES = ['Spread fire', 'Spiral barrage', 'Charge'];
 
 // Hit volumes come from the model's own nodes, so they fit whatever was built.
 export function bossUnit(model, scale = 1) {
-  const P = model.userData.parts || {}, at = o => { model.updateMatrixWorld(true); return o.getWorldPosition(new Vector3()).applyMatrix4(M.copy(model.matrixWorld).invert()); }, S = model.userData.size || { x: 190, y: 46, z: 300 }, parts = [['hull', 0, 0, 0, S.x * .30, S.y * .32, S.z * .42, 0, 1], ['wings', 0, 0, S.z * .06, S.x * .5, S.y * .14, S.z * .20, 0, 1]];
-  for (const n in P) { if (!/^(turret|bay)_\d+$|^core$/.test(n)) continue; const v = at(P[n]), k = n === 'core' ? 15 : n[0] === 't' ? 8 : 13; parts.push([n, v.x, v.y, v.z, k, n[0] === 'b' ? 8 : k, k, 1, 1]); }
-  const u = new Unit('viper', 1, { spec: null, name: 'Obsidian', hp: 1e9, radius: Math.hypot(S.x, S.y, S.z) * .52, parts, heat: 3, rcs: 60, score: 5000 }); u.kind = 'obsidian'; u.boss = true; u.span = S.x; u.long = S.z;
-  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 4600 * scale : p.name[0] === 't' ? 250 * scale : p.name[0] === 'b' ? 400 * scale : 1e9; p.hp0 = p.max; } return u;
+  const P = model.userData.parts || {}, at = o => { model.updateMatrixWorld(true); return o.getWorldPosition(new Vector3()).applyMatrix4(M.copy(model.matrixWorld).invert()); };
+  // body, swept wings and the tower on top; the core sits in the nose, in front of all of them
+  const parts = [['hull', 0, 2, 38, 44, 34, 112, 0, 1], ['wings', 0, 2, 52, 190, 9, 60, 0, 1], ['wings_2', 0, 92, 34, 12, 78, 24, 0, 1]];
+  for (const n in P) { if (!/^(turret|bay)_\d+$|^core$/.test(n)) continue; const v = at(P[n]), k = n === 'core' ? 16 : n[0] === 't' ? 9 : 14; if (n[0] === 't') v.y += v.y > 0 ? 2.5 : -2.5; parts.push([n, v.x, v.y, v.z, k, n[0] === 'b' ? 8 : k, k, 1, 1]); }
+  const u = new Unit('viper', 1, { spec: null, name: 'Obsidian', hp: 1e9, radius: 250, parts, heat: 3, rcs: 60, score: 5000 }); u.kind = 'obsidian'; u.boss = true; u.span = 400; u.long = 350;
+  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 4600 * scale : p.name[0] === 't' ? 220 * scale : p.name[0] === 'b' ? 300 * scale : 1e9; p.hp0 = p.max; } return u;
 }
 
 export class Obsidian {
   constructor(u, g, o = {}) {
-    this.u = u; this.g = g; this.anchor = o.anchor || new Vector3(0, 23500, -36000); this.turrets = u.parts.filter(p => p.name.startsWith('turret')); this.bays = u.parts.filter(p => p.name.startsWith('bay')); this.core = u.parts.find(p => p.name === 'core'); this.phase = 0; this.t = 0; this.clock = 0; this.a = o.angle || 0; this.spiral = 0; this.shot = 3; this.open = -1; this.openT = 0; this.mode = 'turn'; this.modeT = 0; this.aim = new Vector3(0, 0, -1); this.vel = new Vector3(); this.speed = 190; this.gun = new Gun('bolt'); this.bolt = GUNS.bolt; this.onPhase = o.onPhase || (() => {}); this.onSpawn = o.onSpawn || (() => {}); this.pass = 0; this.shield = 1; this.glow = 0; this.vent = 0; this.need = Math.max(1, Math.ceil(this.turrets.length * .75)); this.set(o.phase || 0); u.onBroken = (_, p) => this.lost(p);
+    this.u = u; this.g = g; this.anchor = o.anchor || new Vector3(0, 23500, -36000); this.turrets = u.parts.filter(p => p.name.startsWith('turret')); this.bays = u.parts.filter(p => p.name.startsWith('bay')); this.core = u.parts.find(p => p.name === 'core'); this.phase = 0; this.t = 0; this.clock = 0; this.a = o.angle || 0; this.spiral = 0; this.shot = 3; this.open = -1; this.openT = 0; this.mode = 'turn'; this.modeT = 0; this.aim = new Vector3(0, 0, -1); this.vel = new Vector3(); this.speed = 190; this.gun = new Gun('bolt'); this.bolt = GUNS.bolt; this.onPhase = o.onPhase || (() => {}); this.onSpawn = o.onSpawn || (() => {}); this.pass = 0; this.shield = 1; this.glow = 0; this.vent = 0; this.need = Math.max(1, Math.ceil(this.turrets.length * .66)); this.set(o.phase || 0); u.onBroken = (_, p) => this.lost(p);
     u.pos.set(this.anchor.x + Math.cos(this.a) * 3200, this.anchor.y, this.anchor.z + Math.sin(this.a) * 3200); u.prev.copy(u.pos);
   }
   // 0..1 of the whole fight that is left
