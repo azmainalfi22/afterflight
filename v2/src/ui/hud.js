@@ -59,7 +59,7 @@ export class Hud {
   }
   resize(w = innerWidth, h = innerHeight, dpr = min(devicePixelRatio || 1, 2)) {
     this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = round(w * dpr); this.canvas.height = round(h * dpr); this.sheets.clear(); this.labels.clear(); const c = this.c, r = hypot(w, h) / 2, cs = getComputedStyle(document.documentElement); this.sl = parseFloat(cs.getPropertyValue('--safe-l')) || 0; this.sr = parseFloat(cs.getPropertyValue('--safe-r')) || 0;                  // rounded corners and camera notches
-    const g = (a, b, col) => { const q = c.createRadialGradient(w / 2, h / 2, r * a, w / 2, h / 2, r * b); q.addColorStop(0, rgb(col, 0)); q.addColorStop(1, rgb(col, 1)); return q; }; this.vHurt = g(.45, 1.05, [150, 12, 4]); this.vG = g(.18, .85, [0, 0, 0]); this.vRed = g(.3, 1, [120, 0, 0]);
+    const g = (a, b, col) => { const q = c.createRadialGradient(w / 2, h / 2, r * a, w / 2, h / 2, r * b); q.addColorStop(0, rgb(col, 0)); q.addColorStop(1, rgb(col, 1)); return q; }; this.vHurt = g(.45, 1.05, [150, 12, 4]); this.vG = g(.18, .85, [0, 0, 0]); this.vRed = g(.3, 1, [120, 0, 0]); const m = min(w, h), k = (x, R) => { const q = c.createRadialGradient(x, 0, 0, x, 0, R); q.addColorStop(0, 'rgba(6,20,30,.46)'); q.addColorStop(.55, 'rgba(6,20,30,.26)'); q.addColorStop(1, 'rgba(6,20,30,0)'); return q; }; this.cornerR = m * .62; this.cornerL = k(0, this.cornerR); this.cornerRt = k(w, this.cornerR);
   }
 
   // --- text ---------------------------------------------------------------------------------------------------
@@ -187,8 +187,9 @@ export class Hud {
   // --- helmet sight: the parts that follow the world, in both views ----------------------------------------------------------
   helmet(s, dt) {
     const { c, W, H, u } = this, k = 13 * this.k, inside = s.mode === 'cockpit', f = this.sheet(max(11, k * .92), this.foe = inside ? this.col : FOE), ink = inside ? this.ink : this.hot, cx = W / 2, cy = H / 2, ex = W / 2 - 46 * this.k, ey = H / 2 - 56 * this.k;
-    for (let i = 0; i < s.targets.length; i++) {
+    let near = 0; for (let i = 0; i < s.targets.length; i++) {
       const t = s.targets[i]; if (t.on) { if (!inside || !this.inGlass(t.x, t.y)) this.target(t, ink, f, k, u, false); continue; }
+      if (t.kind === 'wasp' && !t.selected && (t.dist > 1500 || ++near > 4)) continue;                              // of a swarm only the closest few get an arrow
       const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? .95 : .6);   // a chevron on the rim: turn this way
       ink.line(x + sx * z, y + sy * z, x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4); ink.line(x + sx * z, y + sy * z, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); if (t.selected) { ink.line(x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); this.dec(f, t.dist * u.d, 1, x - sx * k * 2, y - sy * k * 1.8); }
     }
@@ -235,6 +236,7 @@ export class Hud {
   // --- screen edges, both views: objective, score, boss, transit -----------------------------------------------------------
   edges(s, dt) {
     const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone && s.mode === 'chase', x = small ? (this.scopeBox || 0) + 14 : pad + this.sl, o = s.objective;
+    { const R = this.cornerR; c.fillStyle = this.cornerL; c.fillRect(0, 0, R, R); c.fillStyle = this.cornerRt; c.fillRect(W - R, 0, R, R); }          // a little shade in the top corners, so the words survive a white sky
     if (o) { let y = pad + k * .4; const room = small ? W * .37 - x - 8 : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86, room); y += m.h; } if (o.total > 1) { const n = min(o.total, 12), w = min(16 * K, 150 * K / n), g = 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, 4 * K); } } }
     let X = W - this.sr - (this.phone ? 118 : pad), y = this.phone ? 9 : pad;
     // The city: how much of it still stands, and who is safe in it. What was just lost stays red for a moment.
