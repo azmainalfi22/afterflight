@@ -5,7 +5,7 @@
 //     pitch, roll, yaw   -1..1: nose up, right wing down, nose right. With the assist on (direct = false) pitch stays 0 and
 //                   roll is only the roll keys, to be added on top of what the assist flies.
 //     throttle      -1..1 rate of change; throttleSet 0..1 when a lever gives a position (touch), else -1.
-//     free          true while the browser has not given us the mouse: then aimX, aimY is where the pointer is on the page, and the jet flies there.
+//     free          true while the browser has not given us the mouse: then aimX, aimY is how far the pointer is from the middle of the page, and it works like a stick.
 //     moveX, moveY  raw mouse movement this frame in the units of aimX, aimY, not held inside the circle. 0 for other devices.
 //     boost, brake, fire, blaster: held. blasterUp: true for the frame the blaster is let go.
 //     nova, gift, missile, flare, target, view, pause, photo: true for one frame.

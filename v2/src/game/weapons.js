@@ -9,8 +9,8 @@ const dens = y => Math.exp(-Math.max(0, y) / 9000);
 // rate shots/s, speed m/s, spread rad, damage per shell, heat per shell and cooling per second, drag 1/m, life s
 export const GUNS = {
   gau: { rate: 42, speed: 1060, spread: .0024, damage: 11, heat: .0082, cool: .24, drag: 3.6e-4, life: 2.1, every: 1 },
-  viper: { rate: 24, speed: 980, spread: .0042, damage: 4.2, heat: .012, cool: .3, drag: 4e-4, life: 1.8, every: 1 },
-  ace: { rate: 28, speed: 1020, spread: .003, damage: 4.8, heat: .010, cool: .3, drag: 4e-4, life: 1.8, every: 1 },
+  viper: { rate: 24, speed: 980, spread: .0042, damage: 5.4, heat: .012, cool: .3, drag: 4e-4, life: 1.8, every: 1 },
+  ace: { rate: 28, speed: 1020, spread: .003, damage: 6.2, heat: .010, cool: .3, drag: 4e-4, life: 1.8, every: 1 },
   wasp: { rate: 9, speed: 800, spread: .008, damage: 2, heat: .02, cool: .4, drag: 6e-4, life: 1.4, every: 1 },
   turret: { rate: 14, speed: 900, spread: .009, damage: 3, heat: .010, cool: .25, drag: 4e-4, life: 1.9, every: 1 },
   ciws: { rate: 34, speed: 1020, spread: .011, damage: 3, heat: .008, cool: .2, drag: 4e-4, life: 2.1, every: 2 },
@@ -87,7 +87,7 @@ export class Weapons {
   // target may be null: then it flies straight. `out` is the kick away from the rail.
   launch(unit, type, target, pos, dir, kick = 6) {
     let m = null; for (const q of this.missiles) if (!q.on) { m = q; break; } if (!m) return null; const T = MISSILES[type];
-    m.on = true; m.T = T; m.type = type; m.from = unit; m.team = unit.team; m.target = target; m.age = 0; m.lost = 0; m.notch = 0; m.decoy = null; m.flare = 0; m.seen.clear(); m.near = 1e9; m.warned = false; m.power = unit.power ?? 1; m.dist = 1e9; m.hot = 1; m.guide = unit;
+    m.on = true; m.T = T; m.type = type; m.from = unit; m.team = unit.team; m.target = target; m.age = 0; m.lost = 0; m.fooled = false; m.notch = 0; m.decoy = null; m.flare = 0; m.seen.clear(); m.near = 1e9; m.warned = false; m.power = unit.power ?? 1; m.dist = 1e9; m.hot = 1; m.guide = unit;
     m.pos.copy(pos); m.prev.copy(pos); m.checked.copy(pos); m.dir.copy(dir); m.vel.copy(unit.vel).addScaledVector(dir, kick); m.acc.set(0, 0, 0); m.trail = this.h.fx.trail('missile'); this.h.onLaunch?.(m); if (target) target.lockedBy++; return m;
   }
   drop(m) { m.on = false; m.trail?.end(); m.trail = null; if (m.target) m.target.lockedBy = Math.max(0, m.target.lockedBy - 1); m.target = m.from = m.decoy = m.guide = null; this.h.onEnd?.(m); }
@@ -109,7 +109,7 @@ export class Weapons {
       const tp = !m.decoy && this.h.weak && !t.f && t.parts?.length > 3 ? this.h.weak(t, v2) : t.pos, tv = t.vel, rx = tp.x - p.x, ry = tp.y - p.y, rz = tp.z - p.z, r = Math.sqrt(rx * rx + ry * ry + rz * rz), off = Math.acos(clamp((rx * m.dir.x + ry * m.dir.y + rz * m.dir.z) / r, -1, 1)); m.dist = r;
       if (m.decoy ? !t.on : t.gone || !t.alive && !t.falling) { m.decoy = null; if (m.target) { m.back = (m.back ?? 0); const q = m.target.pos.clone().sub(p); if (q.angleTo(m.dir) > .16 || this.rnd() > .3) this.lose(m, 'flare'); } }
       else {
-        if (m.age > .5 && off > T.gimbal) { m.decoy ? m.decoy = null : this.lose(m, 'turn'); }
+        if (m.age > .5 && off > T.gimbal) { m.decoy ? m.decoy = null : this.lose(m, m.fooled ? 'flare' : 'turn'); }
         else if (!m.decoy) this.fool(m, t, dt, rx / r, ry / r, rz / r, r);
         // proportional navigation: turn at a multiple of the rate the line of sight turns
         const ux = tv.x - v.x, uy = tv.y - v.y, uz = tv.z - v.z, r2 = r * r, ox = (ry * uz - rz * uy) / r2, oy = (rz * ux - rx * uz) / r2, oz = (rx * uy - ry * ux) / r2, vc = Math.max(80, -(rx * ux + ry * uy + rz * uz) / r), N = 4.1 * vc;
@@ -134,7 +134,7 @@ export class Weapons {
     const T = m.T; if (r < 2600) for (const f of this.flares) {
       if (!f.on || f.team !== t.team || f.age < .12 || f.age > 2.6 || m.seen.has(f.id)) continue; v1.copy(f.pos).sub(m.pos); const d = v1.length(); if (v1.dot(m.dir) < d * .82) continue; m.seen.add(f.id); const wide = Math.acos(clamp((v1.x * lx + v1.y * ly + v1.z * lz) / d, -1, 1)); if (wide > .3) continue;
       let p; if (T.heat) { const hot = t.heat * (1 + (t.f ? t.f.wetness * 2.8 - (1 - t.f.power) * .5 : 0)); p = (m.from?.player ? .16 : .22) / Math.max(.35, hot) * (1 - smooth(1.4, 2.6, f.age) * .7); } else p = m.notch > .15 ? .5 : .11;
-      p *= .45 + .9 * smooth(3, 8, t.f ? Math.abs(t.f.nz) : 0); if (r < 260) p *= .5; if (this.rnd() < p) { m.decoy = f; f.taken = true; this.h.onDecoy?.(m); return; }
+      p *= .45 + .9 * smooth(3, 8, t.f ? Math.abs(t.f.nz) : 0); if (r < 260) p *= .5; if (this.rnd() < p) { m.decoy = f; m.fooled = f.taken = true; this.h.onDecoy?.(m); return; }
     }
     if (!T.heat && t.f) {                                                                     // radar: flying across the beam, below the seeker, looks like the ground
       const along = Math.abs(t.vel.x * lx + t.vel.y * ly + t.vel.z * lz), low = ly < -.004; m.notch = clamp(m.notch + (along < 55 && low ? dt * .75 : -dt), 0, 1); if (m.notch >= 1) { this.lose(m, 'notch'); return; }

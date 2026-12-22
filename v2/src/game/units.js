@@ -6,10 +6,13 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, P0 = new Vector3(), SHELL 
 
 // Hit volumes in body axes (nose -Z), metres: [name, x, y, z, half x, half y, half z, share of damage taken, own strength]
 const JET = (l, s, h) => [['body', 0, 0, -.05 * l, .055 * l, .05 * l, .40 * l, 1, 1], ['nose', 0, 0, -.42 * l, .035 * l, .035 * l, .10 * l, 1.5, .3], ['wing_l', -.29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['wing_r', .29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['engine', 0, 0, .40 * l, .08 * l, .05 * l, .12 * l, 1.4, .35], ['tail', 0, h * .3, .36 * l, .16 * s, h * .34, .10 * l, .8, .35]];
+// Fresh hit volumes for an aircraft of this length, span and height.
+export const boxes = (l, s, h, hp) => JET(l, s, h).map(p => part(p, hp));
+const part = (p, hp) => ({ name: p[0], x: p[1], y: p[2], z: p[3], hx: p[4], hy: p[5], hz: p[6], take: p[7], hp: p[8] * hp, max: p[8] * hp, dead: false, on: true, immune: false });
 export const KINDS = {
   sb3d: { spec: 'sb3d', name: 'SB-3D', hp: 100, radius: 11, parts: JET(19, 13.1, 5), heat: 1, rcs: .4, score: 0 },
   viper: { spec: 'viper', name: 'Viper', hp: 90, radius: 9, parts: JET(15.5, 10.4, 4), heat: 1, rcs: .6, score: 100 },
-  ace: { spec: 'ace', name: 'Wraith', hp: 150, radius: 9, parts: JET(15.5, 10.4, 4), heat: .85, rcs: .4, score: 300 },
+  ace: { spec: 'ace', name: 'Wraith', hp: 215, radius: 9, parts: JET(15.5, 10.4, 4), heat: .85, rcs: .4, score: 300 },
   wasp: { small: true, name: 'Wasp', hp: 20, radius: 3.6, parts: [['body', 0, 0, 0, 2.3, 1, 2.3, 1, 1]], heat: .6, rcs: .2, score: 30 },
   anvil: { spec: 'anvil', name: 'Anvil', hp: 820, radius: 30, parts: [['body', 0, 0, -1, 4, 3, 15, 1, 1], ['wing_l', -14, 0, 3, 10.5, 1.1, 6, .7, .3], ['wing_r', 14, 0, 3, 10.5, 1.1, 6, .7, .3], ['engine_1', -13, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_2', -7, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_3', 7, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_4', 13, .4, 4, 2, 1.6, 5, 1.5, .14], ['tail', 0, 3, 14, 6, 2.6, 3.4, .8, .3]], heat: 2.4, rcs: 6, score: 500 },
   hive: { name: 'Hive', hp: 5200, radius: 84, big: true, parts: [['hull', 0, 4, -3, 24, 11, 60, .22, 1], ['wings', 0, 1, -8, 34, 5, 28, .22, 1], ['bay_1', 25, 1.6, -27, 7, 6, 8, 1, .062], ['bay_2', -25, 1.6, -27, 7, 6, 8, 1, .062], ['bay_3', 30, 1.2, -9.5, 7, 6, 8, 1, .062], ['bay_4', -30, 1.2, -9.5, 7, 6, 8, 1, .062], ['bay_5', 31, 1, 9, 7, 6, 8, 1, .062], ['bay_6', -31, 1, 9, 7, 6, 8, 1, .062], ['engine_1', 7.2, .7, 60, 5, 5, 8, 1.2, .045], ['engine_2', -7.2, .7, 60, 5, 5, 8, 1.2, .045], ['engine_3', 17.5, .7, 60, 5, 5, 8, 1.2, .045], ['engine_4', -17.5, .7, 60, 5, 5, 8, 1.2, .045]], heat: 3, rcs: 40, score: 1500 },
@@ -29,7 +32,7 @@ export class Unit {
     const k = this.k = { ...KINDS[kind], ...over }; this.kind = kind; this.id = next++; this.team = team; this.name = k.name; this.radius = k.radius; this.heat = k.heat; this.rcs = k.rcs;
     if (k.spec) { const f = this.f = new Flight(k.spec); this.pos = f.pos; this.vel = f.vel; this.quat = f.quat; this.fwd = f.fwd; this.up = f.up; this.right = f.right; this.acc = f.acc; }
     else { this.f = null; this.pos = new Vector3(); this.vel = new Vector3(); this.quat = new Quaternion(); this.fwd = new Vector3(0, 0, -1); this.up = new Vector3(0, 1, 0); this.right = new Vector3(1, 0, 0); this.acc = new Vector3(); }
-    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => ({ name: p[0], x: p[1], y: p[2], z: p[3], hx: p[4], hy: p[5], hz: p[6], take: p[7], hp: p[8] * k.hp, max: p[8] * k.hp, dead: false, on: true, immune: false }));
+    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => part(p, k.hp));
     this.alive = true; this.gone = false; this.falling = 0; this.brain = null; this.obj = null; this.missiles = 0; this.flares = 0; this.lastHit = 99; this.lockedBy = 0; this.burn = 0; this.tag = ''; this.intent = ''; this.group = null; this.spin = 0;
   }
   // Start again as if new, so units can be pooled.
