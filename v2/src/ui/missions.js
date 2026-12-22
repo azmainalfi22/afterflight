@@ -23,29 +23,6 @@ export const MISSIONS = [
     objectives: ['Climb out of the night to 80,000 feet', 'Break the shields, then the turrets', 'Take what the cities send you, and fire it back'], threats: 'Turrets, launch bays, meteors, and very thin air' },
 ];
 
-// Radio, for the campaign to use: [who, text]. Short, warm, and never a joke at the wrong moment.
-export const RADIO = {
-  sydney: {
-    start: [['HALE', 'Comet, this is Hale. You are the only one up. Good morning.'], ['HALE', 'Everything with a red light on it stopped listening to us last night. Treat it that way.']], look: [['HALE', 'Before you ask: yes, that thing in the sky is real. We call it Obsidian. Not today. Today is the bridge.']],
-    hive: [['Harbour control', 'Something big over the heads, very low. It is opening.'], ['HALE', 'That is a hive. Break the swarm before it reaches the bridge.']], hit: [['Harbour control', 'The bridge took one. She is holding.']], low: [['Harbour control', 'We are losing the north shore lights. Please, Comet.']], under: [['HALE', 'Did you just go under the bridge? Do not answer that.']], bay: [['HALE', 'Its bay is open. Charge the blaster and send it in.']],
-    saved: [['Harbour control', 'It is down. It is down! Somebody ring something.'], ['Harbour control', 'Listen to that, Comet. That is every ferry in the harbour.']], gift: [['MAGPIE', 'Magpie, taking off from a runway that is officially closed. Room for one more?']],
-  },
-  melbourne: {
-    start: [['HALE', 'Three bombers in that storm. One bomb each. One is enough.'], ['Melbourne tower', 'We cannot see a thing on radar. We are watching the lightning for you.']], first: [['Melbourne tower', 'There! In the flash, north side. Big one.']], drop: [['HALE', 'Bomb away. It is falling slowly. You can still hit it.']], caught: [['Melbourne tower', 'You shot down a bomb. You actually shot down a bomb.']], hit: [['Melbourne tower', 'That was close to the river. Everyone is below ground.']], low: [['Melbourne tower', 'Half the city is dark. The other half is holding a torch for you.']],
-    saved: [['Melbourne tower', 'Sky is empty. Nothing up there now but weather.'], ['Melbourne tower', 'The trams are running again. That is how you know.']], gift: [['HALE', 'You flew through so much lightning that some of it stayed. Try a charged shot.']],
-  },
-  sanfrancisco: {
-    start: [['Coast guard', 'Rail gun on a destroyer, pointed at the bridge. You can hear it charge from the beach.'], ['HALE', 'Go in under the fog. What it cannot see, it cannot shoot.']], count: [['Coast guard', 'Sixty seconds.'], ['Coast guard', 'Thirty seconds. The bridge is empty, everyone is off.'], ['Coast guard', 'Ten.']], under: [['MAGPIE', 'Under the bridge, in fog, at that speed. I am telling everyone.']], hit: [['Coast guard', 'It fired. The south tower is hurt. It is still standing.']], low: [['Coast guard', 'We cannot take another one, Comet.']],
-    saved: [['Coast guard', 'Reactor is out. The gun is dead. The bridge is still orange.'], ['Coast guard', 'There are people walking onto it with lamps. You should see this.']], gift: [['Fleet', 'Comet, this is what is left of the navy. Tell us where, and we will be there.']],
-  },
-  newyork: {
-    start: [['New York', 'The lights are going out from the river in. We counted forty blocks.'], ['HALE', 'It is drinking the city. Three anchors hold it up. Cut them.']], anchor: [['New York', 'One down. Some lights just came back on Ninth.'], ['New York', 'Two. Keep going, keep going.'], ['HALE', 'That was the last one. Now the heart.']], hit: [['New York', 'We lost the Bronx. They are all right, they are singing in the stairwells.']], low: [['New York', 'It is very dark down here, Comet.']],
-    saved: [['New York', 'Wait. Wait, look.'], ['New York', 'Times Square. And Broadway. And everything.']], gift: [['New York', 'The whole grid is yours. Every kilowatt. Go and finish it.']],
-  },
-  obsidian: {
-    start: [['HALE', 'No one has ever been this high in something with wings. Look down once. Then look up.']], shield: [['HALE', 'Shield is down. It did not expect you.']], charge: [['HALE', 'It is charging. That shot is for everyone.'], ['HALE', 'Comet. The cities are asking for you.']], beams: [['Harbour control', 'Sydney here. Take it.'], ['Melbourne tower', 'Melbourne. All of it.'], ['Coast guard', 'San Francisco, with love.'], ['New York', 'New York. Give it back to them.']], ready: [['HALE', 'You are carrying four cities. Straight in, Comet.']], done: [['HALE', 'Comet?'], ['HALE', 'Comet, say something.']],
-  },
-};
 // After the last shot: one voice per city. The second line is for a city that took heavy damage.
 export const VOICES = {
   sydney: ['The sun is up over the harbour. We can see you from here.', 'We are a bit broken and very much here. Good morning, Comet.'], melbourne: ['It stopped raining. Everyone is outside, just standing there.', 'Half our lights are out. Nobody has gone to bed.'],
