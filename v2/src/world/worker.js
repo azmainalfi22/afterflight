@@ -26,7 +26,12 @@ function paint(d, size) {                                   // R roads, G green,
   { const H = a.bH; let b = 0, left = H[3]; g.fillStyle = g.strokeStyle = '#400000'; g.lineWidth = 46; g.beginPath(); rings(a.bN, a.bP, (r, xy) => { if (H[b * 4 + 1] - H[b * 4] > 380 && H[b * 4 + 2] < 4) line(xy, true); if (--left === 0) left = H[++b * 4 + 3]; }); g.fill(); g.stroke(); }   // paved ground around towers
   const W = [5, 10, 15, 21, 5], C = ['#600000', '#980000', '#c80000', '#ff0000', '#480000'], roads = [[], [], [], [], []]; rings(a.rN, a.rP, (r, xy) => roads[a.rH[r]].push(xy.slice()));
   for (const k of [4, 1, 2, 3]) { g.strokeStyle = C[k]; g.lineWidth = W[k]; g.beginPath(); for (const xy of roads[k]) line(xy); g.stroke(); }
-  return { map: c.transferToImageBitmap(), roads };
+  // For lane markings: R = metres right of the road's middle (128 = 0, ten steps a metre), G = kind * 64 + heading.
+  const L = Math.min(size, 4096), c2 = new OffscreenCanvas(L, L), k2 = c2.getContext('2d', { alpha: false }); k2.setTransform(L / (x1 - x0), 0, 0, L / (z1 - z0), -x0 * L / (x1 - x0), -z0 * L / (z1 - z0));
+  for (const k of [1, 2, 3]) { const h = W[k] / 2 + 2.6; for (const xy of roads[k]) for (let i = 2; i < xy.length; i += 2) {
+    const X = xy[i - 2], Z = xy[i - 1], dx = xy[i] - X, dz = xy[i + 1] - Z, l = Math.hypot(dx, dz); if (l < .5) continue; const ux = dx / l, uz = dz / l, nx = -uz * h, nz = ux * h, G = k * 64 + Math.round(((Math.atan2(uz, ux) + Math.PI) % Math.PI) / Math.PI * 63), q = k2.createLinearGradient(X - nx, Z - nz, X + nx, Z + nz), e = Math.round(h * 10);
+    q.addColorStop(0, `rgb(${128 - e},${G},0)`); q.addColorStop(1, `rgb(${128 + e},${G},0)`); k2.fillStyle = q; k2.beginPath(); const a = Math.min(1.5, l / 2), ax = ux * a, az = uz * a; k2.moveTo(X - nx - ax, Z - nz - az); k2.lineTo(X + nx - ax, Z + nz - az); k2.lineTo(xy[i] + nx + ax, xy[i + 1] + nz + az); k2.lineTo(xy[i] - nx + ax, xy[i + 1] - nz + az); k2.fill(); } }
+  return { map: c.transferToImageBitmap(), lanes: c2.transferToImageBitmap(), roads };
 }
 
 const convex = (q) => { const n = q.length; for (let i = 0; i < n; i += 2) { const ax = q[(i + 2) % n] - q[i], az = q[(i + 3) % n] - q[i + 1], bx = q[(i + 4) % n] - q[(i + 2) % n], bz = q[(i + 5) % n] - q[(i + 3) % n]; if ((ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + 1e-6) < -.12) return false; } return true; };
@@ -124,10 +129,12 @@ function buildings(d, ground, skip, name) {
   return { chunks, roofs, mass };
 }
 
-function traffic(roads, ground, max) {                      // both directions of every main road, as points that slide from a to b
-  const o = []; for (const k of [3, 2, 1]) for (const xy of roads[k]) for (let i = 2; i < xy.length; i += 2) {
-    const X = xy[i - 2], Z = xy[i - 1], U = xy[i], V = xy[i + 1], l = Math.hypot(U - X, V - Z); if (l < 26) continue; const n = Math.max(1, Math.round(l / (k === 3 ? 34 : k === 2 ? 52 : 240) * (.6 + Math.random() * .8))), nx = -(V - Z) / l, nz = (U - X) / l, w = k === 3 ? 6 : 3.2, ya = ground(X, Z) + 1.6, yb = ground(U, V) + 1.6; if (k === 1 && l < 90) continue;
-    for (let q = 0; q < n; q++) { const s = Math.random() < .5 ? 1 : -1, e = w * (.6 + Math.random() * .7) * s, A = [X + nx * e, ya, Z + nz * e], B = [U + nx * e, yb, V + nz * e]; o.push(...(s > 0 ? A : B), ...(s > 0 ? B : A), Math.random(), (k === 3 ? 24 : 13) * (.8 + Math.random() * .4) / l); } if (o.length > max * 8) return new Float32Array(o); }
+// Traffic on every road, as cars that slide from a to b: x y z, x y z, phase, speed. Cars of one lane share a speed.
+function traffic(roads, ground, max, left) {
+  const o = [], LANES = [0, [2.4], [1.9, 5.3], [1.9, 5.4, 8.8]]; for (const k of [3, 2, 1]) for (const xy of roads[k]) for (let i = 2; i < xy.length; i += 2) {
+    const X = xy[i - 2], Z = xy[i - 1], U = xy[i], V = xy[i + 1], l = Math.hypot(U - X, V - Z); if (l < 26 || k === 1 && l < 60) continue; const nx = -(V - Z) / l, nz = (U - X) / l, ya = ground(X, Z) + .35, yb = ground(U, V) + .35;
+    for (const s of [1, -1]) for (const w of LANES[k]) { const n = Math.floor(l / (k === 3 ? 62 : k === 2 ? 74 : 150) * (.5 + Math.random()) + Math.random()), v = (k === 3 ? 21 : 12) * (.8 + Math.random() * .4) / l, e = w * s, A = [X + nx * e, ya, Z + nz * e], B = [U + nx * e, yb, V + nz * e], f = (s > 0) !== left; for (let q = 0; q < n; q++) o.push(...(f ? A : B), ...(f ? B : A), (q + Math.random() * .6) / n, v); }
+    if (o.length > max * 8) return new Float32Array(o); }
   return new Float32Array(o);
 }
 
@@ -138,7 +145,7 @@ onmessage = async ({ data: { id, base, name, city, mapSize, cars, bridges } }) =
     if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; carve(H, n, WORLD); }   // take the knife edges off the ridges
     if (city) {
       const ground = (x, z) => { const u = Math.min(HN - 1, Math.max(0, Math.round((x / WORLD + .5) * HN - .5))), v = Math.min(HN - 1, Math.max(0, Math.round((z / WORLD + .5) * HN - .5))); return H[v * HN + u]; };
-      const p = paint(d, mapSize), b = buildings(d, ground, bridges || [], name); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, ...b, cars: traffic(p.roads, ground, cars) }); move.push(p.map, out.roofs.buffer, out.mass.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
+      const p = paint(d, mapSize), b = buildings(d, ground, bridges || [], name); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, lanes: p.lanes, yellow: !/sydney|melbourne/.test(name), taxi: name === 'newyork' ? .3 : name === 'melbourne' ? .05 : 0, ...b, cars: traffic(p.roads, ground, cars, /sydney|melbourne/.test(name)) }); move.push(p.map, p.lanes, out.roofs.buffer, out.mass.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
     }
     postMessage(out, move);
   } catch (e) { postMessage({ id, error: e.stack || String(e) }); }

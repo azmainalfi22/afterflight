@@ -20,12 +20,14 @@ float forestAt(vec2 xz, float h, float ny){
 // drawn from land cover: small lots, roofs and trees on a loose street grid.
 const CITY_GROUND = /* glsl */`
 uniform vec4 uSuburb;                      // roof red, garden green, street brightness, haze of lights
+uniform sampler2D uLaneTex; uniform float uLanes;   // 1 white middle lines, 2 yellow ones
+float stripe(float x, float h, float w){ float q = max(h, w * .7); return (1. - smoothstep(q * .7, q * 1.3, abs(x))) * h / q; }
 vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   vec4 nt = texture(uNormalTex, uv), m = cityMap(P); vec3 x = texture(uAuxTex, uv).rgb; float dist = length(uCamPos - W);
   vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); vec3 V = (uCamPos - W) / dist;
   float water = m.a * smoothstep(.45, .55, m.b); if (water > .5 && h < 9.) discard;
   vec4 n0 = texture(uNoise2D, P / 1500.), n1 = texture(uNoise2D, P / 210.), n2 = texture(uNoise2D, P / 37.);
-  vec3 grass = mix(vec3(.050, .078, .022), vec3(.110, .115, .042), saturate(n0.g * .8 + n1.g * .5 - .3)), tree = mix(vec3(.014, .027, .009), vec3(.048, .068, .020), n2.b);
+  vec4 n4 = texture(uNoise2D, P / 7.3); vec3 grass = mix(vec3(.062, .104, .024), vec3(.142, .152, .052), saturate(n0.g * .8 + n1.g * .5 - .3)) * mix(1., .72 + .56 * n4.g, smoothstep(1400., 300., length(uCamPos - W))), tree = mix(vec3(.014, .027, .009), vec3(.048, .068, .020), n2.b);
   // suburbs
   float ang = floor(n0.r * 5.) * .55; mat2 R = mat2(cos(ang), sin(ang), -sin(ang), cos(ang)); vec2 q = R * P, bl = vec2(94., 212.), b = abs(fract(q / bl) - .5) * bl; float st = 1. - smoothstep(4., 6.5, min(bl.x * .5 - b.x, bl.y * .5 - b.y));
   vec2 lot = q / vec2(17., 26.), li = floor(lot), lf = fract(lot) - .5; float hh = hash12(li), px = fwidth(lot.x) + fwidth(lot.y), roofM = smoothstep(.36 + px, .30 - px, max(abs(lf.x), abs(lf.y))) * step(.16, hh);
@@ -34,14 +36,25 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   vec3 alb = mix(sub, mix(grass, tree, smoothstep(.3, .6, n0.a + n1.g * .3)), saturate(wild * 1.2)); alb = mix(alb, grass, x.g * .9); alb = mix(alb, tree, x.b);
   // surveyed core
   vec3 yard = mix(mix(vec3(.16, .152, .142), vec3(.24, .23, .21), n1.r), mix(grass, tree, .5), smoothstep(.45, .7, n1.g + uSuburb.y * .35 - .12) * uSuburb.y); vec3 core = mix(yard, mix(grass * 1.1, tree, smoothstep(.45, .65, n1.g) * .6), smoothstep(.3, .7, m.g));
-  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); core = mix(core, vec3(.27, .26, .25), walk * .7); core = mix(core, vec3(.060, .061, .064) * (.8 + .4 * n2.r), road); alb = mix(alb, core, m.a);
+  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); vec3 tar = vec3(.060, .061, .064) * (.8 + .4 * n2.r), line = vec3(0); float lines = 0., lampK = 0., lampP = 0., near = m.a * smoothstep(4200., 2600., dist);
+  core = mix(core, vec3(.27, .26, .25), walk * .7);
+  if (uLanes > 0. && near > 0.){           // lanes, kerbs and pavements, true to each street
+    vec2 lu = (P - uCityBox.xy) / uCityBox.zw, sz = vec2(textureSize(uLaneTex, 0)); float g = floor(texelFetch(uLaneTex, ivec2(lu * sz), 0).g * 255. + .5), k = floor(g / 64.);
+    if (k > 0.){ float r0 = texture(uLaneTex, lu).r, off = (r0 * 255. - 128.) * .1, a = (g - k * 64.) / 63. * PI; vec2 dl = vec2(texture(uLaneTex, lu + vec2(1. / sz.x, 0.)).r, texture(uLaneTex, lu + vec2(0., 1. / sz.y)).r) - r0; float slope = dot(dl * 25.5 * sz / uCityBox.zw, vec2(-sin(a), cos(a))), clean = smoothstep(.34, .16, abs(abs(slope) - 1.));   // where two roads meet the distance jumps: plain tar there
+      float al = dot(P, vec2(cos(a), sin(a))), hw = k < 1.5 ? 5. : k < 2.5 ? 7.5 : 10.5, w = clamp(length(vec2(dFdx(P.x), dFdy(P.y))) + dist * .0004, .02, 3.), ao = abs(off), dash = smoothstep(.62, .60, fract(al / 9.)); vec4 n3 = texture(uNoise2D, vec2(al / 23., off / 7.));
+      float mid = k > 2.5 ? stripe(ao - .22, .08, w) : stripe(off, .09, w) * (k > 1.5 ? 1. : dash), lane = (k > 1.5 ? stripe(ao - 3.6, .075, w) * dash : 0.) + (k > 2.5 ? stripe(ao - 7.1, .075, w) * dash : 0.) + (k > 1.5 ? stripe(ao - hw + .5, .07, w) : 0.);
+      lines = saturate(mid + lane) * near * clean * (.55 + .45 * n3.r); line = mix(vec3(.62), vec3(.62, .43, .06), uLanes > 1.5 ? mid / max(mid + lane, .01) : 0.); float exact = smoothstep(hw + .2 + w, hw - w, ao);
+      tar *= 1. - .16 * clean * smoothstep(.55, .1, abs(abs(mod(ao, 3.5) - 1.75) - .8)) + .3 * (n3.g - .5); vec2 sl = abs(fract(vec2(al, off) / 1.5) - .5); vec3 pave = vec3(.30, .29, .275) * (.85 + .3 * n3.b) * (1. - .2 * smoothstep(.46, .5, max(sl.x, sl.y)) * smoothstep(.3, .05, w)); core = mix(core, pave, near * smoothstep(hw + 2.6, hw + 2.2, ao)); core = mix(core, vec3(.42), near * clean * stripe(ao - hw - .15, .15, w) * .7); road = mix(road, mix(max(exact, road), exact, clean), near);
+      float lz = (abs(fract(al / 34. + step(0., off) * .5) - .5) * 34.), lx = ao - hw + 1.; lampK = near; lampP = mix(.2, 1.0 * exp(-(lz * lz + lx * lx * 1.3) / 48.) + .07, clean); }
+  }
+  core = mix(core, tar, road); core = mix(core, line, lines * road); alb = mix(alb, core, m.a);
   float beach = smoothstep(4.2, 2.6, h) * smoothstep(.97, .995, N.y) * wild; alb = mix(alb, vec3(.44, .38, .27), beach * .8); float cliff = smoothstep(.86, .72, N.y) * wild; alb = mix(alb, vec3(.17, .145, .12), cliff);
   alb *= mix(1., .55, uWet); N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .25 * exp(-dist / 3000.));
   float sh = terrainShadow(P) * cloudShadow(W) * cityShadow(W, vec3(0, 1, 0)), nl = saturate(dot(N, uSunDir)); vec3 sun = sunAtAlt(h) * sh, amb = mix(ambientSide() * .5, ambientUp(), N.y * .5 + .5) / (1. + .020 * roofMass(P, 1.) + .022 * roofMass(P, 3.));
   vec3 col = alb / PI * (sun * nl + amb) + alb * pointLights(W, N);
   if (uWet > 0. || water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); vec3 s = skyColor(Rf); if (water > .5) col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., s, F); else col = mix(col, s, F * uWet * (.25 + .6 * road)); }
   if (uNight > 0.){                        // sodium and LED street light, pooled at the lamps up close, a glow from afar
-    vec2 g = P / 27.; vec2 gi = floor(g), gf = fract(g) - .5 - (hash22(gi) - .5) * .5; float gp = fwidth(g.x) + fwidth(g.y), pool = mix(exp(-dot(gf, gf) * 14.) * 1.7, .38, smoothstep(.2, 1., gp)), hue = hash12(floor(P / 400.));
+    vec2 g = P / 27.; vec2 gi = floor(g), gf = fract(g) - .5 - (hash22(gi) - .5) * .5; float gp = fwidth(g.x) + fwidth(g.y), pool = mix(exp(-dot(gf, gf) * 14.) * 1.7, .38, smoothstep(.2, 1., gp)); pool = mix(mix(pool, .2, m.a * .8), lampP, lampK); float hue = hash12(floor(P / 400.));
     vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3) * cityPower(P); col += lamp * r * pool * .62 * nk;
     float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * 60.); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 3., .055, smoothstep(.15, .8, gp)) * nk * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
   return col;
@@ -164,7 +177,7 @@ export class Terrain {
           float h = heightAt(xz); if (h < 5.) return; vec4 nt = textureLod(uNormalTex, regionUV(xz).xy, 0.); float ny = sqrt(max(0., 1. - pow(nt.x * 2. - 1., 2.) - pow(nt.y * 2. - 1., 2.))); float f = forestAt(xz, h, ny), r = hash12(mod(c, 4096.) + 7.3); if (f < r * .9 + .06) return;
           vec3 rg = regionUV(xz); float town = rg.z >= 0. ? uReg[int(rg.z)].z : 0., q = hash12(mod(c, 4096.) + 3.1), s = mix(13. + 15. * q * q + 6. * f, 6.5 + 5. * q, town) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * (1. - smoothstep(3000., 3800., uCamPos.y - h)) * sqrt(uGrid.y / 13.); float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = mix(position, aRound, town); p.xz = R * p.xz * (.85 + .4 * r); vec3 w = vec3(xz.x, h - .6, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
           vN = normalize(vec3(p.x, .28 + (p.y - .5) * town, p.z) + 1e-4); vW = w; vR = hash12(mod(c, 4096.) + 1.7) + town * 2.; vY = mix(position.y, smoothstep(.0, .28, length(position.xz)) * .75 + position.y * .25, .5); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-        fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`in vec3 vN, vW; in float vR, vY; out vec4 o; uniform float uWet; void main(){ vec3 N = normalize(vN), L = uSunDir, V = normalize(uCamPos - vW); bool town = vR > 1.5; float k = fract(vR); vec3 alb = (town ? mix(vec3(.026, .044, .012), vec3(.072, .088, .026), k) : mix(vec3(.013, .026, .012), vec3(.034, .050, .019), k)) * mix(.35, 1.25, vY) * mix(1., .7, uWet); float sh = terrainShadow(vW.xz) * cloudShadow(vW);
+        fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`in vec3 vN, vW; in float vR, vY; out vec4 o; uniform float uWet; uniform sampler2D uNoise2D; void main(){ vec3 N = normalize(vN), L = uSunDir, V = normalize(uCamPos - vW); bool town = vR > 1.5; float k = fract(vR), tall = 1.; if (length(uCamPos - vW) < 900.){ vec4 lf = texture(uNoise2D, (vW.xz + vW.y * vec2(.83, -.61)) / 5.7), l2 = texture(uNoise2D, (vW.zx + vW.y * vec2(.47, .93)) / 2.3); if (town && abs(dot(N, V)) < .5 && lf.r + l2.g < 1.02) discard; N = normalize(N + (vec3(lf.r, l2.r, lf.g) - .5) * 2.2); tall = .4 + 1.2 * l2.g; } vec3 alb = (town ? mix(vec3(.030, .058, .013), vec3(.078, .112, .030), k) : mix(vec3(.013, .026, .012), vec3(.034, .050, .019), k)) * tall * mix(.35, 1.25, vY) * mix(1., .7, uWet); float sh = terrainShadow(vW.xz) * cloudShadow(vW);
           float nl = saturate(dot(N, L) * .75 + .25); vec3 sun = sunAtAlt(vW.y) * sh; vec3 c = alb / PI * (sun * nl + ambientUp() * mix(.25, 1., vY)); c += alb * sun * pow(saturate(dot(V, -L)), 3.) * vY * .25; o = vec4(c, 1.); }` });
       mat.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.userData = { all, cell, step, r0, r1, half: (B / 2 + .5) * step }; this.scene.add(mesh); return mesh;
     };
