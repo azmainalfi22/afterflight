@@ -24,7 +24,7 @@ in vec2 vUv; in float vZ; flat in vec3 vCol; flat in float vHalo, vAir, vStyle; 
 void main(){ float x = vUv.x < vHalo ? (vHalo - vUv.x) / vHalo : vUv.x > 1. - vHalo ? (vUv.x - 1. + vHalo) / vHalo : 0., r2 = dot(vec2(x, vUv.y), vec2(x, vUv.y)); if (r2 > 1.) discard; float s = step(vZ, sceneZ()); if (s <= 0.) discard;
   float l = saturate((vUv.x - vHalo) / max(1e-3, 1. - 2. * vHalo));
   if (vStyle > 1.5 && vStyle < 2.5){ float k = mix(.45, 1., l), wh = exp(-r2 * 60.), md = exp(-r2 * 13.), ha = max(0., exp(-r2 * 3.) - .05); o = vec4((vCol * (md * .8 + ha * .10) + (vCol * .4 + dot(vCol, vec3(.5))) * wh) * k * vAir, 0.); return; }
-  float core = exp(-r2 * 11.), halo = exp(-r2 * 3.2) - .04; vec3 c = vCol * (core * mix(.35, 1., l * l) + max(halo, 0.) * .10 * mix(.3, 1., l)); c += dot(vCol, vec3(.33)) * core * core * .5 * l; o = vec4(c * vAir, 0.); }`;
+  float core = exp(-r2 * 14.), halo = exp(-r2 * 5.) - .007; vec3 c = vCol * (core * mix(.35, 1., l * l) + max(halo, 0.) * .035 * mix(.3, 1., l)); c += dot(vCol, vec3(.33)) * core * core * .5 * l; o = vec4(c * vAir, 0.); }`;
 
 export class Streaks {
   constructor(shared, scene, n, order = 40) { this.geo = strip(1); this.ring = new Ring(this.geo, n, 4); this.mesh = mesh(this.geo, material(shared, STREAK_V, STREAK_F), order); scene.add(this.mesh); }
@@ -55,7 +55,7 @@ void main(){
   if (kind == 0) c = vCol.rgb * (exp(-r * r * 9.) + .06 * e * e / (r * r * 6. + .12)) * smoothstep(1., .7, r);
   else if (kind == 1){ float ray = pow(abs(sin(a * 3. + vP.z * 6.3)) * abs(sin(a * 7. + vP.z * 17.)), 3.) ; c = vCol.rgb * (smoothstep(.34, .10, r) + .10 / (r * r * 14. + .10) * e * e + ray * e * e * e * .22); }
   else if (kind == 2){ float w = .0035 + .02 * vP.x, q = r / .97, n = texture(uNoise2D, vUv * .35 + vP.z).g; float sh = q < 1. ? 1. / sqrt(max(1. - q * q, w)) - .92 : 0.; float edge = exp(-pow((q - 1.) / .010, 2.)) * 5.; A = saturate((sh * .055 + edge * .05) * (.45 + n * 1.1) * vCol.a * vCol.r); c = vLit * A; }
-  else if (kind == 3 || kind == 6){ float w = mix(.05, .16, vP.x), d = (r - .9 + w * .5) / w, n = .7 + .6 * texture(uNoise2D, vec2(a * .32, vP.x * .4 + vP.z)).r; c = vCol.rgb * (exp(-d * d * 5.) * n + .16 * smoothstep(0., .9, r) * step(r, .92) * n + exp(-d * d * 40.) * 1.2); c *= smoothstep(1., .95, r); }
+  else if (kind == 3 || kind == 6){ float w = mix(.05, .16, vP.x) * (kind == 3 ? 1. : .55), d = (r - .9 + w * .5) / w, n = .7 + .6 * texture(uNoise2D, vec2(a * .32, vP.x * .4 + vP.z)).r; c = vCol.rgb * (exp(-d * d * 5.) * n + (kind == 3 ? .16 : 0.) * smoothstep(0., .9, r) * step(r, .92) * n + exp(-d * d * 40.) * 1.2); c *= smoothstep(1., .95, r); }
   else if (kind == 4){ float x = vUv.x * .5 + .5, y = abs(vUv.y), n = texture(uNoise2D, vec2(vUv.x * .22 + vP.z, vUv.y * .3 + vP.z * 7.)).r; float w = mix(.18, .62, smoothstep(0., .45, x)) * (1. - x * x) * (.7 + n * .8); float b = smoothstep(w, w * .15, y) * smoothstep(1., .5, x + (n - .5) * .5) * smoothstep(-.05, .10, x); c = vCol.rgb * (b * b + exp(-dot(vUv + vec2(.8, 0.), vUv + vec2(.8, 0.)) * 9.) * .8); }
   else { float d = r * r; c = vCol.rgb * (smoothstep(.085, .02, r) * 3. + exp(-d * 90.) * .5 + .0003 * e * e / (d * r + .0004)) * smoothstep(1., .5, r); }
   o = vec4((c * sf) * vAir.a + vAir.rgb * A * sf, A * sf);

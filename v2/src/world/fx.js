@@ -27,7 +27,7 @@ const STACK = spec({ sheet: 1, f0: 6, f1: 62, play: .9, grow: .8, drag: .4, dens
 const BLAZE = spec({ sheet: 0, f1: 44, play: .8, grow: .5, drag: 1, r: .06, g: .053, b: .05, heat: .93, cool: .35, dens: 1.1, soft: .5, erode: .9, fadeIn: .12, fadeOut: .3, wander: .5 });
 const DIRT = spec({ sheet: 1, f0: 2, f1: 62, play: .7, grow: .42, drag: 1.5, rise: .3, r: .40, g: .335, b: .26, dens: 1, soft: .5, erode: .8, fadeIn: .02, fadeOut: .35, wander: .4 });
 const COLUMN = spec({ sheet: 2, f0: 0, f1: 30, play: .9, grow: 1, drag: .06, rise: 0, r: .93, g: .95, b: .97, dens: 1, soft: .15, erode: .4, fadeIn: .01, fadeOut: .72, wander: 0 });
-const MIST = spec({ sheet: 1, f0: 6, f1: 62, play: .7, grow: .45, drag: 1.6, rise: -.6, r: .92, g: .94, b: .96, dens: .6, soft: .6, erode: .9, fadeIn: .1, fadeOut: .2, wander: .5 });
+const MIST = spec({ sheet: 1, f0: 34, f1: 62, play: .7, grow: .45, drag: 1.6, rise: -.6, r: .92, g: .94, b: .96, dens: .6, soft: .8, erode: .5, fadeIn: .12, fadeOut: .1, wander: .5 });
 const FLAME = spec({ sheet: 0, f0: 10, f1: 40, play: .8, grow: .5, drag: 2.2, rise: 3, r: SMOKE[0], g: SMOKE[1], b: SMOKE[2], heat: .95, cool: .6, dens: .9, erode: .9, fadeIn: .03, fadeOut: .35 });
 
 export class FX {
@@ -86,10 +86,10 @@ export class FX {
     }
     const a = PALL, m = small ? 1 : Math.round((4 + size * 2) * k); for (let i = 0; i < m; i++) { dir(d); const o = R * rnd(.2, .9), f = rnd(.15, .55), g = rnd(.75, 1.25) * (small ? 1.7 : 1); a.r = .042 * g; a.g = .039 * g; a.b = .037 * g; a.delay = wait + rnd(.5, 1.3) * sp; a.life = rnd(6, 12) * (small ? .35 : 1) * sp; a.s0 = R * rnd(.5, .8); a.s1 = R * rnd(1.5, 2.5); a.rot = rnd(6.28); a.spin = rnd(-.15, .15); a.dens = rnd(1, 1.9); a.rise = rnd(1, 3.5); const v = R * rnd(.5, 1.2); P.add(this.now, x + d.x * o, y + d.y * o, z + d.z * o, vx * f + d.x * v, vy * f + d.y * v, vz * f + d.z * v, a); }
 
-    const ns = Math.round((small ? 34 : 64 + 40 * size) * k); for (let i = 0; i < ns; i++) { dir(d); const v = rnd(30, 190) * sp, f = rnd(.3, .9); this.spark.add(now, rnd(.35, 1.9) * sp, x, y, z, d.x * v + vx * f, d.y * v + vy * f + 12, d.z * v + vz * f, rnd(.02, .06) * (small ? .7 : 1.2), rnd(.8, 2.2), 9.8, rnd(.018, .04), rnd(.85, 1.4), 80, 0, true); }
+    const ns = Math.round((small ? 34 : 64 + 40 * size) * k); for (let i = 0; i < ns; i++) { dir(d); const v = rnd(30, 190) * sp, f = rnd(.3, .9); this.spark.add(now, rnd(.35, 1.9) * sp, x, y, z, d.x * v + vx * f, d.y * v + vy * f + 12, d.z * v + vz * f, rnd(.015, .045) * (small ? .7 : 1.2), rnd(.8, 2.2), 9.8, rnd(.02, .045), rnd(.85, 1.4), 80, 0, true); }
     const nt = small ? 3 : Math.round((13 + 7 * size) * k); for (let i = 0; i < nt; i++) {
       dir(d); d.y = d.y * .8 + .25; const v = rnd(38, 120) * sp, f = rnd(.35, .8), fl = rnd(.7, 2.1) * (small ? .5 : 1), dg = rnd(.55, 1.3), g = rnd(.16, .34), wx = d.x * v + vx * f, wy = d.y * v + vy * f, wz = d.z * v + vz * f; const px = x + d.x * R * .3, py = y + d.y * R * .3, pz = z + d.z * R * .3;
-      this.streams.add(now, px, py, pz, wx, wy, wz, fl, dg, 9.8, rnd(.9, 1.7), rnd(.5, 1.25) * sp, g * .6, g * .57, g * .54, 1.2, 1, rnd(.25, .6), rnd(2.5, 5.5)); this.spark.add(now, fl, px, py, pz, wx, wy, wz, rnd(.06, .12) * sp, dg, 9.8, .02, 1.3, 100, 0, true);
+      this.streams.add(now, px, py, pz, wx, wy, wz, fl, dg, 9.8, rnd(.9, 1.7), rnd(.5, 1.25) * sp, g * .6, g * .57, g * .54, 1.2, 1, rnd(.25, .6), rnd(2.5, 5.5)); this.spark.add(now, fl, px, py, pz, wx, wy, wz, rnd(.04, .08) * sp, dg, 9.8, .028, 1.3, 90, 0, true);
     }
     const nf = small ? 3 : Math.round((10 + 8 * size) * k); for (let i = 0; i < nf; i++) { dir(d); const v = rnd(15, 85) * sp, f = rnd(.5, .95); this.shards.add(now, rnd(2.5, 6), x + d.x, y + d.y, z + d.z, d.x * v + vx * f, d.y * v + vy * f + 8, d.z * v + vz * f, rnd(.12, .75) * (small ? .4 : 1), rnd(.12, .5), rnd(3, 16)); }
   }
@@ -97,7 +97,7 @@ export class FX {
   // tint. Returns how much of the full flash is allowed. r: radius of the glow.
   glare(x, y, z, r, now) {
     const c = this.engine.camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z, big = r / Math.sqrt(dx * dx + dy * dy + dz * dz + 1) > .22; if (!big) return this.reduceFlash ? .25 : 1; if (this.reduceFlash) return .05;
-    const L = this.flashes; if (now - L[0] < 1 && now >= L[0]) return .08; L[0] = L[1]; L[1] = L[2]; L[2] = now; return 1;
+    const L = this.flashes; if (now - L[0] < 1 && now >= L[0]) return .05; L[0] = L[1]; L[1] = L[2]; L[2] = now; return 1;
   }
   flash(pos, power = 1) { const { x, y, z } = pos, r = 5 * Math.sqrt(power), F = this.glare(x, y, z, r * 2, this.now), k = F * power; if (F > .06) this.glows.add(this.now, GLOW.star, .09, x, y, z, 0, 0, 0, r, r * 2.2, 1.2, 380 * F, 340 * F, 290 * F); this.glows.add(this.now, GLOW.soft, .25, x, y, z, 0, 0, 0, r * 3, r * 5, 2, 20 * F + 1, 15 * F + .8, 10 * F + .5); this.lamp.add(this.now, .25, x, y, z, 26000 * k, 22000 * k, 17000 * k, r * .5, 14, .004); }
   sparks(pos, dr, n = 12) { for (let i = 0; i < n; i++) { dir(d); const v = rnd(12, 95), s = rnd(.2, .9); this.spark.add(this.now, rnd(.12, .7), pos.x, pos.y, pos.z, (dr.x + d.x * s) * v, (dr.y + d.y * s) * v, (dr.z + d.z * s) * v, rnd(.012, .035), rnd(1.5, 4), 9.8, .016, rnd(.9, 1.4), 120, 0, true); } this.glows.add(this.now, GLOW.star, .05, pos.x, pos.y, pos.z, 0, 0, 0, .5, 1.3, 1, 240, 190, 120); this.lamp.add(this.now, .1, pos.x, pos.y, pos.z, 420, 280, 130, .6, 20, .004); }
@@ -120,8 +120,8 @@ export class FX {
   splash(pos, size = 1) {
     if (size < .8) { const w = COLUMN, s = size * rnd(6, 10); w.delay = 0; w.life = rnd(1.1, 1.7); w.s0 = s * .96; w.s1 = s * 1.05; this.puffs.add(this.now, pos.x, pos.y - .2, pos.z, 0, 0, 0, w); this.toss(pos, 1, size, .92, .95, .97); return; }
     const w = COLUMN, { x, z } = pos, y = pos.y; for (let i = 0; i < 3; i++) { const s = size * (i ? rnd(6, 10) : 13); w.life = rnd(2.6, 3.3) * Math.sqrt(size) * (i ? .8 : 1); w.s0 = s * .96; w.s1 = s * 1.06; w.delay = i * .05; this.puffs.add(this.now, x + (i ? rnd(-1.6, 1.6) * size : 0), y - .2, z + (i ? rnd(-1.6, 1.6) * size : 0), 0, 0, 0, w); }
-    const m = MIST, n = Math.round((8 + size * 3) * this.k); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(-.3, .3), c = Math.cos(a), s = Math.sin(a), v = rnd(5, 13) * Math.sqrt(size); m.delay = rnd(.05, .5); m.life = rnd(2.2, 4.4) * Math.sqrt(size); m.s0 = 1.7 * size; m.s1 = rnd(5, 8.5) * size; m.rot = rnd(6.28); m.dens = rnd(.7, 1.2); m.rise = -.3; this.puffs.add(this.now, x + c * size * 1.5, y + size, z + s * size * 1.5, c * v, rnd(1, 6), s * v, m); }
-    for (let i = 0; i < 5; i++) { m.delay = rnd(.4, 1.2); m.life = rnd(2.5, 4.5); m.s0 = 2.5 * size; m.s1 = rnd(6, 9) * size; m.dens = .55; m.rot = rnd(6.28); this.puffs.add(this.now, x + rnd(-1, 1) * size, y + rnd(5, 14) * size, z + rnd(-1, 1) * size, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), m); }
+    const m = MIST, n = Math.round((8 + size * 3) * this.k); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(-.3, .3), c = Math.cos(a), s = Math.sin(a), v = rnd(5, 13) * Math.sqrt(size); m.delay = rnd(.05, .5); m.life = rnd(2.2, 4.4) * Math.sqrt(size); m.s0 = 1.7 * size; m.s1 = rnd(5, 8.5) * size; m.rot = rnd(6.28); m.dens = rnd(.45, .8); m.rise = -.3; this.puffs.add(this.now, x + c * size * 1.5, y + size, z + s * size * 1.5, c * v, rnd(1, 6), s * v, m); }
+    for (let i = 0; i < 5; i++) { m.delay = rnd(.4, 1.2); m.life = rnd(2.5, 4.5); m.s0 = 2.5 * size; m.s1 = rnd(6, 9) * size; m.dens = .4; m.rot = rnd(6.28); this.puffs.add(this.now, x + rnd(-1, 1) * size, y + rnd(5, 14) * size, z + rnd(-1, 1) * size, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), m); }
     const k = Math.round((12 + 8 * size) * this.k); for (let i = 0; i < k; i++) { const a = rnd(6.283), u = rnd(.5, 1), v = rnd(12, 30) * Math.sqrt(size), h = Math.sqrt(1 - u * u); this.streams.add(this.now, x, y, z, Math.cos(a) * h * v, u * v, Math.sin(a) * h * v, rnd(1.4, 2.6), .5, 9.8, .8, rnd(.10, .30) * size, .92, .95, .97, 0, .75, .35, .8); }
   }
 
@@ -136,7 +136,7 @@ export class FX {
   // The charged shot: a rod of light through everything between a and b, hoops of shocked air, and an afterglow that unravels.
   lance(a, b, power = 1) {
     const n = this.now, w = 1.1 * Math.sqrt(power), L = a.distanceTo(b), F = this.reduceFlash ? .35 : 1; e.subVectors(b, a).normalize(); this.lines.add(n, 1.15, a.x, a.y, a.z, b.x, b.y, b.z, w, 70 * F, 150 * F, 340 * F, 2);
-    for (let i = 0; i < 7; i++) { const k = 14 + i * i * 13; if (k > L) break; q.copy(a).addScaledVector(e, k); this.glows.add(n + i * .012, GLOW.hoop, .5 + i * .03, q.x, q.y, q.z, 0, 0, 0, w, w * (7 + i * 1.5), 1.6, 16, 34, 74, Math.random(), e.x, e.y, e.z); }
+    for (let i = 0; i < 7; i++) { const k = 55 + i * i * 22; if (k > L) break; q.copy(a).addScaledVector(e, k); this.glows.add(n + i * .012, GLOW.hoop, .38 + i * .03, q.x, q.y, q.z, 0, 0, 0, w, w * (4.5 + i), 1.8, 8, 19, 42, Math.random(), e.x, e.y, e.z); }
     this.heat.add(n, .6, b.x, b.y, b.z, 60 * w, .03); const g = this.glare(a.x, a.y, a.z, 9 * w, n) * F; this.glows.add(n, GLOW.star, .10, a.x, a.y, a.z, this.camVel.x, this.camVel.y, this.camVel.z, 2.2 * w, 4.5 * w, 1.4, 150 * g, 210 * g, 380 * g); this.glows.add(n, GLOW.star, .22, b.x, b.y, b.z, 0, 0, 0, 9 * w, 20 * w, 1.6, 130 * F, 200 * F, 380 * F); this.glows.add(n, GLOW.hoop, .45, b.x, b.y, b.z, 0, 0, 0, w, 26 * w, 1.4, 20, 44, 95, Math.random(), e.x, e.y, e.z);
     for (let i = 0; i < 3; i++) { q.copy(a).addScaledVector(e, Math.min(L, 40 + i * i * 260)); this.lamp.add(n, .5, q.x, q.y, q.z, 22000 * power * F, 48000 * power * F, 105000 * power * F, 14, 8, .004); } this.glitter(b, 46 * power, 95, .35, .7, 1);
   }
@@ -146,14 +146,14 @@ export class FX {
   chain(points, step = .06) {
     const n = points.length; for (let i = 0; i < n; i++) {
       const p = points[i], t = this.now + i * step, h = i % 3; if (i) { this.lines.arc(t - step * .6, points[i - 1], p, .55, 90, 170, 340); }
-      const R = h === 0 ? .35 : h === 1 ? 1 : .55, G = h === 0 ? .7 : h === 1 ? .62 : .45, B = h === 0 ? 1 : h === 1 ? .22 : 1; this.glows.add(t, GLOW.star, .13, p.x, p.y, p.z, 0, 0, 0, 5, 12, 1.3, 120, 190, 330); this.glows.add(t, GLOW.ring, .42, p.x, p.y, p.z, 0, 0, 0, 1, 20, 1.5, 18, 40, 88); this.lamp.add(t, .35, p.x, p.y, p.z, 14000, 26000, 52000, 7, 9, .004); this.glitter(p, n > 10 ? 26 : 40, rnd(60, 105), R, G, B, i * step);
+      const R = h === 0 ? .35 : h === 1 ? 1 : .55, G = h === 0 ? .7 : h === 1 ? .62 : .45, B = h === 0 ? 1 : h === 1 ? .22 : 1; const F = this.glare(p.x, p.y, p.z, 12, t); if (F > .06) this.glows.add(t, GLOW.star, .13, p.x, p.y, p.z, 0, 0, 0, 5, 12, 1.3, 120 * F, 190 * F, 330 * F); this.glows.add(t, GLOW.ring, .42, p.x, p.y, p.z, 0, 0, 0, 1, 20, 1.5, 18, 40, 88); this.lamp.add(t, .35, p.x, p.y, p.z, 14000, 26000, 52000, 7, 9, .004); this.glitter(p, n > 10 ? 26 : 40, rnd(60, 105), R, G, B, i * step);
     } return n * step;
   }
   killTracer(i) { this.shots.kill(i); }
   muzzle(pos, dr, vel, kind = 0) {
-    const c = this.engine.camera.position, v = vel || (pos.distanceToSquared(c) < 2500 ? this.camVel : ZERO), { x, y, z } = pos, n = this.now, s = rnd(.8, 1.25);
-    if (kind === 2 || kind === 'nova') { this.glows.add(n, GLOW.muzzle, .045, x, y, z, v.x, v.y, v.z, 1.1 * s, 1.8 * s, .8, 30, 75, 170, Math.random(), dr.x, dr.y, dr.z); this.lamp.add(n, .06, x, y, z, 90, 210, 460, .5, 18, .002); return; }
-    this.glows.add(n, GLOW.muzzle, .034, x, y, z, v.x, v.y, v.z, 1.0 * s, 1.35 * s, .6, 90, 47, 17, Math.random(), dr.x, dr.y, dr.z); this.glows.add(n, GLOW.soft, .036, x, y, z, v.x, v.y, v.z, .7, 1, 1, 7, 3.4, 1.2); this.lamp.add(n, .05, x, y, z, 260, 150, 60, .5, 20, .002);
+    const c = this.engine.camera.position, v = vel || (pos.distanceToSquared(c) < 2500 ? this.camVel : ZERO), { x, y, z } = pos, n = this.now, s = rnd(.8, 1.25) * (this.reduceFlash ? .6 : 1), m = this.reduceFlash ? .2 : 1;
+    if (kind === 2 || kind === 'nova') { this.glows.add(n, GLOW.muzzle, .045, x, y, z, v.x, v.y, v.z, 1.1 * s, 1.8 * s, .8, 30 * m, 75 * m, 170 * m, Math.random(), dr.x, dr.y, dr.z); this.lamp.add(n, .06, x, y, z, 90, 210, 460, .5, 18, .002); return; }
+    this.glows.add(n, GLOW.muzzle, .034, x, y, z, v.x, v.y, v.z, 1.0 * s, 1.35 * s, .6, 90 * m, 47 * m, 17 * m, Math.random(), dr.x, dr.y, dr.z); this.glows.add(n, GLOW.soft, .036, x, y, z, v.x, v.y, v.z, .7, 1, 1, 7 * m, 3.4 * m, 1.2 * m); this.lamp.add(n, .05, x, y, z, 260, 150, 60, .5, 20, .002);
     if (Math.random() < .5) { const w = WHIFF; w.life = rnd(.3, .6); w.s0 = .15; w.s1 = 1.1; w.rot = rnd(6.28); w.r = w.g = w.b = .6; w.dens = .12; this.puffs.add(n, x, y, z, v.x * .8 + dr.x * 20, v.y * .8 + dr.y * 20, v.z * .8 + dr.z * 20, w); w.dens = .8; }
   }
   flare(pos, vel) { return this.burn(pos, vel, false, 1, 4.2); }
