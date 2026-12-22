@@ -1,0 +1,249 @@
+// The head-up display: one 2D canvas over the picture, plus three small canvases for the cockpit's displays.
+//
+// In the cockpit it is drawn as if projected on the combiner glass: green, slightly glowing, cut off at the edge of the
+// glass, with a few helmet-sight symbols outside. In the chase view the same data moves out to the edges of the screen.
+//
+// How it stays fast: every line of one colour goes into a flat buffer and is stroked once; every letter comes from a
+// small pre-drawn sheet with its glow baked in; longer texts are drawn once and kept as pictures. Nothing is allocated per frame.
+import { store } from './store.js';
+import { Screens } from './screens.js';
+
+const TAU = Math.PI * 2, D2R = Math.PI / 180, { min, max, abs, sin, cos, tan, round, floor, hypot, PI, atan2, sqrt } = Math;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
+export const COLOURS = { green: [104, 255, 150], amber: [255, 190, 92], blue: [140, 216, 255], white: [240, 246, 244] };
+const RED = [255, 92, 74], FOE = [255, 104, 80], AMBER = [255, 196, 84], WHITE = [238, 243, 245], rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+export const UNITS = {
+  aviation: { v: 1.943844, h: 3.28084, d: 1 / 1852, vn: 'kt', hn: 'ft', dn: 'nm', vMinor: 10, vMajor: 50, hMinor: 100, hMajor: 500, low: 1500 },
+  metric: { v: 3.6, h: 1, d: .001, vn: 'km/h', hn: 'm', dn: 'km', vMinor: 20, vMajor: 100, hMinor: 50, hMajor: 200, low: 450 },
+};
+
+// All lines and arcs of one colour, stroked together.
+class Ink {
+  constructor() { this.l = new Float32Array(4 * 900); this.a = new Float32Array(5 * 160); this.n = this.m = 0; }
+  line(x1, y1, x2, y2) { const l = this.l, n = this.n; if (n > l.length - 4) return; l[n] = x1; l[n + 1] = y1; l[n + 2] = x2; l[n + 3] = y2; this.n = n + 4; }
+  arc(x, y, r, a = 0, b = TAU) { const l = this.a, n = this.m; if (n > l.length - 5) return; l[n] = x; l[n + 1] = y; l[n + 2] = r; l[n + 3] = a; l[n + 4] = b; this.m = n + 5; }
+  box(x, y, w, h) { this.line(x - w, y - h, x + w, y - h); this.line(x + w, y - h, x + w, y + h); this.line(x + w, y + h, x - w, y + h); this.line(x - w, y + h, x - w, y - h); }
+  corners(x, y, w, h, k) { for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) { this.line(x + i * w, y + j * h, x + i * (w - k), y + j * h); this.line(x + i * w, y + j * h, x + i * w, y + j * (h - k)); } }
+  diamond(x, y, r) { this.line(x, y - r, x + r, y); this.line(x + r, y, x, y + r); this.line(x, y + r, x - r, y); this.line(x - r, y, x, y - r); }
+  dashes(x1, y1, x2, y2, n) { for (let i = 0; i < n; i++) { const a = i / (n - .4), b = a + .6 / (n - .4); this.line(mix(x1, x2, a), mix(y1, y2, a), mix(x1, x2, b), mix(y1, y2, b)); } }
+  flush(c, col, w, alpha = 1, glow = 1) {
+    if (!this.n && !this.m) return; const l = this.l, a = this.a; c.beginPath();
+    for (let i = 0; i < this.n; i += 4) { c.moveTo(l[i], l[i + 1]); c.lineTo(l[i + 2], l[i + 3]); }
+    for (let i = 0; i < this.m; i += 5) { const x = a[i], y = a[i + 1], r = a[i + 2], s = a[i + 3]; c.moveTo(x + cos(s) * r, y + sin(s) * r); c.arc(x, y, r, s, a[i + 4]); }
+    c.globalAlpha = alpha * .34; c.strokeStyle = '#04120c'; c.lineWidth = w + 2.2; c.stroke();                     // a dark edge keeps it readable on bright cloud
+    c.strokeStyle = col; if (glow) { c.globalAlpha = alpha * .2 * glow; c.lineWidth = w + 3.6; c.stroke(); }
+    c.globalAlpha = alpha; c.lineWidth = w; c.stroke(); c.globalAlpha = 1; this.n = this.m = 0;
+  }
+}
+
+// One sheet of B612 Mono letters in one size and colour.
+const FIRST = 32, COUNT = 97, EXTRA = { '°': 127, '×': 128 };
+class Sheet {
+  constructor(size, col, dpr, bold) {
+    this.size = size; this.adv = round(size * .65 * dpr) / dpr; const p = this.pad = Math.ceil(size * .34 + 2), w = this.w = Math.ceil((this.adv + p * 2) * dpr), h = this.h = Math.ceil((size * 1.05 + p * 2) * dpr); this.cw = w / dpr; this.ch = h / dpr; this.dpr = dpr;
+    const c = this.c = document.createElement('canvas'); c.width = w * 14; c.height = h * 7; const g = c.getContext('2d'); g.font = `${bold ? 700 : 400} ${size * dpr}px "B612 Mono", ui-monospace, monospace`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (let pass = 0; pass < 3; pass++) { g.shadowColor = pass ? rgb(col, .5) : 'rgba(2,14,9,.85)'; g.shadowBlur = pass === 2 ? 0 : (pass ? size * .28 : size * .16) * dpr; g.fillStyle = pass ? rgb(col) : 'rgba(2,14,9,.5)';
+      for (let i = 0; i < COUNT; i++) { const s = i === 95 ? '°' : i === 96 ? '×' : String.fromCharCode(FIRST + i); if (s !== ' ') g.fillText(s, (i % 14 + .5) * w, floor(i / 14) * h + h / 2 + size * .37 * dpr); } }
+  }
+  put(c, code, x, y) { const i = code - FIRST; if (i <= 0 || i >= COUNT) return; const d = this.dpr; c.drawImage(this.c, i % 14 * this.w, floor(i / 14) * this.h, this.w, this.h, round((x - this.pad) * d) / d, round((y - this.ch / 2) * d) / d, this.cw, this.ch); }
+}
+
+export class Hud {
+  constructor(canvas = document.getElementById('hud'), { input = null } = {}) {
+    this.canvas = canvas; this.c = canvas.getContext('2d'); this.input = input; this.sheets = new Map(); this.labels = new Map(); this.ink = new Ink(); this.dim = new Ink(); this.red = new Ink(); this.hot = new Ink(); this.pale = new Ink();
+    this.buf = new Uint8Array(16); this.o = { x: 0, y: 0 }; this.t = 0; this.acc = 0; this.v0 = -1; this.gk = 0; this.hurtK = 0; this.radioT = 0; this.radioA = 0; this.comboK = 0; this.combo = 0; this.vignettes = true; this.fade = 0;
+    this.display = new Screens(); this.screens = this.display.canvases; this.dirty = -1;
+    this.resize(); addEventListener('resize', () => this.resize()); document.fonts?.load('700 16px "B612 Mono"').then(() => Promise.all(['16px "B612 Mono"', '16px B612', '700 16px B612'].map(f => document.fonts.load(f)))).then(() => { this.sheets.clear(); this.labels.clear(); }).catch(() => {});
+    store.onSetting(k => { if (k === 'hud') { this.sheets.clear(); this.labels.clear(); } });
+  }
+  resize(w = innerWidth, h = innerHeight, dpr = min(devicePixelRatio || 1, 2)) {
+    this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = round(w * dpr); this.canvas.height = round(h * dpr); this.sheets.clear(); this.labels.clear(); const c = this.c, r = hypot(w, h) / 2;
+    const g = (a, b, col) => { const q = c.createRadialGradient(w / 2, h / 2, r * a, w / 2, h / 2, r * b); q.addColorStop(0, rgb(col, 0)); q.addColorStop(1, rgb(col, 1)); return q; }; this.vHurt = g(.45, 1.05, [150, 12, 4]); this.vG = g(.18, .85, [0, 0, 0]); this.vRed = g(.3, 1, [120, 0, 0]);
+  }
+
+  // --- text ---------------------------------------------------------------------------------------------------
+  sheet(size, col = this.col, bold = true) { size = round(size * 2) / 2; const k = size * 1e4 + (bold ? 5e3 : 0) + (col[0] * 7 + col[1] * 3 + col[2]) % 4999; let s = this.sheets.get(k); if (!s) { if (this.sheets.size > 30) this.sheets.clear(); this.sheets.set(k, s = new Sheet(size, col, this.dpr, bold)); } return s; }
+  // align: -1 text starts at x, 0 is centred on x, 1 ends at x. y is the middle of the line.
+  text(f, str, x, y, align = 0) { const n = str.length, a = f.adv; x -= align < 0 ? 0 : align ? n * a : n * a / 2; for (let i = 0; i < n; i++) f.put(this.c, EXTRA[str[i]] || str.charCodeAt(i), x + i * a, y); return x + n * a; }
+  // Numbers, straight from the value to the sheet. A point or comma takes half the room of a digit.
+  int(f, v, x, y, align = 0, digits = 1, sep = false) { return this.dec(f, v, 0, x, y, align, digits, sep); }
+  dec(f, v, places, x, y, align = 0, digits = 1, sep = false) {
+    const b = this.buf, neg = v < 0; let q = round(abs(v) * 10 ** places), n = 0, k = 0; if (!(q < 1e9)) q = 0;
+    do { if (places && k === places) b[n++] = 46; else if (sep && k > places && (k - places) % 3 === 0) b[n++] = 44; b[n++] = 48 + q % 10; q = floor(q / 10); k++; } while (q > 0 || k < digits + places); if (neg) b[n++] = 45;
+    const a = f.adv; let w = n * a; for (let i = 0; i < n; i++) if (b[i] === 46 || b[i] === 44) w -= a * .42; x -= align < 0 ? 0 : align ? w : w / 2;
+    for (let i = n - 1; i >= 0; i--) { const p = b[i] === 46 || b[i] === 44; f.put(this.c, b[i], p ? x - a * .21 : x, y); x += p ? a * .58 : a; } return x;
+  }
+  // Proportional text (names, sentences): drawn once, kept as a picture. Returns { w, h }.
+  label(str, size, x, y, align = 0, col = WHITE, bold = false, alpha = 1, wrap = 0) {
+    const k = str + '|' + size + col[0] + bold + (wrap | 0); let l = this.labels.get(k); const d = this.dpr;
+    if (!l) {
+      if (this.labels.size > 90) this.labels.clear(); const c = document.createElement('canvas'); let g = c.getContext('2d'); const font = `${bold ? 700 : 400} ${size * d}px B612, system-ui, sans-serif`; g.font = font; const lines = [];
+      if (wrap) { let s = ''; for (const w of str.split(' ')) { const n = s ? s + ' ' + w : w; if (s && g.measureText(n).width > wrap * d) { lines.push(s); s = w; } else s = n; } lines.push(s); } else lines.push(str);
+      const tw = max(...lines.map(s => g.measureText(s).width)) / d, p = 5, lh = round(size * 1.4); l = { c, w: tw, h: lines.length * lh, p, lh, lines: lines.length }; c.width = Math.ceil((tw + p * 2) * d); c.height = Math.ceil((l.h + p * 2) * d); g = c.getContext('2d'); g.font = font; g.textBaseline = 'middle'; g.fillStyle = rgb(col); g.shadowColor = 'rgba(2,10,14,.8)'; g.shadowBlur = 3 * d;
+      for (let j = 0; j < 2; j++) lines.forEach((s, i) => g.fillText(s, p * d, (p + lh * (i + .54)) * d)); this.labels.set(k, l);
+    }
+    const c = this.c, X = x - l.p - (align < 0 ? 0 : align ? l.w : l.w / 2), Y = y - l.p - l.lh / 2; c.globalAlpha = alpha; c.drawImage(l.c, round(X * d) / d, round(Y * d) / d, l.c.width / d, l.c.height / d); c.globalAlpha = 1; return l;
+  }
+
+  // --- the frame ------------------------------------------------------------------------------------------------
+  draw(s, dt) {
+    const c = this.c, W = this.W, H = this.H, d = this.dpr; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); this.t += dt; this.s = s; const mode = s.mode;
+    this.col = COLOURS[store.settings.hud] || COLOURS.green; this.css = this.cssFor === this.col ? this.css : rgb(this.cssFor = this.col); this.u = UNITS[store.settings.units] || UNITS.aviation; this.calm = store.settings.reducedMotion;
+    this.dirty = mode === 'cockpit' ? this.display.tick(s, dt, this.col, this.u) : -1;
+    if (this.v0 >= 0 && dt > 0) this.acc += ((s.speed - this.v0) / dt - this.acc) * min(1, dt * 2.5); this.v0 = s.speed;
+    if (mode === 'photo') return; this.hurtK = max(s.hurt || 0, this.hurtK - dt * 1.6); this.gk += (clamp(((s.g ?? 1) - 6.2) / 3.2, 0, 1) - this.gk) * min(1, dt * 1.3);
+    if (this.vignettes) { if (this.gk > .02) { c.globalAlpha = this.gk * .8; c.fillStyle = this.vG; c.fillRect(0, 0, W, H); } const r = clamp((-1.2 - (s.g ?? 1)) / 2, 0, 1); if (r > 0) { c.globalAlpha = r * .5; c.fillStyle = this.vRed; c.fillRect(0, 0, W, H); } const h = max(this.hurtK * .7, s.hp < .3 ? (.3 - s.hp) * 1.4 * (this.calm ? .7 : .7 + .3 * sin(this.t * 5)) : 0); if (h > .01) { c.globalAlpha = min(1, h); c.fillStyle = this.vHurt; c.fillRect(0, 0, W, H); } c.globalAlpha = 1; }
+    if (mode === 'cine') { this.radio(s, dt); return; }
+    this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch && H <= 560; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);
+    if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
+    this.helmet(s, dt); this.edges(s, dt); this.radio(s, dt);
+  }
+
+  // Which way is up on screen, and how many pixels one radian is, both measured at the nose.
+  frame(s) {
+    const o = this.o, W = this.W, H = this.H; this.bx = s.bore?.x ?? W / 2; this.by = s.bore?.y ?? H / 2; this.ppr = H / 2 / tan((s.fov || 60) * D2R / 2); this.ux = -sin(s.roll); this.uy = -cos(s.roll);
+    if (s.horizon && s.horizon(s.pitch - .03, 0, o)) { const x = o.x, y = o.y; if (s.horizon(s.pitch + .03, 0, o)) { const dx = o.x - x, dy = o.y - y, m = hypot(dx, dy); if (m > 1) { this.ux = dx / m; this.uy = dy / m; this.ppr = m / .06; } } }
+  }
+
+  ladder(s, step, half, gap, reach, f, ink) {
+    const { bx, by, ux, uy, ppr, c } = this, rx = -uy, ry = ux, p = s.pitch / D2R, a = Math.ceil((p - reach) / step) * step, ang = atan2(ry, rx), d = this.dpr, k = f.size;
+    for (let e = a; e <= p + reach; e += step) {
+      if (abs(e) > 90) continue; const y = tan((e - p) * D2R) * ppr, x0 = bx + ux * y, y0 = by + uy * y;
+      if (e === 0) { ink.line(x0 - rx * half * 2.3, y0 - ry * half * 2.3, x0 - rx * gap, y0 - ry * gap); ink.line(x0 + rx * gap, y0 + ry * gap, x0 + rx * half * 2.3, y0 + ry * half * 2.3); continue; }
+      const up = e > 0, h = half * (up ? 1 : .94), tip = up ? -k * .55 : k * .55, slope = up ? 0 : min(.35, -e * .006) * h;                // rungs below the horizon lean towards it
+      for (let i = -1; i <= 1; i += 2) {
+        const xa = x0 + rx * gap * i, ya = y0 + ry * gap * i, xb = x0 + rx * h * i + ux * slope * -1, yb = y0 + ry * h * i + uy * slope * -1;
+        if (up) ink.line(xa, ya, xb, yb); else ink.dashes(xa, ya, xb, yb, 3); ink.line(xb, yb, xb + ux * tip, yb + uy * tip);
+        const tx = xb + rx * i * k * 1.15, ty = yb + ry * i * k * 1.15; c.setTransform(d * cos(ang), d * sin(ang), -d * sin(ang), d * cos(ang), tx * d, ty * d); this.int(f, abs(e), 0, 0, 0);
+      }
+    }
+    c.setTransform(d, 0, 0, d, 0, 0);
+  }
+
+  // A vertical tape. side -1: scale on the left of x. Returns nothing; the box shows the exact value.
+  tape(ink, f, F, x, y, h, v, minor, major, span, side, digits) {
+    const px = h / span, lo = v - span / 2, k = f.size, bw = F.adv * digits + k * .8, bh = F.size * .78, first = Math.ceil(lo / minor) * minor; ink.line(x, y - h / 2, x, y + h / 2);
+    for (let i = first; i <= lo + span; i += minor) { if (i < 0) continue; const Y = y - (i - v) * px, M = i % major === 0; ink.line(x, Y, x + side * k * (M ? .75 : .4), Y); if (M && abs(Y - y) > bh + k * .6 && abs(Y - y) < h / 2 - k * .3) this.int(f, i, x + side * k * 1.05, Y, side > 0 ? -1 : 1); }
+    const X = x + side * k * .5; ink.line(X, y, X + side * k * .5, y - k * .5); ink.line(X, y, X + side * k * .5, y + k * .5); const a = X + side * k * .5, b = a + side * bw; ink.line(a, y - k * .5, a, y - bh); ink.line(a, y - bh, b, y - bh); ink.line(b, y - bh, b, y + bh); ink.line(b, y + bh, a, y + bh); ink.line(a, y + bh, a, y + k * .5);
+    this.int(F, v, side > 0 ? b - k * .4 : a - k * .4, y, 1); return b;
+  }
+  headingTape(ink, f, F, x, y, w, hdg, s) {
+    const px = w / 50, k = f.size; for (let i = Math.ceil((hdg - 25) / 5) * 5; i <= hdg + 25; i += 5) { const X = x + (i - hdg) * px, M = i % 10 === 0; ink.line(X, y, X, y - k * (M ? .6 : .35)); if (M && abs(X - x) > F.adv * 1.5 + k * .35 + f.adv * 1.15 && abs(X - x) < w / 2 - k * .4) this.int(f, ((i / 10 % 36) + 36) % 36, X, y - k * 1.25, 0, 2); }
+    ink.line(x - w / 2, y, x + w / 2, y); ink.line(x, y + 2, x - k * .45, y + k * .7); ink.line(x, y + 2, x + k * .45, y + k * .7); const b = F.adv * 1.5 + k * .35, t = F.size * .72; ink.box(x, y - k * 1.25, b, t); this.int(F, ((round(hdg) % 360) + 360) % 360, x, y - k * 1.25, 0, 3);
+    const w0 = s.waypoint; if (w0 && w0.rel !== undefined) { const X = x + clamp(w0.rel / D2R * px, -w / 2, w / 2); ink.line(X - k * .4, y + k * .35, X, y + k * 1.05); ink.line(X + k * .4, y + k * .35, X, y + k * 1.05); ink.line(X - k * .4, y + k * .35, X + k * .4, y + k * .35); }
+  }
+
+  // Flight path marker, energy caret, angle of attack bracket.
+  path(s, ink, r, x0, y0, rx, ry) {
+    const v = s.velocity; if (!v) return; const x = clamp(v.x, x0 - rx, x0 + rx), y = clamp(v.y, y0 - ry, y0 + ry), off = x !== v.x || y !== v.y; ink.arc(x, y, r); ink.line(x - r, y, x - r * 2.5, y); ink.line(x + r, y, x + r * 2.5, y); ink.line(x, y - r, x, y - r * 1.9); if (off) { ink.line(x - r * .7, y - r * .7, x + r * .7, y + r * .7); ink.line(x - r * .7, y + r * .7, x + r * .7, y - r * .7); }
+    const e = clamp((s.accel ?? this.acc) / 9.81 * this.ppr * .35, -r * 7, r * 7), X = x - r * 3.3; ink.line(X, y - e, X - r * .9, y - e - r * .7); ink.line(X, y - e, X - r * .9, y - e + r * .7);
+    if (s.aoa > 6) { const m = (s.aoa - 11) * r * .55, B = x - r * 5.2, h = r * 2.4, Y = y + clamp(m, -r * 6, r * 6); ink.line(B, Y - h, B, Y + h); ink.line(B, Y - h, B + r * .8, Y - h); ink.line(B, Y, B + r * .5, Y); ink.line(B, Y + h, B + r * .8, Y + h); }
+  }
+
+  // Two lines as far apart as a fighter's wings look at each range, bent by our own turn: fit the target between them and fire.
+  funnel(s, ink, f) {
+    const { bx, by, ppr } = this, vb = 1050, a = (s.g ?? 1) * 9.81, q = a / max(80, s.speed); let px1, px2, py;
+    for (let i = 0; i <= 9; i++) { const R = 220 + i * i * 12, t = R / vb, y = by + (q * t + .5 * a * t / vb) * ppr, w = 5.6 / R * ppr; if (i) { ink.line(px1, py, bx - w, y); ink.line(px2, py, bx + w, y); } px1 = bx - w; px2 = bx + w; py = y; }
+  }
+
+  // --- cockpit: everything on the combiner glass -----------------------------------------------------------------------
+  glass(s, dt) {
+    const c = this.c, H = this.H, W = this.W, u = this.u, g = s.glass, gw = g?.w || min(W * .42, H * .78), gh = g?.h || gw * .92, gx = g?.x ?? this.bx, gy = g?.y ?? this.by + gh * .08; const base = clamp(gw / 27, 9, 19), f = this.sheet(base), F = this.sheet(base * 1.2), S = this.sheet(base * .86, this.col), ink = this.ink, dim = this.dim, lw = clamp(gw / 260, 1.1, 2); this.G = this.G || {}; Object.assign(this.G, { x: gx, y: gy, w: gw / 2, h: gh / 2 });
+    c.save(); c.beginPath(); c.roundRect(gx - gw / 2, gy - gh / 2, gw, gh, gw * .13); c.clip(); const L = gx - gw * .3, R = gx + gw * .3, k = base;
+    const { bx, by } = this; ink.line(bx - k * .9, by, bx - k * .25, by); ink.line(bx + k * .25, by, bx + k * .9, by); ink.line(bx, by - k * .9, bx, by - k * .25); ink.line(bx, by + k * .25, bx, by + k * .9);
+    this.ladder(s, 5, gw * .155, gw * .06, 13, S, dim); this.path(s, ink, k * .55, gx, gy, gw * .22, gh * .36); this.headingTape(ink, S, f, gx, gy - gh * .365, gw * .44, s.heading, s);
+    const th = gh * .4, ty = gy - gh * .04, spd = s.speed * u.v, alt = s.alt * u.h; this.tape(ink, S, f, L, ty, th, spd, u.vMinor, u.vMajor, u.vMajor * 3.2, -1, 4); this.tape(ink, S, f, R, ty, th, alt, u.hMinor, u.hMajor, u.hMajor * 3.2, 1, 5);
+    // Left column under the speed, right column under the height: the order never changes, so the eye learns it.
+    const lx = gx - gw * .45, rx = gx + gw * .45, row = k * 1.35; let y = ty + th / 2 + row; this.text(S, 'M', lx, y, -1); this.dec(S, s.mach, 2, lx + S.adv * 2, y, -1); y += row; this.text(S, 'A', lx, y, -1); this.dec(S, s.aoa, 1, lx + S.adv * 2, y, -1);
+    y = ty - th / 2 - row * .6; this.text(S, 'G', lx, y, -1); this.dec(S, s.g, 1, lx + S.adv * 2, y, -1);
+    y = ty + th / 2 + row; if (s.agl * u.h < u.low) { this.text(S, 'R', rx - S.adv * 6, y, -1); this.int(S, s.agl * u.h, rx, y, 1); } y += row; const T = this.selected(s); if (T) { this.dec(S, T.dist * u.d, 1, rx - S.adv * 3, y, 1); this.text(S, u.dn, rx, y, 1); y += row; if (T.closure !== undefined) { this.int(S, T.closure * u.v, rx - S.adv * 3, y, 1); this.text(S, 'VC', rx, y, 1); } }
+    // Bottom centre: weapons.
+    y = gy + gh * .43; const seek = s.missiles > 0; this.text(S, 'GUN', gx - gw * .17, y - row, -1); this.int(S, s.ammo, gx - gw * .17, y, -1); this.text(S, 'MSL', gx, y - row); this.int(S, s.missiles, gx, y); this.text(S, 'FLR', gx + gw * .17, y - row, 1); this.int(S, s.flares, gx + gw * .17, y, 1); if (s.heat > .55) { const w = S.adv * 3; dim.line(gx - gw * .17, y + k * .75, gx - gw * .17 + w * s.heat, y + k * .75); }
+    if (s.throttle !== undefined) this.text(S, s.burner ? 'AB' : '', L - k, gy + gh * .43, 1);
+    this.funnel(s, dim); if (seek) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, T);
+    for (let i = 0; i < s.targets.length; i++) { const t = s.targets[i]; if (t.on && this.inGlass(t.x, t.y)) this.target(t, ink, S, k, u, true); }
+    const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) { const X = this.sheet(base * 1.7), n = w[0]; this.text(X, n, gx, gy + gh * .13); if (n === 'PULL UP') { const z = gw * .13; ink.line(gx - z * 1.7, gy - z, gx - z * .2, gy); ink.line(gx - z * 1.7, gy + z, gx - z * .2, gy); ink.line(gx + z * 1.7, gy - z, gx + z * .2, gy); ink.line(gx + z * 1.7, gy + z, gx + z * .2, gy); } }
+    dim.flush(c, this.css, lw * .9, .8); ink.flush(c, this.css, lw, 1, 1.3); c.restore();
+  }
+  inGlass(x, y) { const g = this.G; return abs(x - g.x) < g.w * .93 && abs(y - g.y) < g.h * .93; }
+  selected(s) { const a = s.targets; for (let i = 0; i < a.length; i++) if (a[i].selected) return a[i]; return null; }
+
+  seeker(s, ink, k) {                                                          // where the missile is looking, then the target it has
+    const T = this.selected(s), r = 4.2 * D2R * this.ppr; let x = this.bx, y = this.by; if (T && T.on && T.lock > 0) { const l = T.locked ? 1 : T.lock * T.lock * (3 - 2 * T.lock); x = mix(x, T.x, l); y = mix(y, T.y, l); }
+    if (T?.locked) { const q = k * 1.5; ink.diamond(x, y, q); } else { const n = 18, a = this.calm ? 0 : this.t * .25; for (let i = 0; i < n; i++) ink.arc(x, y, r * (T?.lock > 0 ? mix(1, .35, T.lock) : 1), a + i / n * TAU, a + (i + .55) / n * TAU); }
+  }
+  pipper(s, ink, k, T) { const { x, y } = s.lead, r = k * 1.25; ink.arc(x, y, 1.2); ink.arc(x, y, r); if (T) { const a = clamp(T.dist / 1800, 0, 1) * TAU - PI / 2; ink.line(x + cos(a) * r, y + sin(a) * r, x + cos(a) * r * .55, y + sin(a) * r * .55); ink.line(x, y - r, x, y - r * 1.3); } }   // the tick runs back to the top as the range closes
+
+  target(t, ink, f, k, u, plain) {
+    const r = clamp(t.size || 900 / max(60, t.dist) * k * .5, k * .85, k * 3.4), S = t.selected;
+    if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile') ink.diamond(t.x, t.y, k * .5); else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);
+    if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
+  }
+
+  // --- helmet sight: the parts that follow the world, in both views ----------------------------------------------------------
+  helmet(s, dt) {
+    const { c, W, H, u } = this, k = 13 * this.k, inside = s.mode === 'cockpit', f = this.sheet(max(11, k * .92), this.foe = inside ? this.col : FOE), ink = inside ? this.ink : this.hot, cx = W / 2, cy = H / 2, ex = W / 2 - 46 * this.k, ey = H / 2 - 56 * this.k;
+    for (let i = 0; i < s.targets.length; i++) {
+      const t = s.targets[i]; if (t.on) { if (!inside || !this.inGlass(t.x, t.y)) this.target(t, ink, f, k, u, false); continue; }
+      const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? .95 : .6);   // a chevron on the rim: turn this way
+      ink.line(x + sx * z, y + sy * z, x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4); ink.line(x + sx * z, y + sy * z, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); if (t.selected) { ink.line(x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); this.dec(f, t.dist * u.d, 1, x - sx * k * 2, y - sy * k * 1.8); }
+    }
+    if (ink.n || ink.m) ink.flush(c, inside ? this.css : 'rgb(255,86,62)', 1.6 * max(1, this.k), 1, inside ? 1 : .6);
+    const w = s.waypoint; if (w) { const x = w.on ? w.x : cx + sin(w.ang || 0) * ex * .66, y = w.on ? w.y : cy - cos(w.ang || 0) * ey * .74; this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
+    // Where the mouse points: the jet flies towards it.
+    if (s.aim && !(this.input && this.input.s.direct)) { const { x, y } = s.aim, r = k * .72, X = this.bx, Y = this.by, m = hypot(x - X, y - Y); this.pale.arc(x, y, r); this.pale.arc(x, y, .9); if (m > k * 3) { const a = r / m, b = 1 - k * 1.1 / m; this.dim.dashes(mix(x, X, a), mix(y, Y, a), mix(x, X, b), mix(y, Y, b), clamp(m / 16, 3, 16) | 0); } }
+    if (s.hits > .01) { const p = s.lead || s.aim || { x: this.bx, y: this.by }, r = k * (.65 + (1 - s.hits) * .5), q = k * .75; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.pale.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); }
+    // Threat ring: missiles coming at us, the closer the longer.
+    if (s.threats?.length) { const r = min(W, H) * .235; let near = 1e9; for (let i = 0; i < s.threats.length; i++) { const t = s.threats[i], a = t.ang - PI / 2, n = clamp(1 - t.dist / 6000, .1, 1), X = cx + cos(a) * r, Y = cy + sin(a) * r, z = k * (1.1 + n * 1.6), dx = cos(a), dy = sin(a); near = min(near, t.dist); this.red.arc(cx, cy, r, a - .07 - n * .16, a + .07 + n * .16); this.red.line(X - dx * z, Y - dy * z, X - dy * z * .5, Y + dx * z * .5); this.red.line(X - dx * z, Y - dy * z, X + dy * z * .5, Y - dx * z * .5); this.dec(this.sheet(max(11, k * .92), RED), t.dist * u.d, 1, X + dx * k * 1.8, Y + dy * k * 1.5); } const hz = clamp(6000 / near, 2, 9); this.red.flush(c, 'rgb(255,84,64)', 2.2 * max(1, this.k), this.calm || (this.t * hz) % 1 < .62 ? 1 : .35, 1.4); }
+    if (this.hurtK > .02 && s.hurtAng !== undefined) { const a = s.hurtAng - PI / 2; this.red.arc(cx, cy, min(W, H) * .3, a - .32, a + .32); this.red.flush(c, 'rgb(255,60,40)', 5 * this.k, min(1, this.hurtK), 2); }
+    this.dim.flush(c, this.css, 1.2, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6 * max(1, this.k), .95, .5); this.ink.flush(c, this.css, 1.5 * max(1, this.k));
+  }
+
+  // --- chase view: numbers move out to the edges --------------------------------------------------------------------------
+  chase(s, dt) {
+    const { c, W, H, u, ink, dim, col } = this, k = 14 * this.k, f = this.sheet(max(11, k)), S = this.sheet(max(10.5, k * .84)), F = this.sheet(max(13, k * 1.3)), cx = W / 2, T = this.touch, cy = H * (this.phone ? .43 : .5), off = min(W * .3, H * (T ? .5 : .56)), th = H * (this.phone ? .3 : .34);
+    const { bx, by } = this; ink.line(bx - k * 1.3, by, bx - k * .4, by); ink.line(bx + k * .4, by, bx + k * 1.3, by); ink.line(bx, by + k * .4, bx, by + k * .95); this.ladder(s, 10, k * 4.6, k * 2.1, 17, S, dim); dim.flush(c, this.css, 1.2 * max(1, this.k), .42, .5);
+    this.path(s, ink, k * .5, bx, by, off * .7, H * .34); if (s.missiles > 0 && this.selected(s)) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, this.selected(s)); this.funnelK = 0;
+    this.tape(ink, S, F, cx - off, cy, th, s.speed * u.v, u.vMinor, u.vMajor, u.vMajor * 4, -1, 4); this.tape(ink, S, F, cx + off, cy, th, s.alt * u.h, u.hMinor, u.hMajor, u.hMajor * 4, 1, 5); this.label(u.vn, max(10.5, k * .84), cx - off - k * .4, cy - th / 2 - k * .9, 1, col); this.label(u.hn, max(10.5, k * .84), cx + off + k * .4, cy - th / 2 - k * .9, -1, col);
+    let y = cy + th / 2 + k * (this.phone ? -1.4 : 1.1); const lx = this.phone ? cx - off + k * .7 : cx - off - k * 5.5, rx = cx + off + k * .4; this.text(S, 'M', lx, y, -1); this.dec(S, s.mach, 2, lx + S.adv * 2, y, -1); y += k * 1.35; this.text(S, 'G', lx, y, -1); this.dec(s.g > 7 ? this.sheet(max(10.5, k * .84), AMBER) : S, s.g, 1, lx + S.adv * 2, y, -1); if (s.agl * u.h < u.low) { this.text(S, 'R', rx, cy + th / 2 + k * 1.1, -1); this.int(S, s.agl * u.h, rx + S.adv * 2, cy + th / 2 + k * 1.1, -1); }
+    // Throttle: a thin bar outside the speed tape, its top part is the afterburner.
+    if (!T) { const x = cx - off - k * 7.6, y0 = cy + th / 2, h = th; dim.line(x, y0, x, y0 - h); dim.line(x - 3, y0 - h * .86, x + 3, y0 - h * .86); const t = s.throttle || 0; c.fillStyle = s.burner ? 'rgb(255,170,80)' : this.css; c.globalAlpha = .85; c.fillRect(x - 2, y0 - h * .86 * t, 4, h * .86 * t); if (s.burner) c.fillRect(x - 2, y0 - h, 4, h * .14); c.globalAlpha = 1; }
+    this.headingTape(ink, S, f, cx, 44 * this.k + k * .6, min(W * (this.touch ? .25 : .3), 420 * this.k), s.heading, s); this.stores(s, k, S, f, F); if (!this.touch || H > 560) this.scope(s, k); else this.scope(s, k, true);
+    dim.flush(c, this.css, 1.2, .55, .5); ink.flush(c, this.css, 1.5 * max(1, this.k), 1, .7);
+    const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) this.text(this.sheet(max(18, k * 2), w[0] === 'BINGO' ? AMBER : RED), w[0], cx, cy + H * .2);
+  }
+  // Bottom right: what is left. Shapes first, numbers second.
+  stores(s, k, S, f, F) {
+    const { c, W, H, ink, dim } = this, up = this.touch ? H * .02 + k * 5.2 : 0, R = this.touch ? W - k * 1.2 : W - 26 * this.k, w = k * 12; let y = this.touch ? up + k * 2 : H - 26 * this.k - k * 7.2;
+    this.label('Gun', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); this.int(s.ammo < 60 ? this.sheet(max(13, k * 1.3), AMBER) : F, s.ammo, R, y, 1); y += k * .95; dim.line(R - w, y, R, y); if (s.heat > .01) { c.fillStyle = s.heat > .8 ? 'rgb(255,110,80)' : this.css; c.fillRect(R - w, y - 1.5, w * min(1, s.heat), 3); }
+    y += k * 1.3; this.label('Missiles', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); const n = min(8, s.maxMissiles || max(4, s.missiles)); for (let i = 0; i < n; i++) { const x = R - (n - 1 - i) * k * .72 - k * .3, on = i < s.missiles, q = on ? ink : dim; q.line(x, y - k * .6, x, y + k * .5); if (on) { q.line(x - k * .2, y + k * .55, x, y + k * .2); q.line(x + k * .2, y + k * .55, x, y + k * .2); } }
+    y += k * 1.45; this.label('Flares', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); this.int(s.flares < 5 ? this.sheet(max(11, k), AMBER) : f, s.flares, R, y, 1);
+    y += k * 1.25; const bar = (v, col, h) => { c.globalAlpha = .28; c.fillStyle = '#04120c'; c.fillRect(R - w - 1, y - 1, w + 2, h + 2); c.fillStyle = col; c.globalAlpha = .22; c.fillRect(R - w, y, w, h); c.globalAlpha = 1; c.fillRect(R - w, y, w * clamp(v, 0, 1), h); };
+    if (s.shield !== undefined) { bar(s.shield, 'rgb(140,216,255)', 4 * this.k); y += 4 * this.k + 4; } bar(s.hp, s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)', 7 * this.k);
+  }
+  // Bottom left: radar seen from above, nose up.
+  scope(s, k, small) {
+    const { c, W, H, dim } = this, r = small ? k * 3.9 : 62 * this.k, x = small ? 16 + r : 26 * this.k + r, y = small ? 12 + r : H - 26 * this.k - r, range = s.radarRange || 12000; this.scopeBox = small ? x + r : 0; c.globalAlpha = .3; c.fillStyle = '#04120c'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.globalAlpha = 1;
+    dim.arc(x, y, r); dim.arc(x, y, r * .5); dim.line(x, y, x - r * .5, y - r * .866); dim.line(x, y, x + r * .5, y - r * .866); this.ink.line(x, y - k * .35, x - k * .28, y + k * .3); this.ink.line(x, y - k * .35, x + k * .28, y + k * .3); this.blips(c, s, x, y, r, range, k * .2);
+  }
+  blips(c, s, x, y, r, range, q) { const a = s.radar || []; for (let i = 0; i < a.length; i++) { const b = a[i], d = hypot(b.dx, b.dz), m = d > range ? .97 : d / range, X = x + b.dx / (d || 1) * m * r, Y = y - b.dz / (d || 1) * m * r, k = b.kind; c.fillStyle = k === 'missile' ? 'rgb(255,214,90)' : k === 'friend' ? 'rgb(140,216,255)' : k === 'goal' ? this.css : 'rgb(255,112,86)'; const z = k === 'boss' || k === 'destroyer' ? q * 1.8 : k === 'missile' ? q * .6 : q; if (k === 'destroyer' || k === 'sam') c.fillRect(X - z, Y - z, z * 2, z * 2); else { c.beginPath(); c.arc(X, Y, z * 1.1, 0, TAU); c.fill(); } } }
+
+  // --- screen edges, both views: objective, score, boss, transit -----------------------------------------------------------
+  edges(s, dt) {
+    const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone && s.mode === 'chase', x = small ? (this.scopeBox || 0) + 14 : pad, o = s.objective;
+    if (o) { let y = pad + k * .4; const room = small ? W * .37 - x - 8 : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86, room); y += m.h; } if (o.total > 1) { const n = min(o.total, 12), w = min(16 * K, 150 * K / n), g = 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, 4 * K); } } }
+    if (s.score !== undefined) { const X = this.phone ? W - 118 : W - pad; this.int(this.sheet(max(14, 20 * K), WHITE), s.score, X, pad + k * .5, 1, 1, true); if (s.combo > 1) { if (s.combo !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(12, 15 * K) * (1 + (this.calm ? 0 : this.comboK * .3)); this.text(this.sheet(round(z), AMBER), '×' + s.combo, X, pad + k * 2.1, 1); } this.combo = s.combo; }
+    const top = s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
+    if (b) { const w = min(W * .36, 520 * K), y = top + k * 1.5, n = b.phases || 1, g = 4, seg = (w - g * (n - 1)) / n, left = (b.phase ?? 0); this.label(b.name, k * .95, W / 2, top + k * .3, 0, WHITE, true); for (let i = 0; i < n; i++) { const X = W / 2 - w / 2 + i * (seg + g), v = i < n - 1 - left ? 1 : i === n - 1 - left ? clamp(b.hp, 0, 1) : 0; c.fillStyle = 'rgba(6,16,20,.55)'; c.fillRect(X - 1, y - 1, seg + 2, 8 * K + 2); c.fillStyle = 'rgba(255,120,92,.25)'; c.fillRect(X, y, seg, 8 * K); c.fillStyle = 'rgb(255,120,92)'; c.fillRect(X, y, seg * v, 8 * K); } }
+    const t = s.transit; if (t) { const w = min(W * .3, 380 * K), y = top + k * (b ? 3.4 : .8), X = W / 2 - w / 2, p = clamp(t.progress, 0, 1); this.dim.dashes(X + w * p, y, X + w, y, 14); this.pale.line(X, y, X + w * p, y); this.pale.arc(X, y, 3); this.pale.arc(X + w, y, 3); this.pale.line(X + w * p + 7, y, X + w * p - 5, y - 6); this.pale.line(X + w * p + 7, y, X + w * p - 5, y + 6); this.dim.flush(c, this.css, 1.4, .8, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6, 1, .5); this.label(t.from, k * .88, X - 10, y, 1, WHITE); this.label(t.to, k * .88, X + w + 10, y, -1, WHITE); }
+  }
+
+  // Radio captions: who, then what, on a plate dark enough to read over anything.
+  radio(s, dt) {
+    const r = s.radio, on = r && store.settings.captions; if (on && (r.id !== this.rid || r.text !== this.rtext)) { this.rid = r.id; this.rtext = r.text; this.rwho = r.who; } this.radioA = clamp(this.radioA + (on ? dt * 6 : -dt * 4), 0, 1); if (this.radioA <= 0 || !this.rtext) return;
+    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), k = max(13, 16 * K), wrap = min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = W / 2, y = H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : s.mode === 'cockpit' ? H * .1 : 34 * K) - h;
+    c.globalAlpha = a * .62; c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x - w / 2, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = this.css || rgb(col); c.fillRect(x - w / 2, y, 3, h); c.globalAlpha = 1;
+    this.label(this.rwho, k * .84, x - w / 2 + k * .95, y + k * .95, -1, col, true, a); this.label(this.rtext, k, x - w / 2 + k * .95, y + k * 2.05, -1, WHITE, false, a, wrap);
+  }
+  measure(str, size, wrap) { const a = this.c.globalAlpha; const l = this.label(str, size, -9999, -9999, -1, WHITE, false, 0, wrap); this.c.globalAlpha = a; return l; }
+}

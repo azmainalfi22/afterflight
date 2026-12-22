@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three';
+import { U } from '../engine/gpu.js';
+import { HEIGHT, CITY, LIGHTS as FLASHES, CLOUD_SHADOW } from '../engine/glsl.js';
+
+// The famous structures of each city, one GLB per city, built by tools/blender/landmarks.
+// Each vertex carries _bent (where its open sky lies, and how much of it there is) and _glow (floodlight baked at night), so
+// a bridge shades itself from any sun without a shadow map and lights up with uNight.
+const HOOK = { ...U, uPx: { value: .001 } };
+const DROP = 'const float DROP_K = 7.86e-8;';      // the same curve of the earth the ground shader uses
+const WINDOWS = 1.3;                                 // radiance of a lit window, unless the material says otherwise
+
+const VERT_HEAD = /* glsl */`attribute vec4 _bent; attribute vec3 _glow; varying vec4 vBent; varying vec3 vFlood, vWp; uniform vec3 uCamPos; uniform float uPx; ${DROP}\n`;
+// Members thinner than about half a pixel would sparkle and break up, so far ones are drawn a little wider.
+const VERT_THIN = /* glsl */`#include <begin_vertex>
+#ifdef USE_INSTANCING
+  float far_ = distance((modelMatrix * instanceMatrix * vec4(0., 0., position.z, 1.)).xyz, uCamPos) * uPx; transformed.xy *= clamp(vec2(far_) / vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), 1., 6.);
+#endif`;
+const VERT_POS = /* glsl */`#include <project_vertex>
+#ifdef USE_INSTANCING
+  vec4 wp_ = modelMatrix * instanceMatrix * vec4(transformed, 1.);
+#else
+  vec4 wp_ = modelMatrix * vec4(transformed, 1.);
+#endif
+  vWp = wp_.xyz; vBent = vec4(normalize(mat3(modelMatrix) * _bent.xyz), _bent.w); vFlood = _glow; vec2 e_ = wp_.xz - uCamPos.xz; mvPosition.xyz -= viewMatrix[1].xyz * dot(e_, e_) * DROP_K; gl_Position = projectionMatrix * mvPosition;`;
+
+const FRAG_HEAD = /* glsl */`varying vec4 vBent; varying vec3 vFlood, vWp; uniform vec3 uSunDir, uCamPos; uniform float uNight, uTime, uWet, uFloodK, uWinK; uniform sampler2D uNoise2D; uniform vec4 uFacade;
+float lh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+#ifndef saturate
+#define saturate(a) clamp(a, 0., 1.)
+#endif
+precision highp int; ${HEIGHT}${CITY}${FLASHES}${CLOUD_SHADOW}`;
+// Weather and dirt: long soft stains, so repeated textures never look repeated; rain darkens and polishes.
+const FRAG_WEAR = /* glsl */`#include <map_fragment>
+  vec2 wq = vec2(vWp.x * .8 + vWp.z * .6, vWp.y * .55 + vWp.x * .3 - vWp.z * .4); float wear = texture2D(uNoise2D, wq / 170.).r * .6 + texture2D(uNoise2D, wq / 31.).g * .4; diffuseColor.rgb *= mix(1., .80 + .40 * wear, GRIME) * mix(1., .72, uWet * GRIME);`;
+const FRAG_ROUGH = /* glsl */`#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor * mix(1., .85 + .3 * wear, GRIME), min(roughnessFactor, .22), uWet * .7);`;
+const FRAG_GLOW = /* glsl */`
+#ifdef USE_EMISSIVEMAP
+  { float pane = texture2D(emissiveMap, vEmissiveMapUv).g; vec2 q = vMapUv * uFacade.xy, id = floor(q), fw = fwidth(q); float fade = smoothstep(.45, 1.5, max(fw.x, fw.y));
+    float a = lh(id + 3.7), floor_ = lh(vec2(id.y, floor(id.x / 9.) + 71.)), share = uFacade.z >= 1. ? 1. : uFacade.z * (.55 + .9 * floor_), on = step(a, share); float lum = on * mix(.35 + 1.1 * lh(id + 19.1), .85 + .3 * lh(id + 19.1), step(1., uFacade.z)); vec3 tone = mix(vec3(1., .62, .30), vec3(.86, .93, 1.), step(.72, lh(id * 1.7 + 5.)) * (1. - uFacade.w)); tone = mix(tone, vec3(1., .72, .42), fade);
+    totalEmissiveRadiance = tone * pane * mix(lum, uFacade.z * .85, fade) * uNight * uWinK; }
+#endif
+  totalEmissiveRadiance += diffuseColor.rgb * (vFlood * vFlood * uFloodK * uNight + pointLights(vWp, inverseTransformDirection(normal, viewMatrix)));`;
+const SUN = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= shade_;');
+// The open part of the sky is a cone round vBent; the sun counts while it stands inside it.
+const FRAG_LIGHT = /* glsl */`float rim_ = 1. - clamp(vBent.w * 1.04, 0., 1.), shade_ = smoothstep(rim_ - .30, rim_ + .08, dot(normalize(vBent.xyz), uSunDir)); shade_ = min(shade_, cityShadow(vWp, inverseTransformDirection(normal, viewMatrix))) * terrainShadow(vWp.xz) * cloudShadow(vWp);
+${SUN}`;
+const FRAG_AO = /* glsl */`{ float ao = clamp(vBent.w * 1.05 + .04, 0., 1.), nv = saturate(dot(geometryNormal, geometryViewDir)); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= saturate(pow(nv + ao, exp2(-16. * material.roughness - 1.)) - 1. + ao); }`;
+
+function dress(m) {
+  const x = m.userData, f = x.facade || [1, 1, 0, 0], own = { uFloodK: { value: x.glow || 0 }, uWinK: { value: x.lum || WINDOWS }, uFacade: { value: new THREE.Vector4(...f) } }, grime = (x.grime ?? 1).toFixed(2);
+  for (const t of [m.map, m.normalMap, m.roughnessMap, m.emissiveMap]) if (t) t.anisotropy = 8;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, HOOK, own); const swap = (src, a, b) => src.replace(`#include <${a}>`, b);
+    let v = VERT_HEAD + s.vertexShader; v = swap(v, 'begin_vertex', VERT_THIN); s.vertexShader = swap(v, 'project_vertex', VERT_POS);
+    let g = `#define GRIME ${grime}\n` + s.fragmentShader.replace('void main() {', FRAG_HEAD + '\nvoid main() {'); g = swap(g, 'map_fragment', FRAG_WEAR); g = swap(g, 'roughnessmap_fragment', FRAG_ROUGH); g = swap(g, 'emissivemap_fragment', FRAG_GLOW); g = swap(g, 'lights_fragment_begin', FRAG_LIGHT); s.fragmentShader = swap(g, 'aomap_fragment', FRAG_AO);
+  };
+  m.customProgramCacheKey = () => 'landmark' + grime; return m;
+}
+
+// Lamps are points: never smaller than a pixel or so, dimmed to match, so a far bridge is still a string of lights.
+const LAMP = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: HOOK,
+  vertexShader: /* glsl */`in vec3 color; in vec4 _lamp; uniform vec3 uCamPos; uniform float uNight, uTime, uPx; flat out vec3 vC; ${DROP}
+    void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec3 d = uCamPos - w.xyz; float r = length(d), on = mix(_lamp.w, 1., uNight); if (_lamp.z > 0.) on *= smoothstep(.0, .12, sin((uTime * .42 + _lamp.z) * 6.2832) - .35);
+      vec4 p = modelViewMatrix * vec4(position, 1.); p.xyz -= viewMatrix[1].xyz * dot(d.xz, d.xz) * DROP_K; p.xyz *= 1. - min(.5, (_lamp.x + .3) / max(r, 1.)); gl_Position = on < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * p;
+      float px = 2. * _lamp.x / (max(r, 1.) * uPx * 2.), size = clamp(px, 1.7, 90.); gl_PointSize = size; float k = min(1., px / size); vC = color * _lamp.y * on * max(k * k, .0006); }`,
+  fragmentShader: /* glsl */`precision highp float; flat in vec3 vC; out vec4 o; void main(){ float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard; o = vec4(vC * (.35 + .65 * smoothstep(1., .4, d)), 1.); }` });
+
+const size = new THREE.Vector2();
+function measure(r, scene, cam) { const t = r.getRenderTarget(), h = t ? t.height : r.getDrawingBufferSize(size).y; HOOK.uPx.value = .5 * 2 / (cam.projectionMatrix.elements[5] * h); }     // half a pixel, as metres per metre of distance
+
+const loader = new GLTFLoader(), cache = new Map();
+/** City-local group: metres, y above the sea. userData.collide: boxes; userData.bridges: spans the map must leave out; userData.sites: circles where nothing else may stand or grow. */
+export function loadLandmarks(city) {
+  if (!cache.has(city)) cache.set(city, loader.loadAsync(new URL(`../../assets/landmarks/${city}.glb`, import.meta.url).href).then((gltf) => {
+    const g = gltf.scene, seen = new Set(); g.name = 'landmarks-' + city;
+    g.traverse((o) => { if (!o.isMesh && !o.isPoints) return; o.onBeforeRender = measure; if (o.isPoints) { o.material = LAMP; return; } o.receiveShadow = true; if (!seen.has(o.material)) { seen.add(o.material); dress(o.material); } });
+    g.userData.collide ||= []; g.userData.bridges ||= []; g.userData.sites ||= []; return g;
+  }));
+  return cache.get(city);
+}
