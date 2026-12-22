@@ -86,6 +86,8 @@ def golden_gate(k):
                 for z in (-13.4, 13.4): v = s[-7:] if far else s; b = np.array([k.ground(a, z) - 5 for a in v]); t = np.interp(v, s, y); k.grid('concrete', np.stack([np.stack([v, np.minimum(b, t - 1), 0 * v + z], 1), np.stack([v, t, 0 * v + z], 1)], 1), col=CREAM, flip=z < 0)
                 br.along(k, s, y - 3, 14, 4, step=60)
                 spans(k, 'goldengate', [(0, 0), (E * .5, 0), (E, 0)], 22)
+    for a, b in ((-1141, -985.5), (985.5, 1002)): x = cuts(a, b, 8); br.along(k, x, yd(x) - 3.6, 14, 4.4)
+    for z in (-12, 12): [k.block([xa[i + 1], (ya[i] + ya[i + 1] + 4) / 2, z], [6.7, 5, 1]) for i in range(0, 12, 2)]
     spans(k, 'goldengate', [(-1141, 0), (0, 0), (1000, 0)], 26)
 
 # ---------------------------------------------------------------- Bay Bridge
