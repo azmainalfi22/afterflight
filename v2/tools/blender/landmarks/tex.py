@@ -58,3 +58,16 @@ def oval(n=1024, L=172., W=147.):
     w = np.maximum(w, box_(25, 25)); w = np.maximum(w, ln(np.hypot(x, y) - 5)); w = np.maximum(w, ln(np.hypot(x, y) - 1.5))
     for s_ in (-1, 1): e = s_ * L / 2 * .955; q = np.hypot(x - e, y); w = np.maximum(w, ln(q - 50) * (r < .955)); w = np.maximum(w, ln(np.maximum(np.abs(x - e + s_ * 4.5) - 4.5, np.abs(y) - 3.2)))
     p = (np.abs(y) < 11) & (np.abs(x) < 11); C = np.where((p & (np.abs((x + 11) % 3.1 - 1.5) < 1.3))[..., None], np.array([.52, .47, .32]) * (1 + .04 * f)[..., None], C); C = C * (1 - w[..., None]) + w[..., None] * .93; return dict(color=webp(C, 82), orm=webp(orm(np.full((64, 64), .9)), 40))
+def screens(seed=51, c=256):
+    """Sixteen invented street screens in a 4 by 4 sheet: colour, big shapes, a few words from the game's own world."""
+    from PIL import ImageDraw, ImageFont
+    g = np.random.default_rng(seed); W = ['FLY', 'NOVA', 'HOPE', 'NEW YORK\nSTANDS', 'SHELTER\n>>>', '8.3 M\nSTRONG', 'THANK YOU\nPILOTS', 'SB-3D', '', '', '', '', '', '', '', '']; P = [((255, 40, 60), (255, 190, 40)), ((20, 90, 255), (0, 240, 255)), ((255, 80, 10), (255, 230, 120)), ((10, 20, 60), (60, 140, 255)), ((255, 200, 0), (20, 20, 20)), ((230, 0, 120), (255, 160, 220)), ((240, 245, 255), (30, 60, 200)), ((120, 0, 255), (255, 90, 200)), ((0, 200, 120), (230, 255, 80)), ((255, 0, 30), (255, 255, 255)), ((0, 160, 255), (255, 255, 255)), ((255, 120, 0), (120, 0, 60)), ((30, 230, 200), (10, 40, 90)), ((255, 220, 230), (255, 40, 120)), ((60, 60, 255), (255, 80, 60)), ((250, 250, 250), (255, 60, 0))]; S = Image.new('RGB', (c * 4, c * 4)); yy, xx = np.mgrid[0:c, 0:c] / c
+    for i in range(16):
+        a, b = [np.array(v, float) for v in P[i]]; k = [yy, xx, (xx + yy) / 2, np.hypot(xx - .5, yy - .5) * 1.4, .5 + .5 * np.sin((xx * 3 + yy) * 9), .5 + .5 * np.sign(np.sin((xx - yy) * 22))][i % 6]; im = Image.fromarray((a + (b - a) * np.clip(k, 0, 1)[..., None]).astype(np.uint8)); d = ImageDraw.Draw(im)
+        if W[i]:
+            f = ImageFont.load_default(size=100 if len(W[i]) < 6 else 52); q = d.multiline_textbbox((0, 0), W[i], font=f, align='center'); d.multiline_text(((c - q[2] + q[0]) / 2 - q[0], (c - q[3] + q[1]) / 2 - q[1]), W[i], font=f, fill=(255, 255, 255) if a.sum() < 480 or i < 4 else (15, 15, 30), align='center')
+        else:
+            for _ in range(3): x, y, r = g.uniform(.1, .9) * c, g.uniform(.1, .9) * c, g.uniform(.08, .28) * c; o = tuple(int(v) for v in (255 - a if g.random() < .5 else b)); (d.ellipse if g.random() < .6 else d.rectangle)([x - r, y - r, x + r, y + r], fill=o)
+            for j in range(3): d.rectangle([c * .12, c * (.72 + j * .07), c * g.uniform(.45, .88), c * (.75 + j * .07)], fill=(255, 255, 255))
+        S.paste(im, ((i % 4) * c, (i // 4) * c))
+    v = np.asarray(S, float) / 255; return dict(color=webp(v * .35, 70), glow=webp(v, 82), orm=webp(orm(np.full((16, 16), .35)), 50))
