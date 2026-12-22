@@ -9,7 +9,7 @@ export const WEATHER = {
   // Melbourne, thunderstorm
   melbourne: { sunEl: 26, sunAz: 330, haze: .8, hazeH: 1.2, cloud: [900, 6400, .60, .05], cloudShape: [60000, 9000, 1050, .95], cirrus: 0, sea: 14, wind: [20, 9], snow: 1500, wet: 1, rain: .8, mist: .35e-5, foam: 1.2, night: .3, look: { exposure: 1.15, sat: .92, contrast: 1.42, rays: .35, tint: [1.12, 1.03, .86] } },
   // The Spine, storm clearing over snow
-  clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1400, 5600, .60, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .3, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
+  clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1700, 5400, .49, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .3, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
   // San Francisco, golden hour, fog through the Gate
   sanfrancisco: { sunEl: 7, sunAz: 262, haze: 1.2, hazeH: .9, cloud: [70, 330, .0, .05], cloudShape: [15000, 2300, 420, .55], fog: [41600, -2300, .15, 1], cirrus: .85, sea: 7, wind: [7, 1], snow: 2400, look: { exposure: 1.4, sat: 1.26, contrast: 1.2, rays: 1 } },
   // The Spine, dusk

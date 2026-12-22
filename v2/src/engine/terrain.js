@@ -108,7 +108,9 @@ export class Terrain {
           float steep = 1. - smoothstep(.50, .70, ny + (n1.g - .5) * .18 + (n0.g - .5) * .16);
           N = normalize(N - vec3(dX, 0., dZ) * (1.1 + 1.6 * steep) * mix(.45, 1., nearF)); N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .5 * nearF);
           vec3 grass = mix(vec3(.052, .078, .020), vec3(.105, .108, .036), saturate(n0.g * 1.3 - .25)); grass = mix(grass, vec3(.150, .128, .060), smoothstep(.45, .8, n0.a) * .55 * (1. - ax.r));
-          float strata = texture(uNoise2D, vec2(n0.r * .6, (vH + n0.g * 130.) / 260.)).g; vec3 rock = mix(vec3(.088, .078, .070), vec3(.215, .182, .150), saturate(strata * .9 + (nw.a - .5) * .5)); rock *= .72 + .5 * n1.b;
+          vec3 tw = pow(abs(N), vec3(4.)); tw /= tw.x + tw.y + tw.z; vec4 ra = texture(uNoise2D, vW.zy / 97.) * tw.x + texture(uNoise2D, vP / 97.) * tw.y + texture(uNoise2D, vW.xy / 97.) * tw.z, rb = texture(uNoise2D, vW.zy / 23.) * tw.x + texture(uNoise2D, vP / 23.) * tw.y + texture(uNoise2D, vW.xy / 23.) * tw.z;
+          N = normalize(N + (vec3(ra.r, ra.g, rb.r) - .5) * steep * .9 + (vec3(rb.g, rb.b, rb.a) - .5) * steep * .7 * nearF);
+          float strata = texture(uNoise2D, vec2(n0.r * .6, (vH + n0.g * 130.) / 260.)).g; vec3 rock = mix(vec3(.088, .078, .070), vec3(.215, .182, .150), saturate(strata * .9 + (nw.a - .5) * .5)); rock *= (.55 + .55 * ra.a) * (.7 + .6 * rb.b);
           vec3 soil = vec3(.150, .108, .070); vec3 alb = mix(grass, soil, smoothstep(.55, .9, ax.g + n1.g * .35 - .15) * .5); alb = mix(alb, rock, steep);
           alb = mix(alb, rock * 1.1, smoothstep(uSnow * .60, uSnow * .92, vH + (m - .5) * 500.) * .85);
           float fo = forestAt(vP, vH, ny); float can = texture(uNoise2D, vP / 74.).b * .6 + texture(uNoise2D, vP / 29.).b * .4; vec3 tree = mix(vec3(.010, .021, .006), vec3(.043, .064, .018), can * can * 1.25) * mix(.8, 1.25, n0.g);
@@ -144,19 +146,21 @@ export class Terrain {
   // wherever the ground shader says there is forest.
   makeTrees() {
     const make = (n, step, r0, r1, detail) => {
-      const base = new THREE.IcosahedronGeometry(1, detail), p = base.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = 1 + .22 * Math.sin(x * 7 + z * 5) * Math.cos(y * 6 + x * 3); p.setXYZ(i, x * q, y * q, z * q); } base.computeVertexNormals();
-      const g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('normal', base.attributes.normal); g.instanceCount = n * n;
+      // One mesh, two silhouettes: tiers of drooping boughs for the mountains, a loose crown for the city.
+      const seg = detail ? 8 : 5, tiers = detail ? 5 : 2, P = [], Rn = [], I = []; const put = (t, r, a, k) => { P.push(Math.cos(a) * r, t, Math.sin(a) * r); const q = Math.sqrt(Math.max(.02, 1 - (2 * t - 1) ** 2)) * .52 * (.8 + .35 * k); Rn.push(Math.cos(a) * q, t * .62 + .1, Math.sin(a) * q); };
+      for (let i = 0; i < tiers; i++) { const t0 = .1 + i / tiers * .86, t1 = Math.min(1, t0 + 1.55 / tiers), r = .30 * (1 - i / tiers * .82), v = P.length / 3; put(t1, 0, 0, .5); for (let j = 0; j < seg; j++) { const k = (j * 7 + i * 3) % 5 / 4; put(t0 - .035 * k, r * (.72 + .42 * k), (j + i * .5) / seg * 6.2832, k); } for (let j = 0; j < seg; j++) I.push(v, v + 1 + (j + 1) % seg, v + 1 + j); }
+      const g = new THREE.InstancedBufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRound', new THREE.Float32BufferAttribute(Rn, 3)); g.instanceCount = n * n;
       const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uGrid: { value: new THREE.Vector4(n, step, r0, r1) } },
-        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`uniform vec4 uGrid; out vec3 vN, vW; out float vR, vY; void main(){ int n = int(uGrid.x); vec2 c = floor(uCamPos.xz / uGrid.y) + vec2(gl_InstanceID % n, gl_InstanceID / n) - uGrid.x * .5; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
+        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`in vec3 aRound; uniform vec4 uGrid; out vec3 vN, vW; out float vR, vY; void main(){ int n = int(uGrid.x); vec2 c = floor(uCamPos.xz / uGrid.y) + vec2(gl_InstanceID % n, gl_InstanceID / n) - uGrid.x * .5; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
           gl_Position = vec4(2., 2., 2., 1.); vN = vec3(0); vW = vec3(0); vR = 0.; vY = 0.; if (d < uGrid.z || d > uGrid.w) return; vec3 q0 = vec3(xz.x, 0., xz.y); vec4 cp = projectionMatrix * viewMatrix * vec4(xz.x, max(0., uCamPos.y * .3), xz.y, 1.);
           float h = heightAt(xz); if (h < 5.) return; vec4 nt = textureLod(uNormalTex, regionUV(xz).xy, 0.); float ny = sqrt(max(0., 1. - pow(nt.x * 2. - 1., 2.) - pow(nt.y * 2. - 1., 2.))); float f = forestAt(xz, h, ny), r = hash12(mod(c, 4096.) + 7.3); if (f < r * .9 + .06) return;
-          float s = (4.2 + 4.8 * hash12(mod(c, 4096.) + 3.1)) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * uGrid.y / 13.; float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = position; p.xz = R * p.xz; p.y = p.y * 1.15 + .75; vec3 w = vec3(xz.x, h, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
-          vN = normal; vN.xz = R * vN.xz; vW = w; vR = hash12(mod(c, 4096.) + 1.7); vY = position.y * .5 + .5; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-        fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`in vec3 vN, vW; in float vR, vY; out vec4 o; uniform float uWet; void main(){ vec3 N = normalize(vN), L = uSunDir, V = normalize(uCamPos - vW); vec3 alb = mix(vec3(.022, .038, .010), vec3(.066, .080, .022), vR) * mix(.35, 1.1, vY) * mix(1., .7, uWet); float sh = terrainShadow(vW.xz) * cloudShadow(vW);
+          vec3 rg = regionUV(xz); float town = rg.z >= 0. ? uReg[int(rg.z)].z : 0., q = hash12(mod(c, 4096.) + 3.1), s = mix(13. + 15. * q * q + 6. * f, 6.5 + 5. * q, town) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * sqrt(uGrid.y / 13.); float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = mix(position, aRound, town); p.xz = R * p.xz * (.85 + .4 * r); vec3 w = vec3(xz.x, h - .6, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
+          vN = normalize(vec3(p.x, .28 + (p.y - .5) * town, p.z) + 1e-4); vW = w; vR = hash12(mod(c, 4096.) + 1.7) + town * 2.; vY = mix(position.y, smoothstep(.0, .28, length(position.xz)) * .75 + position.y * .25, .5); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+        fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`in vec3 vN, vW; in float vR, vY; out vec4 o; uniform float uWet; void main(){ vec3 N = normalize(vN), L = uSunDir, V = normalize(uCamPos - vW); bool town = vR > 1.5; float k = fract(vR); vec3 alb = (town ? mix(vec3(.026, .044, .012), vec3(.072, .088, .026), k) : mix(vec3(.013, .026, .012), vec3(.034, .050, .019), k)) * mix(.35, 1.25, vY) * mix(1., .7, uWet); float sh = terrainShadow(vW.xz) * cloudShadow(vW);
           float nl = saturate(dot(N, L) * .75 + .25); vec3 sun = sunAtAlt(vW.y) * sh; vec3 c = alb / PI * (sun * nl + ambientUp() * mix(.25, 1., vY)); c += alb * sun * pow(saturate(dot(V, -L)), 3.) * vY * .25; o = vec4(c, 1.); }` });
-      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; this.scene.add(mesh); return mesh;
+      mat.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; this.scene.add(mesh); return mesh;
     };
-    this.trees = [make(120, 13, 0, 760, 1), make(190, 19, 740, 1780, 0)];
+    this.trees = [make(150, 9.5, 0, 700, 1), make(230, 15, 680, 1700, 0)];
   }
   setTrees(level) { this.trees[0].visible = level > 0; this.trees[1].visible = level > 1; }
 }

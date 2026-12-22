@@ -22,10 +22,13 @@ function paint(d, size) {                                   // R roads, G green,
   g.setTransform(size / (x1 - x0), 0, 0, size / (z1 - z0), -x0 * size / (x1 - x0), -z0 * size / (z1 - z0)); g.globalCompositeOperation = 'lighten'; g.lineJoin = g.lineCap = 'round';
   const line = (xy, close) => { g.moveTo(xy[0], xy[1]); for (let i = 2; i < xy.length; i += 2) g.lineTo(xy[i], xy[i + 1]); if (close) g.closePath(); };
   for (const [H, N, P, col] of [[a.pH, a.pN, a.pP, '#00ff00'], [a.wH, a.wN, a.wP, '#0000ff']]) { let k = 0, left = H[0]; g.fillStyle = col; g.beginPath(); rings(N, P, (r, xy) => { line(xy, true); if (--left === 0) { g.fill('evenodd'); g.beginPath(); left = H[++k]; } }); }
+  { const H = a.bH; let b = 0, left = H[3]; g.fillStyle = g.strokeStyle = '#400000'; g.lineWidth = 46; g.beginPath(); rings(a.bN, a.bP, (r, xy) => { if (H[b * 4 + 1] - H[b * 4] > 380 && H[b * 4 + 2] < 4) line(xy, true); if (--left === 0) left = H[++b * 4 + 3]; }); g.fill(); g.stroke(); }   // paved ground around towers
   const W = [5, 10, 15, 21, 5], C = ['#600000', '#980000', '#c80000', '#ff0000', '#480000'], roads = [[], [], [], [], []]; rings(a.rN, a.rP, (r, xy) => roads[a.rH[r]].push(xy.slice()));
   for (const k of [4, 1, 2, 3]) { g.strokeStyle = C[k]; g.lineWidth = W[k]; g.beginPath(); for (const xy of roads[k]) line(xy); g.stroke(); }
   return { map: c.transferToImageBitmap(), roads };
 }
+
+const convex = (q) => { const n = q.length; for (let i = 0; i < n; i += 2) { const ax = q[(i + 2) % n] - q[i], az = q[(i + 3) % n] - q[i + 1], bx = q[(i + 4) % n] - q[(i + 2) % n], bz = q[(i + 5) % n] - q[(i + 3) % n]; if ((ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + 1e-6) < -.12) return false; } return true; };
 
 class Mesh16 {                                              // 8 x int16 per vertex: x z in 1/4 m, y in 1/10 m, run along wall, top, foot, normal angle, style+seed
   constructor() { this.v = new Int16Array(1 << 19); this.i = new Uint32Array(1 << 18); this.nv = this.ni = 0; }
@@ -68,7 +71,7 @@ function buildings(d, ground, skip) {
         let area = 0; for (let i = 0, e = (h[0] ?? q.length / 2); i < e; i++) { const j = (i + 1) % e; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; } if (area < 0 && !h.length) for (let i = 0, j = q.length - 2; i < j; i += 2, j -= 2) { [q[i], q[j]] = [q[j], q[i]]; [q[i + 1], q[j + 1]] = [q[j + 1], q[i + 1]]; }
         m.prism(q, h, lo, hi, foot, tag); area = Math.abs(area) / 2;
         // plant rooms and setbacks give flat map boxes a skyline
-        if (hi - lo > 28 && !h.length && area > 160 && st !== 6 && q.length <= 24) { const X = x - c.x, Z = z - c.z, tall = hi - lo > 90; for (let s = 0; s < (tall ? 2 : 1); s++) { const f = (tall ? .74 - s * .3 : .46) - (seed % 5) * .03, u = q.map((v, i) => (i & 1 ? Z + (v - Z) * f : X + (v - X) * f)), e = tall ? 3.5 + (seed % 7) + s * 3 : 3.2 + (seed % 3); m.prism(u, [], y - .2, y + e, foot, 5 * 256 + seed); y += e; } top = Math.max(top, y); }
+        if (hi - lo > 28 && !h.length && area > 160 && st !== 6 && q.length <= 24 && convex(q)) { const X = x - c.x, Z = z - c.z, tall = hi - lo > 90; for (let s = 0; s < (tall ? 2 : 1); s++) { const f = (tall ? .74 - s * .3 : .46) - (seed % 5) * .03, u = q.map((v, i) => (i & 1 ? Z + (v - Z) * f : X + (v - X) * f)), e = tall ? 3.5 + (seed % 7) + s * 3 : 3.2 + (seed % 3); m.prism(u, [], y - .2, y + e, foot, 5 * 256 + seed); y += e; } top = Math.max(top, y); }
       }
       if (list === c.big) far = m.ni;
     }
@@ -89,6 +92,7 @@ onmessage = async ({ data: { id, base, name, city, mapSize, cars, bridges } }) =
   try {
     const [h, aux, d] = await Promise.all([pixels(base + (city ? `cities/${name}-h.png` : 'terrain/height.png')), pixels(base + (city ? `cities/${name}-a.webp` : 'terrain/aux.webp')), city ? unpack(base + `cities/${name}.bin.gz`) : null]);
     const H = new Float32Array(HN * HN); for (let i = 0; i < H.length; i++) H[i] = HMIN + (h[i * 4] * 256 + h[i * 4 + 1]) * (HSPAN / 65535); const out = { id, H, aux: new Uint8Array(aux.buffer) }, move = [H.buffer, aux.buffer];
+    if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; }   // take the knife edges off the ridges
     if (city) {
       const ground = (x, z) => { const u = Math.min(HN - 1, Math.max(0, Math.round((x / WORLD + .5) * HN - .5))), v = Math.min(HN - 1, Math.max(0, Math.round((z / WORLD + .5) * HN - .5))); return H[v * HN + u]; };
       const p = paint(d, mapSize), b = buildings(d, ground, bridges || []); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, ...b, cars: traffic(p.roads, ground, cars) }); move.push(p.map, out.roofs.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
