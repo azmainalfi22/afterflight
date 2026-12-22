@@ -1,9 +1,10 @@
 // Puts models, exhaust, vapour and smoke on the units the simulation moves.
 import { Vector3, Quaternion, Euler, Group, Mesh, Matrix4, InstancedMesh, TorusGeometry, IcosahedronGeometry, BoxGeometry, MeshStandardMaterial, Color, DynamicDrawUsage } from 'three';
 import * as MODELS from './models.js';
+import { JETS } from './jets.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), m2 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color();
-const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { sb3d: .46, viper: .5, anvil: .62, missile: .11 };
+const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { ...Object.fromEntries(JETS.map(j => [j.model, j.nozzle || .46])), viper: .5, anvil: .62, missile: .11 };
 const { flySurfaces, setBay, setHeat, setNight } = MODELS;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 // Where the blaster's muzzles seem to be: on the wing roots from outside, just ahead of the canopy for the pilot.
@@ -36,8 +37,8 @@ class Look {
     const M = g.models, name = MODEL[kind] || kind; let made = OWN[name]?.(M) || null; if (!made) try { made = M.make(name); } catch { made = stand(name); } const o = this.obj = made, P = this.parts = o.userData.parts || {}, fx = g.fx; this.kind = kind; this.fly = kind in NOZZLE; o.updateMatrixWorld(true); const at = n => P[n] ? P[n].getWorldPosition(new Vector3()).applyMatrix4(m1.copy(o.matrixWorld).invert()) : null; this.at = at;
     this.moving = !!o.userData.moving?.length; this.bays = !!o.userData.bays?.length; this.bay = 0; this.open = 0;
     const jets = []; for (const n in P) if (/^nozzle/.test(n)) jets.push(at(n)); if (!jets.length && kind === 'missile') jets.push(new Vector3(0, 0, 1.5)); if (jets.length && NOZZLE[kind]) this.plume = fx.plume(o, jets, o.userData.nozzleRadius || NOZZLE[kind]);
-    this.tips = [at('tip_l'), at('tip_r')]; if (kind === 'sb3d' || kind === 'viper' || kind === 'ace') { this.cone = fx.cone(o, kind === 'sb3d' ? 15 : 12); const s = this.tips; if (s[0] && s[1]) this.vap = fx.vapour(o, s.map(t => [new Vector3(t.x * .22, t.y, t.z - 4.5), new Vector3(t.x * .9, t.y, t.z)])); }
-    if (kind === 'sb3d') this.charge = fx.charge(o, MUZZLE.map(m => new Vector3(...m)));
+    this.tips = [at('tip_l'), at('tip_r')]; const ours = JETS.some(j => j.model === kind); if (ours || kind === 'viper' || kind === 'ace') { this.cone = fx.cone(o, ours ? 15 : 12); const s = this.tips; if (s[0] && s[1]) this.vap = fx.vapour(o, s.map(t => [new Vector3(t.x * .22, t.y, t.z - 4.5), new Vector3(t.x * .9, t.y, t.z)])); }
+    if (ours) this.charge = fx.charge(o, MUZZLE.map(m => new Vector3(...m)));
     this.trails = [null, null]; this.smoke = null; this.fire = null; this.lit = false;
   }
   // Everything that would keep burning when the model goes back on the shelf.
@@ -58,7 +59,7 @@ export class Visuals {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
     const S = this.flock ||= this.herd(); S.near.begin(); S.far?.begin();
     for (const u of g.units) {
-      if (u.gone) continue; if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
+      if (u.gone) continue; if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.model || u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
       const o = l.obj, f = u.f; if (f) { o.position.copy(f.rPos); o.quaternion.copy(f.rQuat); } else { o.position.lerpVectors(u.prev, u.pos, a); o.quaternion.copy(u.quat); if (u.tilt) { e1.set(u.tilt.x, 0, u.tilt.z); o.quaternion.multiply(q1.setFromEuler(e1)); } if (u.spin) o.quaternion.multiply(q1.setFromAxisAngle(v1.set(.4, .8, .3).normalize(), g.time * u.spin)); }
       o.visible = !(u.player && g.rig.inside); const d2 = o.position.distanceToSquared(cam), near = d2 < 3.6e7;
       if (f) {
