@@ -1,6 +1,11 @@
 // Offline fluid simulation for the smoke and fire flipbooks in assets/fx.
 //   gcc -O3 -march=native -ffast-math -fopenmp bake.c -o /tmp/bake -lm
-//   /tmp/bake <fireball|puff|trail|splash> <grid> <tile> <frames> <out.raw>
+//   /tmp/bake <fireball|puff|trail|splash> <grid> <tile> <frames> <out.raw> [seed]
+// The sheets in the game, about 20 minutes on two cores, then pack.py:
+//   fireball 192 256 64 fire.raw 5    pack.py fire.raw 256 256 8 ../../assets/fx/fire 84
+//   puff 160 192 64 puff.raw 4        pack.py puff.raw 192 192 8 ../../assets/fx/puff 82
+//   splash 128 128 32 splash.raw      pack.py splash.raw 128 256 8 ../../assets/fx/splash 84
+//   trail 96 128 10 trail.raw 2       pack.py trail.raw 1024 128 1 ../../assets/fx/trail 84
 // Each frame is ray-marched once and lit from six sides separately, so the game can relight
 // the same smoke for any sun, sky or nearby fire. Output: 8 bytes per pixel, one tile after another:
 // right, left, up, down, front (towards viewer), back, opacity, heat.
