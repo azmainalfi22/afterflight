@@ -113,7 +113,7 @@ export class Engine {
   }
 
   render(dt, focus) {
-    const r = this.r, c = this.camera, S = this.shared; c.updateMatrixWorld(); c.updateProjectionMatrix(); U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far);
+    const r = this.r, c = this.camera, S = this.shared; c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far);
     for (let i = 0; i < 4; i++) this.rays[i].set(i & 1 ? 1 : -1, i > 1 ? 1 : -1, .5).unproject(c).sub(c.position); { const f = this.rays[0].clone().add(this.rays[3]).multiplyScalar(.5).length(); this.rays.forEach(v => v.divideScalar(f)); }
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.frame === 0) this.prevVP.copy(this.vp);
     const w = this.clouds.u.uWind.value; w.x += this.wind[0] * dt; w.y += this.wind[1] * dt;
