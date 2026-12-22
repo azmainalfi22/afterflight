@@ -23,7 +23,7 @@ const ONCE = ['missile', 'flare', 'target', 'view', 'pause', 'photo'], isOnce = 
 // Standard gamepad: triggers are the throttle, shoulders the rudder, as in most jet games.
 const PAD = { 0: 'fire', 1: 'missile', 2: 'flare', 3: 'target', 8: 'photo', 9: 'pause', 11: 'view', 12: 'faster', 13: 'slower', 14: 'rollLeft', 15: 'rollRight' };
 const PADNAME = { fire: 'A', missile: 'B', flare: 'X', target: 'Y', photo: 'View button', pause: 'Menu button', view: 'Right stick press', faster: 'Right trigger', boost: 'Right trigger', slower: 'Left trigger', brake: 'Left trigger', yawLeft: 'Left shoulder', yawRight: 'Right shoulder', look: 'Right stick', up: 'Left stick', down: 'Left stick', left: 'Left stick', right: 'Left stick', rollLeft: 'D-pad left', rollRight: 'D-pad right' };
-const CODENAME = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right shift', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', Tab: 'Tab', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' };
+const CODENAME = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', Tab: 'Tab', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' };
 export const keyName = c => CODENAME[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 
 const clamp = (v, a = -1, b = 1) => v < a ? a : v > b ? b : v, ease = (v, to, k) => v + (to - v) * k;
@@ -61,7 +61,7 @@ export class Input {
   }
   resetKeys() { store.set('keys', {}); this.release(); this.map(); }
   capture(fn) { this.grab = fn; }                                             // the next key or mouse button goes to fn (null on Esc)
-  label(action) { const d = this.s.device; if (d === 'pad') return PADNAME[action]; const k = this.keys[action], m = d === 'mouse' && k.find(c => c.startsWith('Mouse')); return k.length ? keyName(m || k.find(c => !c.startsWith('Mouse')) || k[0]) : 'Not set'; }
+  label(action) { const d = this.s.device; if (d === 'pad') return PADNAME[action]; const k = this.keys[action], m = d === 'mouse' && (action === 'fire' || action === 'missile') && k.find(c => c.startsWith('Mouse')); return k.length ? keyName(m || k.find(c => !c.startsWith('Mouse')) || k[0]) : 'Not set'; }
 
   // --- events --------------------------------------------------------------------------------------------------
   listen() {
