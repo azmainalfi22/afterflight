@@ -19,7 +19,7 @@ const cases = {
   boss() { cases.combat(); S.boss = { name: 'Obsidian', hp: .62, phase: 2, phases: 4 }; S.objective = { title: 'Bring down the Obsidian', detail: 'Destroy the shield emitters', done: 3, total: 8 }; S.alt = 24800; S.mach = 2.3; S.speed = 690; S.agl = 24800; },
   transit() { cases.cruise(); S.transit = { from: 'Sydney', to: 'Melbourne', progress: .38 }; S.radio = { who: 'Tower', text: 'Weather over the Spine is closing in. Stay under the cloud or go right over the top.' }; S.pos = { x: -14000, z: 9000 }; S.region = 'spine'; },
   warn() { cases.combat(); S.warnings = [g('w') || 'PULL UP', 'MISSILE']; S.threats = [{ ang: 2.3, dist: 900 }]; S.hp = .21; S.shield = 0; S.g = 8.4; S.agl = 160; S.alt = 190; S.hurt = .8; S.hurtAng = 1.9; S.ammo = 40; S.flares = 3; S.missiles = 0; S.burner = true; S.throttle = 1; S.fuel = .12; },
-}; cases[kase]();
+}; cases[kase](); if (g('ammo')) S.ammo = +g('ammo');
 await Promise.all(['700 16px "B612 Mono"', '16px "B612 Mono"', '16px B612', '700 16px B612'].map(f => document.fonts.load(f)));
 if (g('menu')) { const { Menu } = await import('../src/ui/menu.js'); await (window.menuTest = (await import('./ui-menus.js')).default)(Menu, g); document.getElementById('hud').hidden = !g('over'); }
 if (!g('menu') || g('over')) {

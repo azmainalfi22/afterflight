@@ -79,7 +79,7 @@ export class Trails {
     if (!live) { h++; this.len[s] = base + step; this.put(s, h, x, y, z, now, str, 0); this.head[s] = h; return; }
     // The newest point rides along with its source until it is far enough from the last fixed one.
     this.len[s] = base + step; this.put(s, h, x, y, z, now, str, 0);
-    if (now - d[bk + 3] >= KINDS[NAMES[this.kind[s]]][15] && step > .3) { h++; this.put(s, h, x, y, z, now, str, 0); this.head[s] = h; if (this.kind[s] === 0 && (h & 1) && str > .3) this.onPuff?.(x, y, z, str); }
+    if (now - d[bk + 3] >= KINDS[NAMES[this.kind[s]]][15] && step > .3) { h++; this.put(s, h, x, y, z, now, str, 0); this.head[s] = h; if (this.kind[s] === 0 && (h & 1) && str > .3) this.onPuff?.(x, y, z, dx / step, dy / step, dz / step, str); }
     if (h - this.tail[s] > P - 4) this.tail[s] = h - P + 4;
   }
   flush(now) {

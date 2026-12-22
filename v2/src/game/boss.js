@@ -12,7 +12,7 @@ export function bossUnit(model, scale = 1) {
   const P = model.userData.parts || {}, at = o => { model.updateMatrixWorld(true); return o.getWorldPosition(new Vector3()).applyMatrix4(M.copy(model.matrixWorld).invert()); }, S = model.userData.size || { x: 190, y: 46, z: 300 }, parts = [['hull', 0, 0, 0, S.x * .30, S.y * .32, S.z * .42, 0, 1], ['wings', 0, 0, S.z * .06, S.x * .5, S.y * .14, S.z * .20, 0, 1]];
   for (const n in P) { if (!/^(turret|bay)_\d+$|^core$/.test(n)) continue; const v = at(P[n]), k = n === 'core' ? 15 : n[0] === 't' ? 8 : 13; parts.push([n, v.x, v.y, v.z, k, n[0] === 'b' ? 8 : k, k, 1, 1]); }
   const u = new Unit('viper', 1, { spec: null, name: 'Obsidian', hp: 1e9, radius: Math.hypot(S.x, S.y, S.z) * .52, parts, heat: 3, rcs: 60, score: 5000 }); u.kind = 'obsidian'; u.boss = true; u.span = S.x; u.long = S.z;
-  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 2500 * scale : p.name[0] === 't' ? 210 * scale : p.name[0] === 'b' ? 330 * scale : 1e9; p.hp0 = p.max; } return u;
+  for (const p of u.parts) { p.max = p.hp = p.name === 'core' ? 5200 * scale : p.name[0] === 't' ? 210 * scale : p.name[0] === 'b' ? 330 * scale : 1e9; p.hp0 = p.max; } return u;
 }
 
 export class Obsidian {
@@ -30,7 +30,7 @@ export class Obsidian {
   think(dt) {
     const { u, g } = this, P = g.player; if (!u.alive) return; this.t += dt; t4.copy(P.pos).sub(u.pos); this.d = t4.length(); t4.multiplyScalar(1 / this.d);
     // the fight drifts after the player so nobody has to chase it for minutes
-    t1.copy(P.pos).sub(this.anchor); t1.y = 0; if (t1.length() > 2600) this.anchor.addScaledVector(t1, dt * .05); this.anchor.y += (clamp(P.pos.y, 19500, 26500) - this.anchor.y) * dt * .04;
+    t1.copy(P.pos).sub(this.anchor); t1.y = 0; if (t1.length() > 1500) this.anchor.addScaledVector(t1, dt * .09); this.anchor.y += (clamp(P.pos.y, 21000, 25500) - this.anchor.y) * dt * .08;
     if (this.phase === 1) { this.openT -= dt; if (this.openT <= 0) { if (this.open >= 0) { this.door(false); this.open = -1; this.openT = 2.2; } else { let k = -1; for (let i = 0; i < this.bays.length; i++) { const j = ((this.last ?? -1) + 1 + i) % this.bays.length; if (!this.bays[j].dead) { k = j; break; } } this.open = this.last = k; this.openT = 8.5; if (k >= 0) { this.door(true); const b = this.bays[k]; this.onSpawn(u.point(b.x, b.y - 14, b.z, t1)); } } } }
     if (this.phase === 2) this.charge(dt);
   }
@@ -47,7 +47,8 @@ export class Obsidian {
   act(dt) {
     const { u, g } = this, P = g.player; if (!u.alive) { u.pos.addScaledVector(u.vel, dt); u.vel.y -= 5 * dt; return; }
     // --- flying: heavy, smooth, always believable for something this size
-    if (this.phase < 2) { const R = 3000 - this.phase * 500, v = this.phase ? 235 : 190; this.a += v / R * dt; t1.set(this.anchor.x + Math.cos(this.a) * R, this.anchor.y + 180 * Math.sin(this.a * 2.3), this.anchor.z + Math.sin(this.a) * R).sub(u.pos); this.speed = clamp(v + (t1.length() - 300) * .06, v * .7, 420); this.aim.copy(t1).normalize(); if (t1.length() < 400) this.aim.set(-Math.sin(this.a), 0, Math.cos(this.a)).addScaledVector(t1, .002).normalize(); }
+    if (this.phase < 2) { const R = 1900 - this.phase * 300, v = this.phase ? 150 : 130; this.a += v / R * dt; t1.set(this.anchor.x + Math.cos(this.a) * R, this.anchor.y + 180 * Math.sin(this.a * 2.3), this.anchor.z + Math.sin(this.a) * R).sub(u.pos); this.speed = clamp(v + (t1.length() - 300) * .05, v * .7, 330); this.aim.copy(t1).normalize(); if (t1.length() < 400) this.aim.set(-Math.sin(this.a), 0, Math.cos(this.a)).addScaledVector(t1, .002).normalize(); }
+    if (u.pos.y > 26500 && this.aim.y > -.15) { this.aim.y = -.25; this.aim.normalize(); } else if (u.pos.y < 20500 && this.aim.y < .15) { this.aim.y = .25; this.aim.normalize(); }
     const turn = this.phase === 2 ? this.mode === 'ram' ? .10 : .42 : .16; t2.copy(u.fwd).lerp(this.aim, clamp(turn * dt * 2.2, 0, 1)).normalize(); t3.crossVectors(t2, UP).normalize(); const bank = clamp(t3.dot(this.aim) * .8, -.5, .5); this.bank = (this.bank || 0) + (bank - (this.bank || 0)) * Math.min(1, dt * .8);
     t5.crossVectors(t3, t2); const c = Math.cos(this.bank), s = Math.sin(this.bank); u.fwd.copy(t2); u.right.set(t3.x * c - t5.x * s, t3.y * c - t5.y * s, t3.z * c - t5.z * s); u.up.set(t5.x * c + t3.x * s, t5.y * c + t3.y * s, t5.z * c + t3.z * s); M.makeBasis(u.right, u.up, t1.copy(u.fwd).negate()); u.quat.setFromRotationMatrix(M);
     const now = u.vel.length(), push = this.mode === 'ram' && this.phase === 2 ? 210 : 70, want = now + clamp(this.speed - now, -push * dt, push * dt); u.acc.copy(u.vel); u.vel.copy(u.fwd).multiplyScalar(want); u.acc.subVectors(u.vel, u.acc).multiplyScalar(1 / dt); u.pos.addScaledVector(u.vel, dt);

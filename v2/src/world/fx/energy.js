@@ -15,7 +15,8 @@ void main(){
   mat3 V = mat3(viewMatrix); vec3 b = V * (a0.xyz - uCamPos), h = V * (a1.xyz - uCamPos); float full = length(h - b), l0 = 0., l1 = full, zn = -uNF.x * 1.05; if (h.z > zn && b.z > zn) DEAD
   if (h.z > zn){ float k = (zn - b.z) / (h.z - b.z); h = mix(b, h, k); l1 = full * k; } if (b.z > zn){ float k = (zn - h.z) / (b.z - h.z); l0 = l1 + (l0 - l1) * k; b = mix(h, b, k); }
   vec4 H = projectionMatrix * vec4(h, 1.), B = projectionMatrix * vec4(b, 1.); vec2 asp = uRes * .5, dr = (H.xy / H.w - B.xy / B.w) * asp; float len = length(dr); dr = len > .01 ? dr / len : vec2(1, 0); vec4 C = position.x < .5 ? B : H;
-  float px = a2.w * projectionMatrix[1][1] * uRes.y * .5 / C.w, w = max(px, .7), q = w * (bolt || st == 3 ? 9. : st == 2 ? 11. : 6.), sd = position.x * 2. - 1.; vec2 off = (vec2(-dr.y, dr.x) * position.y * q + dr * sd * w * (bolt || st == 3 ? .5 : 1.)) / asp; gl_Position = vec4(C.xy + off * C.w, C.zw);
+  float px = a2.w * projectionMatrix[1][1] * uRes.y * .5 / C.w; if (st == 2) px = min(px, uRes.y * .014); float w = max(px, .7),   // a lance that leaves from beside the pilot must not fill the view
+    q = w * (bolt || st == 3 ? 9. : st == 2 ? 11. : 6.), sd = position.x * 2. - 1.; vec2 off = (vec2(-dr.y, dr.x) * position.y * q + dr * sd * w * (bolt || st == 3 ? .5 : 1.)) / asp; gl_Position = vec4(C.xy + off * C.w, C.zw);
   vZ = C.w; vL = mix(l0, l1, position.x); vUv = vec2(position.x, position.y); vec4 A = airTo(H, H.w); vCol = vec4(a2.rgb * I * min(1., px / .7 + .25), I) * A.a; vP = vec4(a3.xy, a2.w, st == 2 ? t : full);
 }`;
 const LINE_F = /* glsl */`

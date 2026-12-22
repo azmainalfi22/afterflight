@@ -138,9 +138,9 @@ def cap_sdf(p, a, b, ra, rb=None):
 
 # ---------------------------------------------------------------- Blender round trips
 def to_obj(name, m):
-    V, F, U = m; me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in np.asarray(V, float)], [], [list(map(int, f)) for f in F]); me.validate(clean_customdata=False)
-    if U is not None and len(me.polygons) == len(F):
-        lay = me.uv_layers.new(name='uv'); flat = np.array([p for q in U for p in q], np.float32); lay.data.foreach_set('uv', flat.ravel())
+    V, F, U = m; me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in np.asarray(V, float)], [], [list(map(int, f)) for f in F])
+    if U is not None: lay = me.uv_layers.new(name='uv'); flat = np.array([p for q in U for p in q], np.float32); lay.data.foreach_set('uv', flat.ravel())
+    me.validate(clean_customdata=False)
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
 def from_obj(o, keep_uv=False):
     dg = bpy.context.evaluated_depsgraph_get(); e = o.evaluated_get(dg); me = e.to_mesh(); V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', V); F = [list(p.vertices) for p in me.polygons]; U = None
@@ -214,10 +214,10 @@ class Model:
                 fl = np.array(piece[0]); fl[:, 2] -= zside * depth; s.add(tag + '_floor', (fl, piece[1], piece[2]), node=node, mir=part.mir, tag=tag, proj='none', dens=.5)
         return piece
     # ------------------------------------------------------------ finishing
-    def orient(s, reach=6.):
+    def orient(s, reach=None):
         """Turn every loose piece so its face looks at the open side: rays are cast both ways and the longer view wins."""
         from mathutils.bvhtree import BVHTree
-        V, F, o = [], [], 0
+        V, F, o = [], [], 0; reach = reach or getattr(s, 'reach', 6.)
         for p in s.parts:
             me = p.ob.data; bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
             for f in (1, -1) if p.mir else (1,):

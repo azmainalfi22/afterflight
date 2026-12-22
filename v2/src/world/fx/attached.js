@@ -68,10 +68,10 @@ export class Attached {
   // spans: [[root, tip, chord?], ...] along the leading edges, in the aircraft's frame.
   vapour(parent, spans) { const h = { parent, spans: spans.map(s => ({ a: s[0].clone(), b: s[1].clone(), c: s[2] || s[0].distanceTo(s[1]) * .85, seed: Math.random() })), a: 0, seed: Math.random(), kind: 2, set(a) { this.a = a; }, dispose: () => this.drop(h) }; this.list.push(h); return h; }
   drop(h) { const i = this.list.indexOf(h); if (i >= 0) this.list.splice(i, 1); }
-  flush(cam) {
+  flush(cam, heat) {
     for (const h of this.list) {
       if ((h.kind ? h.a : h.p + h.b) < .01 || !seen(h.parent)) continue; const m = h.parent.matrixWorld, e = m.elements, dx = e[12] - cam.x, dy = e[13] - cam.y, dz = e[14] - cam.z; if (dx * dx + dy * dy + dz * dz > 6400e4) continue;
-      if (h.kind === 0) for (const p of h.pos) { const L = h.r * (4 + 14 * h.b); this.jets.put(m, cam, 0, tmp.set(p.x, p.y, p.z + L * .5), tx.set(h.r * 2.2, 0, 0), ty.set(0, h.r * 2.2, 0), tz.set(0, 0, L * .5), h.p, h.b, h.seed); }
+      if (h.kind === 0) for (const p of h.pos) { const L = h.r * (4 + 14 * h.b); this.jets.put(m, cam, 0, tmp.set(p.x, p.y, p.z + L * .5), tx.set(h.r * 2.2, 0, 0), ty.set(0, h.r * 2.2, 0), tz.set(0, 0, L * .5), h.p, h.b, h.seed); const x = e[0] * p.x + e[4] * p.y + e[8] * p.z + dx, y = e[1] * p.x + e[5] * p.y + e[9] * p.z + dy, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + dz, F = h.r * (26 + 30 * h.b); heat.jet(x, y, z, x + e[8] * F, y + e[9] * F, z + e[10] * F, h.r, .006 * h.p + .006 * h.b); }
       else if (h.kind === 1) { const s = h.size; this.cond.put(m, cam, 0, tmp.set(0, 0, s * .16), tx.set(s * .56, 0, 0), ty.set(0, s * .56, 0), tz.set(0, 0, s * .34), h.a, 0, h.seed); }
       else for (const s of h.spans) {          // an upright box over the wing; the shader leans it back along the leading edge
         const dx = (s.b.x - s.a.x) * .5, dz = (s.b.z - s.a.z) * .5, c = s.c * 1.1, H = Math.min(.9, s.c * .22 + .2); tmp.addVectors(s.a, s.b).multiplyScalar(.5); tmp.y += H * .92; tmp.z += c - .05;
