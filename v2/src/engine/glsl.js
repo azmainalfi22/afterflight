@@ -13,6 +13,12 @@ uniform float uSunE, uNight;
 float remap(float v, float a, float b, float c, float d){ return c + (v - a) * (d - c) / (b - a); }
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+// City power, 0..1. A front moves outwards or inwards block by block; the blocks at the front flicker, and flare as they come back.
+uniform vec4 uPower; uniform vec2 uPowerL;     // centre x, z, radius of the front, flare; power inside, outside
+float cityPower(vec2 xz){
+  if (uPowerL.x == uPowerL.y) return uPowerL.x; vec2 b = floor(xz / 150.); float h = hash12(b), d = length(xz - uPower.xy) + (h - .5) * 620. - uPower.z, k = step(0., d), near = exp(-d * d / 9.0e4);
+  k = mix(k, step(.5, fract(sin(floor(uTime * 17.) * 12.99 + h * 78.2) * 43758.5)), step(.45, near) * step(.35, h)); return mix(uPowerL.x, uPowerL.y, k) + uPower.w * exp(-max(0., -d) / 420.) * step(d, 0.);
+}
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 float hg(float c, float g){ float g2 = g * g; return (1. - g2) / (4. * PI * pow(max(1e-4, 1. + g2 - 2. * g * c), 1.5)); }
 `;
