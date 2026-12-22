@@ -5,6 +5,8 @@ import { Gun, MISSILES, lead } from './weapons.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, UP = new Vector3(0, 1, 0), R2D = 180 / Math.PI;
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+// `sig` of a unit is how far away machines notice it, 1 as usual. Guns are aimed by eye, so there a quiet jet helps only so much.
+const eye = u => Math.max(.6, u.sig ?? 1);
 const ang = (a, b) => Math.acos(clamp((a.x * b.x + a.y * b.y + a.z * b.z) / Math.max(1e-6, a.length() * b.length()), -1, 1));
 const t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), t4 = new Vector3(), t5 = new Vector3();
 
@@ -68,7 +70,7 @@ export class Fighter extends Pilot {
   }
   go(s, secs, say) { this.left = secs; if (this.state === s) return; this.u.intent = s; this.t = 0; this.state = s; if (say) this.g.onIntent?.(this.u, s); }
   pick() {
-    const { u, g } = this; let best = null, score = 1e9; for (const q of g.units) { if (q.team === u.team || !q.alive || !q.f || q.kind === 'anvil' && u.team === 1) continue; let d = q.pos.distanceTo(u.pos); if (u.team === 1) { if (q.player) d *= .55; } else if (q.kind === 'wasp') d *= 1.6; else if (q.kind === 'anvil' || q.kind === 'howler') d *= 1.5; if (d < score) { score = d; best = q; } } this.target = score < (this.range || 14000) ? best : null;
+    const { u, g } = this; let best = null, score = 1e9; for (const q of g.units) { if (q.team === u.team || !q.alive || !q.f || q.kind === 'anvil' && u.team === 1) continue; let d = q.pos.distanceTo(u.pos); if (u.team === 1) { if (q.player) d *= .55; } else if (q.kind === 'wasp') d *= 1.6; else if (q.kind === 'anvil' || q.kind === 'howler') d *= 1.5; if (d < score) { score = d; best = q; } } this.target = best && score < (this.range || 14000) * (best.sig ?? 1) ? best : null;
   }
   // A missile on the way to me, the nearest one.
   inbound() { let m = null, d = 5200; for (const q of this.g.weapons.missiles) if (q.on && q.target === this.u && q.dist < d) { d = q.dist; m = q; } return m; }
@@ -110,7 +112,7 @@ export class Fighter extends Pilot {
     }
     this.hold += dt; if (u.team === 1 && this.hold > 9 + s.bold * 12) { this.hold = 0; g.director.leave(u); this.go('extend', 4.5, true); return; }
     // Seeker first, if there is something to shoot.
-    const M = MISSILES.sting; if (u.missiles > 0 && this.shot <= 0 && ata < M.cone * 1.9 && d > M.min + 150 && d < M.range * .85 && (tca < 1.2 || vc > 200)) { this.lock += dt / (M.lock * .75); if (T.player) g.painted(u, this.lock); if (this.lock >= 1 && (!T.player || g.director.mayShoot(T))) { this.lock = 0; this.shot = (this.style === 'marksman' ? 6 : 9) + g.rnd() * 6; u.missiles--; g.director.shotAt = g.time; u.point(0, -.8, -1, t1); w.launch(u, 'sting', T, t1, u.fwd, 14); g.sfx('missile', u.pos, 1); g.onIntent?.(u, 'missile'); this.go('attack', 5); } } else this.lock = Math.max(0, this.lock - dt * 2);
+    const M = MISSILES.sting; if (u.missiles > 0 && this.shot <= 0 && ata < M.cone * 1.9 && d > M.min + 150 && d < M.range * .85 * (T.sig ?? 1) && (tca < 1.2 || vc > 200)) { this.lock += dt / (M.lock * .75); if (T.player) g.painted(u, this.lock); if (this.lock >= 1 && (!T.player || g.director.mayShoot(T))) { this.lock = 0; this.shot = (this.style === 'marksman' ? 6 : 9) + g.rnd() * 6; u.missiles--; g.director.shotAt = g.time; u.point(0, -.8, -1, t1); w.launch(u, 'sting', T, t1, u.fwd, 14); g.sfx('missile', u.pos, 1); g.onIntent?.(u, 'missile'); this.go('attack', 5); } } else this.lock = Math.max(0, this.lock - dt * 2);
     const Y = this.y; if (this.style === 'marksman' && d < Y.leave && ata > .5 && this.hold > 2) { this.go('extend', Y.out, true); return; }
     if (V < 135 && tca > .6 && s.tricks > .3) { this.go('extend', 4.5, true); return; }
     if (d < 1000 && vc > 130 && tca > .9 && ata < 1.1 && s.tricks > .4 && this.t > 1.5 && g.rnd() < .05) { this.go('yoyo', 1.9, true); return; }
@@ -126,7 +128,7 @@ export class Fighter extends Pilot {
       this.want = clamp((T.vel?.length() ?? 200) + Y.pass + (d - 420) * .16, Y.slow, Y.fast); this.rest -= dt; const on = ang(u.fwd, t2);
       // lined up: it winds up first, and everybody can see that, then it fires one burst
       if (this.burst > 0) { u.tell = 1; this.burst -= dt; this.trigger = on < .07; if (this.burst <= 0) this.rest = .45 + g.rnd() * .9; }
-      else if (this.rest < 0 && on < .016 + 11 / d + s.err && d < 1300) { this.wind += dt; if (!this.told) { this.told = true; if (T.player && s.tell) g.tell?.(u); } if (this.wind >= s.tell) { this.burst = s.burst; this.wind = 0; this.told = false; this.trigger = true; } u.tell = this.burst > 0 ? 1 : s.tell ? Math.min(1, this.wind / s.tell) : 0; } else { this.wind = Math.max(0, this.wind - dt * .6); if (!this.wind) this.told = false; }
+      else if (this.rest < 0 && on < .016 + 11 / d + s.err && d < 1300 * eye(T)) { this.wind += dt; if (!this.told) { this.told = true; if (T.player && s.tell) g.tell?.(u); } if (this.wind >= s.tell) { this.burst = s.burst; this.wind = 0; this.told = false; this.trigger = true; } u.tell = this.burst > 0 ? 1 : s.tell ? Math.min(1, this.wind / s.tell) : 0; } else { this.wind = Math.max(0, this.wind - dt * .6); if (!this.wind) this.told = false; }
       if (d < (this.style === 'marksman' ? 300 : Y.leave) && vc > 20) this.go('extend', Y.out + g.rnd());
     } else {
       this.gunT = 0; this.burst = 0; const lag = d < 900 && vc > 60 ? -.55 : tca < .7 ? .35 : 0; this.dir.copy(T.pos).addScaledVector(T.vel, lag).sub(u.pos).normalize(); this.want = d > 1500 ? Math.max(360, Y.fast + 40) : clamp((T.vel?.length() ?? 200) + (d - 500) * .12, 165, 330);
@@ -148,7 +150,7 @@ export class Mount {
     let go = false; const P = this.part ? u.part(this.part) : null; if (u.alive && T?.alive && !P?.dead) {
       u.point(...this.at, t1); const d = T.pos.distanceTo(t1); if (d < this.range * 1.25) { const tof = lead(t1, u.vel, T, this.gun.t, t2); if (tof > 0) { const f = this.face; t3.set(u.right.x * f[0] + u.up.x * f[1] - u.fwd.x * f[2], u.right.y * f[0] + u.up.y * f[1] - u.fwd.y * f[2], u.right.z * f[0] + u.up.z * f[1] - u.fwd.z * f[2]);
         const e = this.err * (1 + .25 * Math.max(0, Math.abs(T.f?.nz ?? 1) - 1)), p = this.phase + g.time; t2.x += e * (Math.sin(p * 2.1) + .6 * Math.sin(p * 5.3)); t2.y += e * (Math.sin(p * 1.7 + 1) + .6 * Math.sin(p * 4.1)); t2.z += e * Math.cos(p * 2.4); t2.normalize(); const k = 1 - Math.exp(-dt * this.rate * 2.2); this.dir.lerp(t2, k).normalize();
-        this.t += dt; const c = this.t % (this.on + this.off); go = c < this.on && d < this.range && ang(t2, t3) < this.arc && ang(this.dir, t2) < .05; } }
+        this.t += dt; const c = this.t % (this.on + this.off); go = c < this.on && d < this.range * eye(T) && ang(t2, t3) < this.arc && ang(this.dir, t2) < .05; } }
     }
     if (g.weapons.fire(u, this.gun, t1, this.dir, u.vel, dt, go) && g.time > this.bang) { this.bang = g.time + .13; g.fx.muzzle(t1, this.dir); g.sfx('enemygun', u.pos, .6); }
   }
@@ -175,7 +177,7 @@ export class Battery {
   think(dt) {
     const { u, g } = this, P = g.player, w = g.world; if (!u.alive) return;
     if (this.route && this.speed) { const q = this.route[this.leg], x = q[0] - u.pos.x, z = q[1] - u.pos.z; if (Math.hypot(x, z) < 260) this.leg = (this.leg + 1) % this.route.length; let d = Math.atan2(x, -z) - this.heading; d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI; this.heading += clamp(d, -.022 * dt * 2, .022 * dt * 2); u.face(this.heading); u.vel.set(u.fwd.x * this.speed, 0, u.fwd.z * this.speed); }
-    const noRadar = u.part('radar')?.dead; if (g.time > this.next) { this.next = g.time + .22; const d = P.pos.distanceTo(u.pos); this.seen = P.alive && !noRadar && d < this.range && !w.hit(t1.copy(u.pos).setY(u.pos.y + (u.k.ship ? 30 : 7)), P.pos, null); this.d = d; }
+    const noRadar = u.part('radar')?.dead; if (g.time > this.next) { this.next = g.time + .22; const d = P.pos.distanceTo(u.pos); this.seen = P.alive && !noRadar && d < this.range * (P.sig ?? 1) && !w.hit(t1.copy(u.pos).setY(u.pos.y + (u.k.ship ? 30 : 7)), P.pos, null); this.d = d; }
     const clutter = P.pos.y - w.ground(P.pos.x, P.pos.z) < 55 && this.d > 1500 ? .3 : 1; this.lock = clamp(this.lock + (this.seen ? dt / MISSILES.spike.lock * clutter : -dt * .8), 0, 1); this.cool -= dt; u.intent = this.lock > 0 ? 'tracking' : 'searching'; if (this.lock > .05) g.painted(u, this.lock);
     if (this.lock >= 1 && this.cool <= 0 && this.d > MISSILES.spike.min && g.director.mayShoot(P)) {
       let at = null; for (const n of ['launcher_1', 'launcher_2']) { const p = u.part(n); if (p && !p.dead) { at = p; if (g.rnd() < .5) break; } } if (u.kind === 'sam') at = u.parts[0]; if (!at) return;
