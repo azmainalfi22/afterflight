@@ -1,0 +1,74 @@
+<!doctype html><meta charset=utf-8><title>Effects bench</title>
+<style>html,body{margin:0;background:#000;overflow:hidden;color:#cde;font:12px system-ui}canvas{width:100vw;height:100vh;display:block}#s{position:absolute;inset:0;z-index:2;display:none}#ui{position:absolute;left:10px;bottom:10px;display:none;gap:8px;align-items:center;background:#0008;padding:8px 10px;border-radius:8px}#ui input[type=range]{width:260px}#o{position:absolute;right:10px;top:10px;white-space:pre;text-align:right}</style>
+<canvas id=s></canvas><canvas id=c></canvas><div id=o></div>
+<div id=ui><select id=fx></select><select id=wx></select><button id=play>Pause</button><button id=again>Restart</button><input id=time type=range min=0 max=10 step=.01 value=0><label>speed <input id=rate type=range min=.05 max=1 step=.05 value=1 style=width:80px></label></div>
+<script type="importmap">{"imports":{"three":"../vendor/three.min.js"}}</script>
+<script type=module>
+// Effects bench on the real engine.
+//   ?fx=explosion&w=dawn&t=.05,.3,1,3     one picture per moment, laid out as a sheet (shot.cjs), or a single one
+//   ?fx=stress                            many effects at once; prints JavaScript time per frame
+//   ?fx=explosion&live=1                  runs in real time with a time slider
+// Optional: q quality, size, cam=x,y,z (from the subject), fov, cols, n frames per picture.
+import * as THREE from 'three'; import { Engine } from '../src/engine/engine.js'; import { U } from '../src/engine/gpu.js'; import { WEATHER } from '../src/game/weather.js'; import { FX } from '../src/world/fx.js';
+const P = new URLSearchParams(location.search), $ = i => document.getElementById(i), num = (k, d) => P.has(k) ? +P.get(k) : d, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+try {
+const e = window.E = new Engine($('c'), P.get('q') || 'low'), cam = e.camera; await e.load('../assets/'); e.terrain.finalize(); let wname = P.get('w') || 'dawn'; e.setWeather(WEATHER[wname]); const night = P.has('night') || wname === 'night'; U.uNight.value = night ? 1 : 0;
+const fx = window.fx = new FX(e); await fx.ready; window.THREE = THREE; window.U = U;
+
+// A plain stand-in jet, only here to give scale and to carry the attached effects.
+function jet(col = 0x6d747c) {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: col, metalness: .35, roughness: .45 }), add = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  fx.litBy(m); add(new THREE.CapsuleGeometry(.85, 9, 6, 16), 0, 0, 0, Math.PI / 2).scale.set(1, 1, .8); add(new THREE.ConeGeometry(.8, 3.6, 16), 0, 0, -6.9, -Math.PI / 2).scale.set(1, 1, .8);
+  const wing = s => { const b = new THREE.BufferGeometry(), y = .08, A = [0, -2.6], B = [s * 5.4, 2.0], Cc = [s * 5.4, 3.2], D = [0, 3.6], v = []; for (const [a, b2, c] of [[A, B, Cc], [A, Cc, D]]) for (const h of [y, -y]) for (const p of h > 0 === s > 0 ? [a, c, b2] : [a, b2, c]) v.push(p[0], h, p[1]); b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.computeVertexNormals(); return b; };
+  add(wing(1), .4, 0, 0); add(wing(-1), -.4, 0, 0); add(new THREE.BoxGeometry(.12, 2.4, 2), .9, 1.4, 4.4, -.35, 0, -.3); add(new THREE.BoxGeometry(.12, 2.4, 2), -.9, 1.4, 4.4, -.35, 0, .3); for (const s of [-.55, .55]) { add(new THREE.CylinderGeometry(.46, .55, 1.4, 20, 1, true), s, 0, 5.5, Math.PI / 2).material.side = THREE.DoubleSide; } return g;
+}
+const at = V(0, 700, 0), size = num('size', 1); let J = null, H = {}, t = 0;
+const place = (o, p) => { e.scene.add(o); o.position.copy(p); o.updateMatrixWorld(true); return o; }, look = (dx, dy, dz, tx = 0, ty = 0, tz = 0) => { cam.position.set(at.x + dx, at.y + dy, at.z + dz); cam.lookAt(at.x + tx, at.y + ty, at.z + tz); };
+const S = {                                                             // each: [set up, every step, camera]
+  explosion: [() => fx.explosion(at, size, V(+(P.get('v') || 60), 0, 0)), , () => look(20 * size, 6, 95 * size ** .8, 10)],
+  smoke: [() => { for (let i = 0; i < 5; i++) fx.smoke(V(-60 + i * 30, at.y, 0), V(), 9, i / 4); }, , () => look(0, 0, 110)],
+  hit: [() => { J = place(jet(), at); J.rotation.y = 1.2; fx.explosion(V(-2, at.y + .8, 1), .3, V()); fx.sparks(V(-1, at.y + 1, 1), V(0, .5, 1), 24); }, , () => look(-4, 5, 24)],
+  boss: [() => fx.explosion(at, 8, V()), , () => look(60, 20, 560, 0, 20)],
+  missile: [() => { H.t = fx.trail('missile'); H.p = V(-160, at.y - 30, -20); H.v = V(330, 0, -120); H.j = fx.trail('missile'); H.q = V(40, at.y - 40, -500); }, (dt, t) => { if (t < 6) { H.v.applyAxisAngle(V(0, 1, 0), dt * .35 * Math.sin(t * 1.3)); H.v.y += dt * 30 * Math.cos(t * 1.1); H.p.addScaledVector(H.v, dt); H.t.push(H.p, 1); H.q.x += Math.cos(t) * 330 * dt; H.q.y += 90 * dt; H.q.z += Math.sin(t * .7) * 200 * dt; H.j.push(H.q, 1); } else H.t.end(); }, () => look(0, 0, 190)],
+  behind: [() => { H.t = fx.trail('missile'); H.p = V(3, at.y - 2, -6); H.v = V(0, 0, -420); }, (dt, t) => { H.v.x += dt * 25; H.v.y += dt * 12; H.p.addScaledVector(H.v, dt); if (t < 4) H.t.push(H.p, 1); }, () => look(0, 0, 0, 0, 0, -10)],
+  contrail: [() => { J = place(jet(), at.clone().add(V(-150, 0, 0))); H.a = fx.trail('contrail'); H.b = fx.trail('contrail'); H.r = 0; }, (dt, t) => { H.r = .9 * Math.sin(t * 1.4); J.rotation.set(0, -Math.PI / 2, 0); J.rotateZ(H.r); J.position.x += 170 * dt; J.position.y += Math.sin(t * 1.8) * 22 * dt; J.updateMatrixWorld(true); H.a.push(J.localToWorld(V(5.4, 0, 3.2)), 1); H.b.push(J.localToWorld(V(-5.4, 0, 3.2)), 1); }, () => look(0, 14, 62)],
+  damage: [() => { J = place(jet(), at.clone().add(V(-160, 30, 0))); J.rotation.set(-.12, -Math.PI / 2, 0); H.a = fx.trail('damage'); }, (dt, t) => { J.position.x += 150 * dt; J.position.y -= 12 * dt; J.updateMatrixWorld(true); H.a.push(J.localToWorld(V(.5, .2, 5)), 1); }, () => look(-30, 10, 80)],
+  plume: [() => { J = place(jet(), at); J.rotation.y = -.9; J.updateMatrixWorld(true); H.p = fx.plume(J, [V(-.55, 0, 6.2), V(.55, 0, 6.2)], .46); H.p.set(1, num('ab', 1)); }, , () => look(-9, 3, 15, -4)],
+  cone: [() => { J = place(jet(), at); J.rotation.y = -1.05; J.updateMatrixWorld(true); H.c = fx.cone(J, 11); H.c.set(num('a', 1)); H.p = fx.plume(J, [V(-.55, 0, 6.2), V(.55, 0, 6.2)], .46); H.p.set(1, 1); }, , () => look(-3, 4, 23)],
+  vapour: [() => { J = place(jet(), at); J.rotation.set(.35, -.7, .5, 'YXZ'); J.updateMatrixWorld(true); H.c = fx.vapour(J, [[V(.8, 0, -2), V(5.6, 0, 2)], [V(-.8, 0, -2), V(-5.6, 0, 2)]]); H.c.set(num('a', 1)); }, , () => look(-3, 8, 17)],
+  tracer: [() => { J = place(jet(), at.clone().add(V(8, 3, -60))); J.rotation.y = .4; }, (dt, t) => { H.n = (H.n || 0) + dt; while (H.n > .03) { H.n -= .03; fx.tracer(V(1.4, at.y - 1.4, -3), V((Math.random() - .5) * 8 + 22, 8 + (Math.random() - .5) * 8, -1000), 0); fx.muzzle(V(1.4, at.y - 1.4, -4), V(0, 0, -1), V()); if (Math.random() < .6) fx.tracer(V(-60, at.y + 40, -500), V(80 + Math.random() * 14, -44 + Math.random() * 10, 800), 1); } }, () => look(0, 0, 0, 0, 0, -10)],
+  muzzle: [() => { fx.muzzle(at.clone(), V(-1, .1, 0), V()); }, , () => look(0, .5, 7, -1)],
+  flare: [() => { J = place(jet(), at.clone().add(V(-40, 0, 0))); J.rotation.y = -Math.PI / 2; H.n = 0; }, (dt, t) => { J.position.x += 120 * dt; J.updateMatrixWorld(true); H.n -= dt; if (H.n <= 0 && t < 1.2) { H.n = .22; for (const s of [-1, 1]) fx.flare(J.localToWorld(V(s, -.6, 4)), V(95, -14, s * 32)); } }, () => look(60, 5, 120, 60, -20)],
+  lightning: [() => fx.lightning(V(-300, 1500, -2600), V(200, 0, -2500), 1), , () => look(0, -300, 0, 0, -260, -1000)],
+  beam: [() => { J = place(jet(), at.clone().add(V(40, 6, 0))); fx.beam(V(-160, at.y + 60, -160), J.position, 1.4, 0xff2a10, 4); }, , () => look(10, 6, 60, 0, 6)],
+  shield: [() => { J = place(new THREE.Mesh(new THREE.IcosahedronGeometry(22, 3), new THREE.MeshStandardMaterial({ color: 0x20242a, metalness: .8, roughness: .35 })), at); fx.shieldHit(at, 40, at.clone().add(V(-12, 10, 34)), 0x30b0ff, 1); }, , () => look(0, 0, 130)],
+  ring: [() => fx.ring(at, 40, 0x40a0ff, .8), , () => look(0, 0, 130)],
+  splash: [() => fx.splash(V(0, .5, 0), size), , () => { cam.position.set(0, 9 * size, 62 * size); cam.lookAt(0, 10 * size, 0); }],
+  dust: [() => fx.dust(V(0, .5, 0), size), , () => { cam.position.set(0, 9 * size, 55 * size); cam.lookAt(0, 9 * size, 0); }],
+  rain: [() => fx.rain(num('a', 1), V(0, 0, -num('v', 200))), , () => look(0, 0, 0, 0, 0, -10)],
+  wisps: [() => fx.wisps(1, V(0, 0, -num('v', 200))), , () => look(0, 0, 0, 0, 0, -10)],
+  meteor: [() => { H.m = fx.meteor(at.clone().add(V(-900, 900, -1200)), V(420, -300, 120), 1.4, 9); }, , () => look(0, 0, 0, 0, 140, -1000)],
+  stress: [() => { J = place(jet(), at); H.tr = Array.from({ length: 24 }, (_, i) => ({ h: fx.trail(['missile', 'contrail', 'damage'][i % 3]), p: V(-300, at.y - 100 + i * 9, -100 - i * 12) })); H.p = fx.plume(J, [V(-.55, 0, 6.2), V(.55, 0, 6.2)], .46); H.p.set(1, 1); fx.rain(1, V(0, 0, -200)); H.i = 0; }, (dt, t) => { for (const r of H.tr) { r.p.x += 260 * dt; r.p.y += Math.sin(t * 2 + r.p.z) * 40 * dt; r.h.push(r.p, 1); } const k = Math.floor(t / .22); if (k !== H.i) { H.i = k; if (t < 60) fx.explosion(V(Math.random() * 300 - 150, at.y + Math.random() * 120 - 60, -100 - Math.random() * 200), .6 + Math.random(), V(80, 0, 0)); } for (let i = 0; i < 3; i++) fx.tracer(V(0, at.y, 0), V(Math.random() * 40, 0, -1000), i & 1); }, () => look(0, 10, 190)],
+};
+let name = P.get('fx') || 'explosion';
+function start() { fx.clear(); for (const k in H) H[k]?.dispose?.(); H = {}; if (J) { e.scene.remove(J); J = null; } t = 0; cam.fov = num('fov', 55); const s = S[name]; s[2](); if (P.has('cam')) { const c = P.get('cam').split(',').map(Number); look(...c); } if (P.has('seed')) seed(+P.get('seed')); cam.updateMatrixWorld(); s[0](); }
+function seed(a) { Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let q = Math.imul(a ^ a >>> 15, 1 | a); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; }; }
+function step(dt) { t += dt; U.uTime.value += dt; fx.update(dt); S[name][1]?.(dt, t); }
+function goto(T) { if (T < t - 1e-6) start(); while (t < T - 1e-6) step(Math.min(1 / 60, T - t)); }
+seed(num('seed', 7)); start();
+
+const times = (P.get('t') || '1').split(',').map(Number), sheet = times.length > 1, out = [];
+if (P.has('live')) {
+  $('ui').style.display = 'flex'; for (const k in S) $('fx').add(new Option(k, k, false, k === name)); for (const k in WEATHER) $('wx').add(new Option(k, k, false, k === wname)); let on = true, last = performance.now(), js = 0;
+  $('fx').onchange = () => { name = $('fx').value; start(); }; $('wx').onchange = () => e.setWeather(WEATHER[wname = $('wx').value]); $('play').onclick = () => { on = !on; $('play').textContent = on ? 'Pause' : 'Play'; }; $('again').onclick = start; $('time').oninput = () => { on = false; $('play').textContent = 'Play'; goto(+$('time').value); };
+  addEventListener('resize', () => e.resize(innerWidth, innerHeight, devicePixelRatio || 1)); const loop = now => { requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000) * $('rate').value; last = now; const a = performance.now(); if (on) { step(dt); $('time').value = t; if (t > 10) start(); } e.render(on ? dt : 1e-4); js += (performance.now() - a - js) * .05; $('o').textContent = `${name}  ${t.toFixed(2)} s\n${js.toFixed(2)} ms script`; }; requestAnimationFrame(loop);
+} else if (name === 'stress') {                                        // script time only: drawing is the graphics card's business
+  window.run = () => { if (out.length) { e.render(1e-3); return out[0]; } for (let i = 0; i < 3; i++) e.render(.016); let up = 0, late = 0, n = 0, worst = 0; for (let i = 0; i < 600; i++) { const a = performance.now(); step(1 / 60); const b = performance.now(); fx.late(cam); const c = performance.now(); if (i > 120) { up += b - a; late += c - b; worst = Math.max(worst, c - a); n++; } } e.r.info.autoReset = false; e.r.info.reset(); e.r.setRenderTarget(e.compRT); e.r.render(e.fx, cam); const r = `script ms/frame: spawn+update ${(up / n).toFixed(3)}, sort+upload lists ${(late / n).toFixed(3)}, worst ${worst.toFixed(2)}; draw calls ${e.r.info.render.calls}, triangles ${e.r.info.render.triangles}; puffs ${fx.puffs.n}, ribbon segments ${fx.trails.geo.instanceCount}, streaks ${fx.spark.geo.instanceCount}`; out.push(r); e.render(.016); return r; };
+} else {
+  let done = false; const cols = num('cols', Math.min(times.length, 3)); if (sheet) $('s').style.display = 'block';
+  window.run = (n = 4) => { if (done) { if (!sheet) e.render(1e-3); return ''; } const g = $('c'), c2 = $('s'), x = c2.getContext('2d'); if (sheet) { c2.width = g.width * cols; c2.height = g.height * Math.ceil(times.length / cols); }
+    times.forEach((T, i) => { goto(T); if (i === 0) { fx.first = true; for (let k = 0; k < n; k++) e.render(.016); } else for (let k = 0; k < Math.min(n, 2); k++) e.render(.016); if (sheet) { const X = i % cols * g.width, Y = Math.floor(i / cols) * g.height; x.drawImage(g, X, Y); x.fillStyle = '#fff'; x.font = '12px sans-serif'; x.fillText(T + ' s', X + 6, Y + 14); } });
+    if (!sheet) { document.body.prepend(g); } done = true; return ''; };
+}
+window.ready = true; } catch (x) { window.fail = x.stack || String(x); console.error(x); }
+</script>
