@@ -40,7 +40,7 @@ export const JETS = [
   { id: 'ironbark', name: 'GX-10 Ironbark', role: 'Tank buster', cost: 12000, model: 'ironbark', cockpit: 'ironbark_pit', size: [16.6, 18.4, 4.9], colour: '#7f9a5b',
     line: 'A gun with wings bolted on. Slow, patient, and very hard to kill.',
     trait: { id: 'hide', name: 'Titanium tub', text: 'Takes twice the punishment. The Thumper breaks ships and hives apart.' },
-    flight: { mass: 13800, fuel: 4600, S: 72, b: 18.4, c: 4.1, Ixx: 96000, Iyy: 128000, Izz: 214000, Ixz: -3000, dry: 90e3, wet: 124e3, drag: 3.1, lift: 1.12, aLim: 21, gMax: 7.3, roll: 150, vec: 0, arm: 5, burnDry: 1.7, burnWet: 4.2, spool: 1.2, corner: 137 },
+    flight: { mass: 13800, fuel: 4600, S: 72, b: 18.4, c: 4.1, Ixx: 96000, Iyy: 128000, Izz: 214000, Ixz: -3000, dry: 116e3, wet: 162e3, drag: 3.5, lift: 1.12, bleed: .72, aLim: 21, gMax: 7.3, roll: 150, vec: 0, arm: 5, burnDry: 1.7, burnWet: 4.2, spool: 1.2, corner: 137 },
     hp: 200, shield: 70, regen: .9, armour: .72, flares: 26, nova: .9,
     gun: { type: 'gau', name: '35 mm Thumper', over: { rate: 30, damage: 31, speed: 1010, spread: .0032, heat: .0098, big: 1.9, life: 2.3 }, ammo: 1150, muzzle: [0, -.75, -7.6], kick: 2.4 },
     missiles: { dart: { n: 3 }, lance: { n: 6, damage: 290, blast: 34, boost: 170, range: 9000, name: 'Maul' } }, blaster: { bolt: 27, n: 2, wait: .24, heat: .1, lance: 1.35, charge: 1.45, arcs: false },
