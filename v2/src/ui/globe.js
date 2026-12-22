@@ -9,12 +9,12 @@ export class Globe {
   constructor(canvas, { calm = () => false } = {}) {
     this.canvas = canvas; this.c = canvas.getContext('2d'); this.calm = calm; this.lat = -8; this.lon = 168; this.to = null; this.stops = []; this.sel = 0; this.done = 0; this.land = []; this.o = [0, 0, 0]; this.dirty = true; this.vx = this.vy = 0;
     let id = null, px = 0, py = 0; canvas.addEventListener('pointerdown', e => { id = e.pointerId; px = e.clientX; py = e.clientY; canvas.setPointerCapture(id); this.to = null; this.vx = this.vy = 0; });
-    canvas.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const k = 1 / this.R * R2D; this.vx = -(e.clientX - px) * k / max(.3, cos(this.lat * D2R)); this.vy = (e.clientY - py) * k; this.lon += this.vx; this.lat = min(80, max(-80, this.lat + this.vy)); px = e.clientX; py = e.clientY; this.dirty = true; });
+    canvas.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const k = 1 / this.R * R2D; this.vx = -(e.clientX - px) * k / max(.3, cos(this.lat * D2R)); this.vy = (e.clientY - py) * k; this.lon += this.vx; this.lat = min(72, max(-72, this.lat + this.vy)); px = e.clientX; py = e.clientY; this.dirty = true; });
     for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { id = null; });
     this.held = () => id !== null;
   }
   async load() {
-    try { const r = await fetch(new URL('../../assets/ui/land.json', import.meta.url)); if (!r.ok) return; for (const f of await r.json()) { const v = new Float32Array(f.length / 2 * 3); let x = 0, y = 0; for (let i = 0, j = 0; i < f.length; i += 2, j += 3) { x += f[i]; y += f[i + 1]; const p = vec(y / 100, x / 100); v[j] = p[0]; v[j + 1] = p[1]; v[j + 2] = p[2]; } this.land.push(v); } this.dirty = true; } catch { /* the globe still works with its grid alone */ }
+    try { const r = await fetch(new URL('../../assets/ui/land.json', import.meta.url)); if (!r.ok) return; for (const f of await r.json()) { const v = new Float32Array(f.length / 2 * 3); let x = 0, y = 0; for (let i = 0, j = 0; i < f.length; i += 2, j += 3) { x += f[i]; y += f[i + 1]; const p = vec(y / 100, x / 100); v[j] = p[0]; v[j + 1] = p[1]; v[j + 2] = p[2]; } let a = 0, X = 0, Y = 0, Px = 0, Py = 0; for (let i = 0; i < f.length; i += 2) { X += f[i]; Y += f[i + 1]; if (i) a += Px * Y - X * Py; Px = X; Py = Y; } v.turn = a > 0 ? 1 : -1; this.land.push(v); } this.dirty = true; } catch { /* the globe still works with its grid alone */ }
   }
   size() { const d = min(devicePixelRatio || 1, 2), r = this.canvas.getBoundingClientRect(); if (!r.width) return false; const w = round(r.width * d), h = round(r.height * d); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.dirty = true; } this.d = d; this.w = r.width; this.h = r.height; this.R = min(r.width, r.height) * .415; return true; }
   // stops: [{ name, lat, lon, up, state: '', lit, damaged, dark or attack }], up = height above the ground as a share of the radius. done = how many are finished.
@@ -24,7 +24,7 @@ export class Globe {
   spin(x, y, z) { const o = this.o, a = this.sl, b = this.cl, X = x * b - z * a, Z = z * b + x * a; o[0] = X; o[1] = y * this.cp - Z * this.sp; o[2] = Z * this.cp + y * this.sp; return o; }
   frame(dt) {
     if (!this.size()) return; if (this.to) { const k = 1 - Math.exp(-dt * 3.4), dl = ((this.to.lon - this.lon + 540) % 360 + 360) % 360 - 180, dp = this.to.lat - this.lat; this.lon += dl * k; this.lat += dp * k; if (abs(dl) + abs(dp) < .03) this.to = null; this.dirty = true; }
-    else if (!this.held() && abs(this.vx) + abs(this.vy) > .02) { this.lon += this.vx; this.lat = min(80, max(-80, this.lat + this.vy)); const k = Math.exp(-dt * 4); this.vx *= k; this.vy *= k; this.dirty = true; }
+    else if (!this.held() && abs(this.vx) + abs(this.vy) > .02) { this.lon += this.vx; this.lat = min(72, max(-72, this.lat + this.vy)); const k = Math.exp(-dt * 4); this.vx *= k; this.vy *= k; this.dirty = true; }
     if (this.dirty) { this.dirty = false; this.paint(); }
   }
 
@@ -37,7 +37,11 @@ export class Globe {
     // Little ticks along two lines of the grid, the way charts mark minutes.
     c.beginPath(); for (let k = 0; k < 360; k++) { const p = this.spin(...vec(0, k)); if (p[2] < .05) continue; const x = p[0] * R, y = -p[1] * R, q = this.spin(...vec(k % 5 ? .7 : 1.3, k)); c.moveTo(x, y); c.lineTo(q[0] * R, -q[1] * R); } c.stroke();
     if (land.length) {
-      c.beginPath(); for (const v of land) { let any = false; for (let i = 0; i < v.length; i += 9) if (this.spin(v[i], v[i + 1], v[i + 2])[2] > -.05) { any = true; break; } if (!any) continue; for (let i = 0; i < v.length; i += 3) { const p = this.spin(v[i], v[i + 1], v[i + 2]); let x = p[0], y = p[1]; if (p[2] < 0) { const m = hypot(x, y) || 1; x *= 1.02 / m; y *= 1.02 / m; } if (i) c.lineTo(x * R, -y * R); else c.moveTo(x * R, -y * R); } c.closePath(); }   // behind the edge: slide along it
+      c.beginPath(); for (const v of land) {
+        let any = false; for (let i = 0; i < v.length; i += 9) if (this.spin(v[i], v[i + 1], v[i + 2])[2] > -.05) { any = true; break; } if (!any) continue; let px = 0, py = 0, wind = 0, ux = 0, uy = 0, back = false;
+        for (let i = 0; i < v.length; i += 3) { const p = this.spin(v[i], v[i + 1], v[i + 2]); let x = p[0], y = p[1]; if (i) { const k = px * y - x * py; if (py <= 0 && y > 0 && k > 0) wind++; else if (py > 0 && y <= 0 && k < 0) wind--; } px = x; py = y; const hid = p[2] < 0; if (hid) { const m = hypot(x, y) || 1; x *= 1.02 / m; y *= 1.02 / m; if (back && (ux * x + uy * y) < 1) c.arc(0, 0, R * 1.02, atan2(-uy, ux), atan2(-y, x), ux * y - x * uy > 0); } ux = x; uy = y; back = hid; if (i) c.lineTo(x * R, -y * R); else c.moveTo(x * R, -y * R); } c.closePath();   // behind the edge: slide along it
+        if (wind * v.turn < 0) { c.moveTo(R * 1.02, 0); c.arc(0, 0, R * 1.02, 0, TAU); }          // a land that holds the point exactly opposite us slid the wrong way round: turn it inside out
+      }
       c.strokeStyle = 'rgba(111,163,191,.28)'; for (const k of [15, 10, 5.5]) { c.lineWidth = k * R / 300; c.stroke(); } g = c.createRadialGradient(-R * .35, -R * .4, R * .1, 0, 0, R); g.addColorStop(0, '#eef0cf'); g.addColorStop(.65, '#dbe4b6'); g.addColorStop(1, '#b3bf92'); c.fillStyle = g; c.fill('evenodd'); c.strokeStyle = BLUE; c.lineWidth = 1.1; c.stroke();
     }
     g = c.createRadialGradient(-R * .3, -R * .35, R * .55, 0, 0, R * 1.02); g.addColorStop(0, 'rgba(22,48,66,0)'); g.addColorStop(1, 'rgba(22,48,66,.30)'); c.fillStyle = g; c.fillRect(-R, -R, R * 2, R * 2); c.restore(); c.strokeStyle = INK; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
