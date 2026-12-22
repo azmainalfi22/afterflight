@@ -32,8 +32,14 @@ export class World {
   update(dt) {
     const p = this.pending, c = this.e.camera.position; if (p && p.got && !p.busy) { const o = this.slot[0] && REGIONS[this.slot[0]]; if (!o || Math.max(Math.abs(c.x - o.x), Math.abs(c.z - o.z)) > 24500) { p.busy = true; this.place_(p.to, 0).then(() => { if (this.pending === p) this.pending = null; }); } }
     this.city.update(this.e.camera, this.e.q.cityDetail || 5200);
+    const w = this.wave; if (w) { w.t += dt; const k = Math.min(1, w.t / w.secs); U.uPower.value.set(w.x, w.z, w.reach * k * (.35 + .65 * k), w.flare * (1 - k)); if (k === 1) { this.wave = null; this.power(); } }
+    if (this.mood) { const P = U.uPower.value, L = U.uPowerL.value, f = Math.min(1, (P.z / 7000) ** 2); U.uCityGlow.value.w = this.mood.glow * (L.x * f + L.y * (1 - f)); }
   }
 
+  // City lights. power(): all on. power({ x, z, radius, inside, outside }): a front around a place, e.g. the dark closing in (inside 1, outside 0, radius shrinking).
+  power({ x = 0, z = 0, radius = 0, inside = 1, outside = 1 } = {}) { this.wave = null; U.uPower.value.set(x, z, radius, 0); U.uPowerL.value.set(inside, outside); }
+  // The lights come back in a wave from a place.
+  relight(at, secs = 7, reach = 15000) { this.power({ x: at.x, z: at.z, radius: 0, inside: 1, outside: Math.min(U.uPowerL.value.x, U.uPowerL.value.y) }); this.wave = { x: at.x, z: at.z, t: 0, secs, reach, flare: 2.2 }; }
   place(name, x, z) { const g = REGIONS[name]; return { x: g.x + x, z: g.z + z }; }
   landmark(name) { const v = new THREE.Vector3(); let hit = false; this.marks?.traverse(o => { if (o.name === name && !hit) { o.getWorldPosition(v); hit = true; } }); if (hit) return v; for (const [r, m] of Object.entries(this.regionMeta || {})) if (m.landmarks[name]) { const [x, z] = m.landmarks[name]; v.set(REGIONS[r].x + x, 0, REGIONS[r].z + z); v.y = this.ground(v.x, v.z); return v; } return v; }
   ground(x, z) { return this.t.ground(x, z); }

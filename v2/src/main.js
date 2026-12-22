@@ -33,7 +33,7 @@ class App {
      this.game = new Game({ engine: this.engine, world: this.world, fx: this.fx, sound: this.sound, input: this.input, hud: this.hud });
     await Promise.all([this.game.load((t, k) => step(t || 'Fuelling the jet', .3 + (k || 0) * .5)), at, this.fx.ready, m.ready]); step('Checking the light', .92); this.world.setMood('sydney'); await tick();
     const g = this.game; m.on('start', (o) => this.fly(o)); m.on('resume', () => this.resume()); m.on('restart', () => { g.restart(); this.resume(); }); m.on('quit', () => this.title());
-    m.on('next', ({ level }) => level > 4 ? m.show('credits') : m.show('brief', { level })); m.on('upgrade', ({ id }) => { g.upgrade?.(id); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { this.engine.camera.fov = p.fov; g.photo?.(p); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo?.(null); m.show('pause', this.brief()); this.mode = 'pause'; });
+    m.on('next', ({ level }) => level > 4 ? m.show(m.p_ending ? 'ending' : 'credits') : m.show('brief', { level })); m.on('upgrade', ({ id }) => { g.upgrade?.(id); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { this.engine.camera.fov = p.fov; g.photo?.(p); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo?.(null); m.show('pause', this.brief()); this.mode = 'pause'; });
     g.on('win', (r) => this.debrief(r, true)); g.on('lose', (r) => this.debrief(r, false)); g.on('upgrade', (d) => { this.hold('hangar', d); }); g.on('photo', () => this.camera_());
     if (new URLSearchParams(location.search).has('fly')) this.fly({ level: +new URLSearchParams(location.search).get('fly') || 0 }); else this.title(); requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   }
@@ -54,8 +54,8 @@ class App {
   loop(t) {
     requestAnimationFrame((n) => this.loop(n)); const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief', still = m === 'pause';
-    if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) { this.game.update(m === 'photo' ? 0 : dt); this.fx.update(m === 'photo' ? 0 : dt * (this.game.slow ?? 1)); }
-    this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
+    if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
+    if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
     if (m === 'play') this.hud.draw(this.game.state, dt); else this.hud.clear?.(); this.pace(raw);
   }
   // Hold the frame rate: first the resolution gives, then the quality level. A hidden tab is not a slow one; a crawling one gets help at once.

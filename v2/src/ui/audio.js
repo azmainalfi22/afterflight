@@ -1,0 +1,94 @@
+// Sound. Everything is synthesised at start-up (synth.js) in a worker; here it is mixed.
+//
+//   sound.start()                      after a click or key. Safe to call again.
+//   sound.engine({ throttle, burner, speed, mach, g, aoa, inside, hp })   every frame while flying. Stops by itself when not called.
+//   sound.play(name, { gain, pan, dist, rate })   dist in metres: later, duller and quieter. gun and enemygun: call for each shot, it becomes one buzz.
+//   sound.tone('seek' | 'locked' | 'incoming' | 'stall' | 'rain', on)     call as often as you like
+//   sound.music('menu' | 'cruise' | 'combat' | 'boss' | 'win' | 'off')    changes on the next bar line
+//   sound.volume(master, music)
+//
+// Bus plan: world -> canopy filter -> sum;  cockpit (tones, voice, radio, clicks) -> sum;  music -> duck -> sum;  sum -> limiter -> volume.
+import { store } from './store.js';
+import { Score } from './music.js';
+import { impulse } from './synth.js';
+
+const { min, max, exp, abs, tanh } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+// name: [recipes, level, bus (o outside, i inside), most at once, shortest gap in s, reverb]
+const SFX = {
+  missile: [['missile'], .62, 'o', 4, .06, .12], hit: [['hit1', 'hit2', 'hit3'], .34, 'i', 4, .045, 0], hurt: [['hurt1', 'hurt2'], .85, 'i', 3, .07, .05], boom: [['boom1', 'boom2', 'boom3'], 1, 'o', 6, .03, .22], bigboom: [['bigboom1', 'bigboom2'], 1.15, 'o', 3, .1, .3], flare: [['flare'], .5, 'o', 4, .05, .06], sonic: [['sonic'], .95, 'o', 2, .3, .1],
+  lock: [['lock'], .34, 'i', 1, .1, 0], lost: [['lost'], .28, 'i', 1, .1, 0], warn: [['warn'], .42, 'i', 1, 2.6, 0], pull: [['pull'], .55, 'i', 1, 2.2, 0], saymissile: [['saymissile'], .5, 'i', 1, 3, 0], saybingo: [['saybingo'], .45, 'i', 1, 8, 0], ui: [['ui'], .42, 'i', 3, .02, 0], uiback: [['uiback'], .42, 'i', 3, .02, 0], radio: [['radio'], .4, 'i', 1, .3, 0], radioend: [['radioend'], .34, 'i', 1, .2, 0],
+  thunder: [['thunder1', 'thunder2'], 1, 'o', 3, .2, .2], splash: [['splash'], .7, 'o', 4, .05, .1], whoosh: [['whoosh1', 'whoosh2'], .8, 'o', 3, .15, .05], light: [['light'], .5, 'o', 1, .3, 0], inhale: [['inhale'], .22, 'i', 1, .3, 0], exhale: [['exhale'], .2, 'i', 1, .3, 0],
+};
+const LOOPS = { whine: 'o', core: 'o', burner: 'o', wind: 'o', buffet: 'o', cabin: 'i' }, TONES = { seek: .20, locked: .22, incoming: .24, stall: .22, rain: .5 };
+const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33] };
+const EARLY = ['ui', 'uiback', 'radio', 'strings38', 'strings45', 'strings52', 'strings59', 'strings66', 'strings73', 'piano50', 'piano57', 'piano62', 'piano69', 'piano74'];
+
+export class Sound {
+  constructor({ context = null } = {}) { this.ctx = context; this.buf = {}; this.live = {}; this.last = {}; this.count = {}; this.pick = {}; this.loops = {}; this.tones = {}; this.guns = {}; this.n1 = 0; this.ab = 0; this.seen = -9; this.state = 'off'; this.breathAt = 0; this.vol = [store.settings.master, store.settings.music]; this.targets = new Map(); }
+
+  start() {
+    if (this.ready) { if (this.ctx.state === 'suspended') this.ctx.resume?.(); return this.loaded; } if (!this.ctx) { const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return Promise.resolve(); try { this.ctx = new A({ latencyHint: 'interactive' }); } catch { return Promise.resolve(); } }
+    this.ready = true; this.offline = !!globalThis.OfflineAudioContext && this.ctx instanceof OfflineAudioContext; const c = this.ctx, g = v => { const n = c.createGain(); n.gain.value = v; return n; }; if (!this.offline) c.resume();
+    this.out = g(this.vol[0]); this.out.connect(c.destination);
+    // The compressor stops anything over -7 dB; the curve after it rounds off what is too quick for it. It never clips.
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 5; lim.ratio.value = 18; lim.attack.value = .002; lim.release.value = .16; const soft = c.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.5; cv[i] = abs(x) < .7 ? x : Math.sign(x) * (.7 + .28 * tanh((abs(x) - .7) / .28)); } soft.curve = cv; const post = g(.84 / 1.5), pre = this.sum = g(.9); pre.connect(lim).connect(post).connect(soft).connect(this.out);
+    this.outside = g(1); this.canopy = c.createBiquadFilter(); this.canopy.type = 'lowpass'; this.canopy.frequency.value = 16000; this.canopy.Q.value = .4; this.outside.connect(this.canopy).connect(pre); this.inside = g(1); this.inside.connect(pre); this.musicVol = g(this.vol[1]); this.duck = g(1); this.musicIn = g(.5); this.stingIn = g(.5);
+    this.musicIn.connect(this.duck); this.stingIn.connect(this.musicVol); this.duck.connect(this.musicVol).connect(pre); this.hall = c.createConvolver(); this.hall.normalize = false; const im = impulse(c.sampleRate); this.hall.buffer = this.make(im); this.hallIn = g(1); this.hallIn.connect(this.hall); const back = g(.3); this.hall.connect(back).connect(this.musicVol); this.stingIn.connect(this.hallIn); this.air = g(.8); const hall2 = c.createConvolver(); hall2.normalize = false; hall2.buffer = this.hall.buffer; this.air.connect(hall2).connect(this.outside);
+    this.score = new Score(this); this.score.set(this.state); if (!this.offline) { this.timer = setInterval(() => this.tick(), 120); document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume()); }
+    return this.loaded = this.load();
+  }
+  make({ sr, ch }) { const b = this.ctx.createBuffer(ch.length, ch[0].length, sr); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; }
+  load() {
+    return import('./synth.js').then(({ RECIPES }) => { const all = Object.keys(RECIPES), names = [...EARLY, ...all.filter(n => !EARLY.includes(n))]; return new Promise(done => {
+      const slow = async () => { for (const n of names) if (!this.buf[n]) { this.buf[n] = this.make(RECIPES[n]()); await new Promise(r => setTimeout(r, 4)); } done(); };                    // no worker here: in small steps on this thread
+      try { const w = new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { if (data.end) { w.terminate(); done(); } else if (!data.error) this.buf[data.n] = this.make(data); }; w.onerror = e => { e.preventDefault?.(); w.terminate(); slow(); }; w.postMessage(names); } catch { slow(); }
+    }); });
+  }
+  volume(master, music) { this.vol = [master, music]; if (this.ready) { this.to(this.out.gain, master * master * 1.2, .03); this.to(this.musicVol.gain, music * music * 1.3, .05); } }
+  awake() { return this.ready && (this.offline || this.ctx.state === 'running'); }
+  // Move a parameter smoothly, and only when it really changed.
+  to(p, v, tau) { const o = this.targets.get(p); if (o !== undefined && abs(o - v) < .004 * max(.05, abs(v))) return; this.targets.set(p, v); p.setTargetAtTime(v, this.ctx.currentTime, tau); }
+  tick() { if (!this.awake()) return; const t = this.ctx.currentTime; this.score.fill(t + .5); if (t - this.seen > .3) this.quiet(); for (const n in this.guns) this.gunCheck(n, t); }
+  music(state) { this.state = state; this.score?.set(state); }
+
+  // --- one-shots ------------------------------------------------------------------------------------------------------------
+  play(name, { gain = 1, pan = 0, dist = 0, rate = 1 } = {}) {
+    if (!this.awake()) return; if (name === 'gun' || name === 'enemygun') return this.gun(name, gain, pan, dist); if (name === 'win' || name === 'lose' || name === 'upgrade') return this.score.sting(name);
+    const d = SFX[name]; if (!d) return; const [list, lev, bus, most, gap, wet] = d, c = this.ctx, t = c.currentTime; if (t - (this.last[name] ?? -9) < gap || (this.count[name] || 0) >= most) return; let i = list.length > 1 ? (Math.random() * list.length) | 0 : 0; if (list.length > 1 && i === this.pick[name]) i = (i + 1) % list.length; if (name === 'thunder') i = dist > 3500 ? 1 : 0; this.pick[name] = i; const b = this.buf[list[i]]; if (!b) return;
+    const g = gain * lev / (1 + dist / 420); if (g < .006) return; this.last[name] = t; this.count[name] = (this.count[name] || 0) + 1; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (list.length > 1 ? .94 + Math.random() * .12 : 1); let n = s;
+    if (dist > 120) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .3; f.frequency.value = max(260, 15000 / (1 + (dist / 520) ** 1.25)); n = n.connect(f); }                     // air eats the high notes first
+    const v = c.createGain(); v.gain.value = g; n = n.connect(v); if (pan) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n = n.connect(p); } n.connect(bus === 'o' ? this.outside : this.inside); if (wet && dist < 4000) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(this.air); }
+    s.onended = () => { this.count[name]--; n.disconnect(); }; s.start(t + min(dist / 343, 6)); if (g > .45 && (name === 'boom' || name === 'bigboom' || name === 'hurt') || name === 'pull' || name === 'warn') this.dip(name === 'pull' || name === 'warn' ? .5 : .62, name === 'bigboom' ? 1.2 : .5, min(dist / 343, 6));
+  }
+  dip(to, back, at = 0) { const g = this.duck.gain, t = this.ctx.currentTime + at; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, .03); g.setTargetAtTime(1, t + .28, back); }
+  // Guns: a loop that lives as long as shots keep coming, then the barrels run down.
+  gun(name, gain, pan, dist) {
+    const t = this.ctx.currentTime, own = name === 'gun', b = this.buf[name]; if (!b) return; const lev = (own ? .46 : .42) * gain / (1 + dist / 380); let G = this.guns[name]; if (!G) { const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.loop = true; v.gain.value = 0; let n = s; if (!own) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = max(500, 7000 / (1 + dist / 500)); const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n = s.connect(f).connect(p); } n.connect(v).connect(own ? this.inside : this.outside); s.start(t, Math.random() * .5); v.gain.setTargetAtTime(lev, t, .004); G = this.guns[name] = { s, v, lev }; } G.until = t + (own ? .09 : .16);
+  }
+  gunCheck(name, t) { const G = this.guns[name]; if (!G || t < G.until) return; delete this.guns[name]; G.v.gain.setTargetAtTime(0, t, .009); G.s.stop(t + .08); if (name === 'gun' && this.buf.guntail) { const s = this.ctx.createBufferSource(), v = this.ctx.createGain(); s.buffer = this.buf.guntail; v.gain.value = .5; s.connect(v).connect(this.inside); s.start(t); } }
+
+  // --- tones --------------------------------------------------------------------------------------------------------------------
+  tone(name, on, { gain = 1, rate = 1 } = {}) {
+    if (!this.ready) return; let T = this.tones[name]; const t = this.ctx.currentTime; if (!on) { if (T) { delete this.tones[name]; T.v.gain.cancelScheduledValues(t); T.v.gain.setTargetAtTime(0, t, .012); T.s.stop(t + .1); } return; }
+    if (!T) { const b = this.buf[name]; if (!b || TONES[name] === undefined) return; const s = this.ctx.createBufferSource(), v = this.ctx.createGain(); s.buffer = b; s.loop = true; v.gain.value = 0; s.connect(v).connect(this.inside); s.start(t); T = this.tones[name] = { s, v }; } this.to(T.v.gain, TONES[name] * gain, .012); if (rate !== 1) this.to(T.s.playbackRate, rate, .03);
+  }
+
+  // --- the aircraft ---------------------------------------------------------------------------------------------------------------
+  loopOf(name) { let L = this.loops[name]; if (!L) { const b = this.buf[name === 'buffet' ? 'core' : name]; if (!b) return null; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.loop = true; v.gain.value = 0; s.connect(v).connect(LOOPS[name] === 'o' ? this.outside : this.inside); s.start(c.currentTime, Math.random() * 2); L = this.loops[name] = { s, v }; } return L; }
+  set(name, gain, rate, tau = .08) { const L = this.loopOf(name); if (!L) return; this.to(L.v.gain, gain, tau); if (rate) this.to(L.s.playbackRate, rate, tau); }
+  engine({ throttle = 0, burner = false, speed = 0, mach = 0, g = 1, aoa = 0, inside = true, hp = 1 }) {
+    if (!this.awake()) return; const t = this.ctx.currentTime, dt = clamp(t - this.seen, 0, .1); this.seen = t; this.n1 += (throttle - this.n1) * (1 - exp(-dt / (throttle > this.n1 ? .7 : 1.1))); if (burner && !this.wasAb) this.play('light', { gain: inside ? .8 : 1 }); this.wasAb = burner;
+    const n = this.n1, q = clamp((speed - 50) / 380, 0, 1.6), fast = mach > 1 ? clamp((mach - 1) * 5, 0, 1) : 0, buf = clamp((aoa - 13) / 12, 0, 1) + clamp((abs(g) - 7) / 5, 0, .6);          // above Mach 1 our own exhaust can no longer catch up with us
+    this.set('whine', (inside ? .075 : .14) * (.35 + n * .8) * (1 - fast * .3), .46 + n * .56); this.set('core', (inside ? .27 : .38) * (.3 + n * .85) * (1 - fast * .45), .66 + n * .5); this.set('burner', burner ? (inside ? .38 : .62) * (1 - fast * .35) : 0, 1, burner ? .10 : .22); this.set('wind', (inside ? .34 : .22) * q ** 1.5, .62 + q * .55); this.set('buffet', buf * .5, .42, .05); this.set('cabin', inside ? .24 : 0, 1);
+    this.to(this.canopy.frequency, inside ? 1500 - fast * 500 : 16000, .06); this.to(this.outside.gain, inside ? .85 : 1, .06);
+    if (inside && t > this.breathAt) { const hard = clamp((abs(g) - 3) / 5, 0, 1) + (hp < .35 ? .4 : 0); this.play(this.out2 ? 'exhale' : 'inhale', { gain: .55 + hard, rate: 1 + hard * .35 }); this.breathAt = t + (this.out2 ? 2.5 : 1.45) * (1 - min(.5, hard * .42)); this.out2 = !this.out2; }
+  }
+  quiet() { for (const n in this.loops) this.to(this.loops[n].v.gain, 0, .12); for (const n in this.tones) this.tone(n, false); if (this.canopy) this.to(this.canopy.frequency, 16000, .2); }
+
+  // --- used by the score ------------------------------------------------------------------------------------------------------------
+  note(name, at, gain, rate, dest) { const b = this.buf[name]; if (!b) return; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); let o = 0; if (at < c.currentTime) { o = c.currentTime - at; at = c.currentTime; } s.buffer = b; s.playbackRate.value = rate; v.gain.value = gain; s.connect(v).connect(dest); s.start(at, o); s.onended = () => v.disconnect(); }
+  sample(inst, m, at, gain, len, dest, att = .005, rel = .2) {
+    const R = ROOTS[inst]; let r = R[0]; for (const x of R) if (abs(x - m) < abs(r - m)) r = x; const b = this.buf[inst + r]; if (!b) return; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(), long = inst === 'strings' || inst === 'choir'; s.buffer = b; s.playbackRate.value = 2 ** ((m - r) / 12); at = max(at, c.currentTime); v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(gain, at + att); s.loop = long; s.start(at, long ? Math.random() * 2 : 0);
+    if (long || inst === 'horn' || inst === 'brass') { v.gain.setValueAtTime(gain, max(at + att, at + len)); v.gain.setTargetAtTime(0, max(at + att, at + len), rel / 2.5); s.stop(at + len + rel * 2.2); } s.connect(v).connect(dest); s.onended = () => v.disconnect();
+  }
+}

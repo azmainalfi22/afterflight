@@ -80,7 +80,7 @@ export class Input {
     on(window, 'pointerup', e => { if (e.pointerType !== 'touch') { const a = this.byCode.get('Mouse' + e.button); if (a) this.press(a, 0); } });
     on(window, 'pointermove', e => {
       if (!this.playing || e.pointerType === 'touch') return; const w = innerWidth, h = innerHeight, r = Math.min(w, h) * .5;
-      const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy) return;
+      const dx = e.movementX || 0, dy = e.movementY || 0; if (!dx && !dy || this.locked && Math.abs(dx) + Math.abs(dy) > r * 1.4) return;   // some browsers report a jump across the screen now and then
       if (this.s.device !== 'mouse') { this.nudge = (this.nudge || 0) + Math.abs(dx) + Math.abs(dy); if (this.nudge < 14) return; this.nudge = 0; this.use('mouse'); }  // a knocked desk is not a change of mind
       if (this.held.look) { this.lx = clamp(this.lx + dx / r * .8); this.ly = clamp(this.ly - dy / r * .8); return; }
       if (this.locked) { const k = this.cfg.sensitivity * 1.05 / r; this.mx += dx * k; this.my -= dy * k * (this.cfg.invert ? -1 : 1); }
