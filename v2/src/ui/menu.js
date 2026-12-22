@@ -101,7 +101,8 @@ export class Menu {
   // --- keyboard and gamepad ---------------------------------------------------------------------------------------------------
   focusables() { return [...this.page.querySelectorAll('button:not(:disabled), input, a[href]')].filter(e => e.offsetParent && (e.type !== 'radio' || e.checked)); }
   key(e) {
-    if (!this.open || this.input?.grab) return; this.keyboard = true; if (e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault();                  // a key held down presses once const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key], a = document.activeElement; if (e.key === 'Escape' || (e.key === 'p' && this.open === 'pause')) { e.preventDefault(); if (this.open !== 'title' && this.open !== 'loading') this.back(); }
+    if (!this.open || this.input?.grab) return; this.keyboard = true; if (e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault();                  // a key held down presses once
+    const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key], a = document.activeElement; if (e.key === 'Escape' || (e.key === 'p' && this.open === 'pause')) { e.preventDefault(); if (this.open !== 'title' && this.open !== 'loading') this.back(); }
     else if (d && !((d === 'left' || d === 'right') && (a?.type === 'range' || a?.type === 'radio'))) { e.preventDefault(); this.nav(d); }
   }
   nav(d) {

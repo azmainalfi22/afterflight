@@ -78,7 +78,7 @@ export class Input {
     });
     on(window, 'keyup', e => { const a = this.byCode.get(e.code); if (a) this.press(a, 0); });
     on(window, 'blur', () => this.release()); on(document, 'visibilitychange', () => { if (document.hidden) { this.release(); if (this.playing) this.pending.pause = true; } });
-    on(window, 'pointerdown', e => { if (!this.grab || e.pointerType === 'touch') return; e.preventDefault(); e.stopPropagation(); const g = this.grab, stop = c => { c.stopPropagation(); c.preventDefault(); }; this.grab = null; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true), 400); g('Mouse' + e.button); }, true);   // a mouse button for a binding, wherever it lands
+    on(window, 'pointerdown', e => { if (!this.grab || e.pointerType === 'touch') return; e.preventDefault(); e.stopPropagation(); const g = this.grab, stop = c => { c.stopPropagation(); c.preventDefault(); }; this.grab = null; if (e.button === 0) { addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true), 400); } g('Mouse' + e.button); }, true);   // a mouse button for a binding, wherever it lands
     on(this.el, 'pointerdown', e => {
       if (e.pointerType === 'touch') return;
       if (!this.playing) return; e.preventDefault(); this.use('mouse'); if (!this.locked && !this.lockRefused) this.lock(); const a = this.byCode.get('Mouse' + e.button); if (a) this.press(a, 1);
