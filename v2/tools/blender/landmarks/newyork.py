@@ -3,6 +3,7 @@ import math
 import numpy as np, shapely
 from kit import cuts, frame, lerp, lin, rot, smooth, unit
 from common import run
+from liberty import liberty
 import bridge as br, tex as T
 
 LIME, BRICK, STEEL = '#d2c8b4', '#c9c6be', '#d7dcde'
@@ -107,9 +108,11 @@ def times_square(k):
 
 def build(k):
     k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('chrysler', (8.8, 14.4), tex='chrysler', facade=[4, 4, .34, .6], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0); k.mat('steps', (3, 3), tex='glowbar', facade=[1, 1, 1, 2], lum=1.2)
-    empire(k); chrysler(k); times_square(k)
+    k.mat('patina', (12, 12), tex='patina', bump=.8, grime=.7); k.mat('flame', metal=1, rough=.3, grime=0)
+    empire(k); chrysler(k); times_square(k); liberty(k)
 def glowbar(): u, v = T.uv(64, 64); f = np.clip(np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) / .05, 0, 1); return dict(color=T.webp(T.rgb(.35 + .5 * f)), glow=T.webp(T.rgb(.25 + .75 * f)))
-TEX = dict(ads=T.screens, glowbar=glowbar, empire=lambda: T.facade(.62, .52, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#6d6f70', sp_h=.1, rough=(.8, .1), metal=(0, .4), seed=61, depth=3), chrysler=lambda: T.facade(.52, .56, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#8b8a88', sp_h=.08, rough=(.75, .1), metal=(0, .4), seed=62, depth=3))
-E_, C_, Q_ = (366, 14, -2053), (1225, 13, -2407), (365, 15, -3080); near = lambda c, *d: tuple(a + b for a, b in zip(c, d))
-SHOTS = dict(empire=dict(eye=near(E_, 260, 150, 330), look=near(E_, 0, 200, 0), fov=70, ground=(366, -2053, 400), sun=(35, 140)), mast=dict(eye=near(E_, 90, 350, 110), look=near(E_, 0, 345, 0), fov=56, sun=(35, 140)), chrysler=dict(eye=near(C_, 150, 170, 190), look=near(C_, 0, 165, 0), fov=74, ground=(1225, -2407, 300), sun=(35, 140)), crown=dict(eye=near(C_, 46, 262, 62), look=near(C_, 0, 266, 0), fov=52, sun=(35, 140)), square=dict(eye=(300, 40, -2965), look=(420, 45, -3200), fov=70, ground=(366, -3080, 300), sun=(45, 200)))
+TEX = dict(patina=T.patina, ads=T.screens, glowbar=glowbar, empire=lambda: T.facade(.62, .52, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#6d6f70', sp_h=.1, rough=(.8, .1), metal=(0, .4), seed=61, depth=3), chrysler=lambda: T.facade(.52, .56, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#8b8a88', sp_h=.08, rough=(.75, .1), metal=(0, .4), seed=62, depth=3))
+L_ = (-4597.5, 4.6, 4534.9); E_, C_, Q_ = (366, 14, -2053), (1225, 13, -2407), (365, 15, -3080); near = lambda c, *d: tuple(a + b for a, b in zip(c, d))
+la = lambda *p: tuple(np.array(L_) + frame(149) @ np.array(p, float))
+SHOTS = dict(liberty=dict(eye=la(150, 30, 60), look=la(0, 46, 0), fov=44, ground=(-4597, 4535, 260), sun=(40, 190)), lady=dict(eye=la(54, 62, -10), look=la(0, 71, 1), fov=56, sun=(40, 190)), face=dict(eye=la(15, 82, -6), look=la(0, 80.5, 0), fov=44, sun=(40, 190)), back=dict(eye=la(-46, 75, 36), look=la(0, 69, 0), fov=54, sun=(40, 330)), empire=dict(eye=near(E_, 260, 150, 330), look=near(E_, 0, 200, 0), fov=70, ground=(366, -2053, 400), sun=(35, 140)), mast=dict(eye=near(E_, 90, 350, 110), look=near(E_, 0, 345, 0), fov=56, sun=(35, 140)), chrysler=dict(eye=near(C_, 150, 170, 190), look=near(C_, 0, 165, 0), fov=74, ground=(1225, -2407, 300), sun=(35, 140)), crown=dict(eye=near(C_, 46, 262, 62), look=near(C_, 0, 266, 0), fov=52, sun=(35, 140)), square=dict(eye=(300, 40, -2965), look=(420, 45, -3200), fov=70, ground=(366, -3080, 300), sun=(45, 200)))
 if __name__ == '__main__': run('newyork', build, SHOTS, TEX)

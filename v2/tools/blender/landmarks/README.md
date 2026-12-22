@@ -2,7 +2,7 @@
 
 Python (3.13) builds every landmark in game metres, bakes sky visibility and floodlight into the vertices, and writes one GLB per city.
 
-    pip install bpy numpy pillow scipy shapely embreex
+    pip install bpy numpy pillow scipy shapely embreex scikit-image
     python sydney.py                    # assets/landmarks/sydney.glb
     python sydney.py bridge opera       # and Cycles pictures into $SHOTS (names are in SHOTS at the end of each file)
     python sydney.py --blend            # and blend/landmarks/sydney.blend
