@@ -79,7 +79,7 @@ export class Menu {
   status(i) { const m = MISSIONS[i], u = store.progress.unlocked, v = this.cities[m.id], t = cityState(v); if (m.up) return u > i ? 'Gone' : u === i ? 'Charging' : 'Waiting'; return t === 'lit' ? 'Lit' : t === 'damaged' ? 'Damaged' : t === 'dark' ? 'Dark, standing' : i === u ? 'Under attack' : i < u ? 'Safe' : 'Holding out'; }
   total() { let n = 0; for (let i = 0; i < 4; i++) n += this.safe(i); return store.progress.unlocked >= MISSIONS.length ? WORLD : n; }
   back() {
-    const p = this.stack.pop(), n = this.open; this.beep('uiback'); if (p) { this.open = p[0]; this.data = p[1]; this.render(true); } else if (n === 'map' || n === 'settings' || n === 'credits') this.show('title'); else if (n === 'brief') this.show('map', { level: this.level }); else if (n === 'debrief' || n === 'hangar' || n === 'ending' || n === 'error') return; else if (n === 'pause') this.emit('resume'); else if (n === 'photo') this.emit('closephoto');
+    const p = this.stack.pop(), n = this.open; this.beep('uiback'); if (p) { this.open = p[0]; this.data = p[1]; this.render(true); } else if (n === 'map' || n === 'settings' || n === 'credits' || n === 'roam') this.show('title'); else if (n === 'jets') { this.emit('stage', null); this.show(this.data.from === 'roam' ? 'roam' : 'title'); } else if (n === 'worldmap') this.emit('resume'); else if (n === 'roamend') this.emit('quit'); else if (n === 'brief') this.show('map', { level: this.level }); else if (n === 'debrief' || n === 'hangar' || n === 'ending' || n === 'error') return; else if (n === 'pause') this.emit('resume'); else if (n === 'photo') this.emit('closephoto');
   }
   act(a, d, el) {
     if (a !== 'back') this.beep('ui');
@@ -89,7 +89,7 @@ export class Menu {
       case 'brief': return this.show('brief', { level: this.level }); case 'fly': return this.emit('start', { level: this.level }); case 'again': return this.data.win || this.data.won ? this.emit('start', { level: this.level }) : this.emit('restart'); case 'tomap': this.emit('quit'); return this.show('map'); case 'next': return this.emit('next', { level: this.level + 1 });
       case 'openphoto': return this.emit('openphoto'); case 'resume': case 'restart': case 'quit': case 'savephoto': case 'closephoto': return this.emit(a); case 'fit': return this.emit('upgrade', { id: d.v });
       case 'tab': this.tab = d.v; return this.render(); case 'bind': el.textContent = 'Press a key'; el.classList.add('wait'); return this.input?.capture(c => { if (c) this.input.bind(d.v, c); this.render(); }); case 'resetkeys': this.input?.resetKeys(); return this.render();
-      case 'hidehud': this.photo.hud = !this.photo.hud; el.setAttribute('aria-pressed', this.photo.hud); return this.emit('photo', this.photo); case 'reload': return location.reload();
+      case 'hidehud': this.photo.hud = !this.photo.hud; el.setAttribute('aria-pressed', this.photo.hud); return this.emit('photo', this.photo); case 'reload': return location.reload(); default: return this['x_' + a]?.(d, el);
     }
   }
   changed(el) {
@@ -122,7 +122,7 @@ export class Menu {
   p_title() {
     const u = store.progress.unlocked, all = u >= MISSIONS.length, m = MISSIONS[Math.min(u, MISSIONS.length - 1)], s = store.settings;
     return `<section class="front" aria-labelledby="h"><h1 id="h" class="mark" aria-label="Space Blaster 3D"><svg viewBox="0 0 640 308" aria-hidden="true"><defs>${['a', 'b'].map(k => `<mask id="cut-${k}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="700" height="360"><rect x="-20" y="-20" width="700" height="360" fill="#fff"/><g class="cuts" stroke="#000"></g></mask>`).join('')}</defs><g mask="url(#cut-a)"><text x="-3" y="72" class="t1">Space Blaster</text></g><g mask="url(#cut-b)"><text x="-10" y="298" class="t2">3D</text></g></svg></h1>
-      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', s.mouseAim ? 'Point and follow' : 'Direct stick')}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
+      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly the whole world, or defend it')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', s.mouseAim ? 'Point and follow' : 'Direct stick')}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
   }
   // The name is painted on like airframe stencil: closed letters need a bridge to hold their middles.
   a_title() {

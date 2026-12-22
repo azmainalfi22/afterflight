@@ -8,6 +8,7 @@ import { Vector3, Quaternion } from 'three';
 import { Campaign, PEOPLE } from './campaign.js';
 import { Bomber } from './enemies.js';
 import { ATTACKS, ORDER } from './attacks.js';
+import { RoamFx } from './roamfx.js';
 import { SITES, BRIDGES, RACES, NAMES, CITIES } from './places.js';
 
 const H = 'HALE', M = 'MAGPIE', clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
@@ -21,7 +22,7 @@ const TOP = 2700, LIVES = 3, EDGE = 26000;
 
 export class Roam extends Campaign {
   constructor(g) {
-    super(g); this.free = true; this.goal = new Vector3(); this.gateway = null; this.slip = null; this.events = []; this.cities = {}; this.orbs = [];
+    super(g); this.free = true; this.lights = new RoamFx(g); this.goal = new Vector3(); this.gateway = null; this.slip = null; this.events = []; this.cities = {}; this.orbs = [];
     this.leg = { id: 'roam', level: 0, kind: 'roam', region: 'sydney', par: 300, storm: false, phases: [{ id: 'roam', title: 'Free roam' }] };
     this.view = { on: true, mode: 'peace', cities: CITIES.map(id => ({ id, name: NAMES[id], hp: 100, lost: false, here: false, alarm: false })), events: [], lives: LIVES, wave: 0, saved: 0, slip: null, gate: null, bonus: null, live: null, race: null, sights: 0, sightsAll: 0, next: 0, here: '', target: '' };
     this.bonusNow = { name: '', points: 0, n: 1, id: 0, t: 0 }; this.liveNow = { name: '', secs: 0 }; this.slipNow = { to: '', k: 0, speed: 0, got: 0, of: 0 }; this.gateNow = { to: '', dist: 0 }; this.raceNow = { name: '', time: 0, i: 0, n: 0, best: 0, par: 0 };
@@ -33,7 +34,7 @@ export class Roam extends Campaign {
   // --- start ----------------------------------------------------------------------------------------------------------------
   begin(o) {
     const g = this.g, R = o.run || null; this.o = o; this.i = this.p = this.gate = this.missed = 0; this.t = 0; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = {}; this.moodT = -1; this.off = false; this.clocks = null; this.sideOf = undefined;
-    this.end(); this.events.length = 0; this.slip = null; this.closeGate(); this.race = null; this.racePause = 0; this.lows = { canyon: 0, close: 0, low: 0, bridge: 0, buzz: 0, best: 0 }; this.canyon = this.low_ = this.wall = 0; this.lowT = 0; this.sides = {}; this.buzzed = {}; this.course = null; this.seen = {}; this.surf = null;
+    this.quit(); this.events.length = 0; this.closeGate(); this.race = null; this.racePause = 0; this.lows = { canyon: 0, close: 0, low: 0, bridge: 0, buzz: 0, best: 0 }; this.canyon = this.low_ = this.wall = 0; this.lowT = 0; this.sides = {}; this.buzzed = {}; this.course = null; this.seen = {}; this.surf = null;
     this.wave = R?.wave || 0; this.saved = R?.saved || 0; this.lives = R?.lives ?? LIVES; this.ended = false; this.next = this.defend() ? 9 : 1e9; this.fight = null; this.startScore = 0; this.last = ''; this.deadT = 0; g.score = R?.score || 0; this.kills0 = 0; this.runTime = R?.time || 0;
     for (const id of CITIES) this.cities[id] = { id, name: NAMES[id], people: PEOPLE[id], hp: R?.cities?.[id] ?? 100, spot: NAMES[id], lost: '', fallen: (R?.cities?.[id] ?? 100) <= 0, scars: [] };
     this.city = this.cities[o.city]; this.here = o.city; this.pose(o.city, o.at); this.mood(true); g.dash = false; g.director.max = 2; g.wp.on = false; g.trans = null; this.words();
@@ -116,6 +117,7 @@ export class Roam extends Campaign {
   sleep(e) { e.live = false; e.A.stop?.(this, e, this.g); this.clear(); this.noClock(); }
   clear() { for (const s of this.swarms) { s.gone = true; s.guns = 0; } for (const u of this.g.units) if (u.team === 1) { u.alive = false; u.gone = true; } this.swarms.length = 0; this.beamsOff(); }
   end() { for (const e of this.events) this.drop(e, true); this.beamsOff(); }
+  quit() { this.end(); this.lights.off(); if (this.slip) { for (const o of this.orbs) this.g.fx.coreOff?.(o.id, false); this.slip = null; this.g.fx.novaOn?.(false); } }
   beamsOff() { const f = this.g.fx; for (const i of ['rail', 'siphon0', 'siphon1', 'siphon2', 'heart']) f.beamOff?.(i); }
   drop(e, silent) { const i = this.events.indexOf(e); if (i >= 0) this.events.splice(i, 1); this.g.fx.beamOff?.('beacon' + e.id); if (e.live) { e.A.stop?.(this, e, this.g); this.beamsOff(); if (!silent) this.retire(); } e.live = false; this.noClock(); if (this.course === e.city) this.course = null; if (this.fight === e) this.fight = null; this.focus(); if (this.gateway && !this.o.peace && this.fight?.city !== this.gateway.to) this.closeGate(); this.words(); }
   retire() { super.retire(); for (const u of this.g.units) if (u.team === 1 && u.alive && !u.f && !u.k.small && (u.k.ship || u.k.ground || u.k.big)) { u.hp = 0; u.alive = false; u.falling = u.k.ground ? 0 : 20; if (u.k.ship) { u.tilt = { x: 0, z: 0, s: 1 }; } } }
@@ -212,7 +214,7 @@ export class Roam extends Campaign {
   // --- for the pilot's eyes ---------------------------------------------------------------------------------------------------------------
   guide() { const g = this.g, e = this.fight, G = this.gateway; if (this.slip) { g.waypoint(null); return; } if (G) { g.waypoint(G.x, G.y, G.z, NAMES[G.to]); return; } if (e && e.city === this.here) { const m = e.mark; g.waypoint(m.x, m.y, m.z, e.label); return; } const q = !this.fight && this.gates[this.gate]; if (q && (this.race || Math.hypot(q.x - g.player.pos.x, q.z - g.player.pos.z) < 14000)) g.waypoint(q.x, q.y, q.z, this.race ? '' : RACES[this.here]?.name || ''); else g.waypoint(null); }
   show(dt) {
-    const V = this.view, g = this.g, S = this.slip; g.state.roam = V; V.mode = this.o.mode; V.lives = this.lives; V.wave = this.wave; V.saved = this.saved; V.here = this.here; V.next = this.next; for (const c of V.cities) { const C = this.cities[c.id]; c.hp = C.hp; c.lost = C.fallen; c.here = c.id === this.here; c.alarm = false; for (const e of this.events) if (e.city === c.id) c.alarm = true; }
+    const V = this.view, g = this.g, S = this.slip; g.state.roam = V; this.lights.update(dt, this); V.mode = this.o.mode; V.lives = this.lives; V.wave = this.wave; V.saved = this.saved; V.here = this.here; V.next = this.next; for (const c of V.cities) { const C = this.cities[c.id]; c.hp = C.hp; c.lost = C.fallen; c.here = c.id === this.here; c.alarm = false; for (const e of this.events) if (e.city === c.id) c.alarm = true; }
     V.events.length = this.events.length; for (let i = 0; i < this.events.length; i++) { const e = this.events[i], q = V.events[i] ||= { id: '', kind: '', name: '', city: '', left: 0, total: 1, focus: false, dist: 0, x: 0, z: 0, done: 0, of: 0, live: false }; q.id = e.id; q.kind = e.A.name; q.name = e.name; q.city = e.city; q.left = Math.max(0, e.left); q.total = e.total; q.focus = e === this.fight; q.live = e.live; q.x = e.x; q.z = e.z; q.done = e.done; q.of = e.of; q.dist = Math.hypot(e.x - g.player.pos.x, e.z - g.player.pos.z); }
     this.bonusNow.t += dt; if (S) { const q = this.slipNow; q.to = NAMES[S.to]; q.k = S.k; q.speed = S.v; q.got = S.got; q.of = S.of; V.slip = q; } else V.slip = null; if (this.gateway) { this.gateNow.to = NAMES[this.gateway.to]; this.gateNow.dist = this.gateway.pos.distanceTo(g.player.pos); V.gate = this.gateNow; } else V.gate = null; V.live = this.liveNow.name && !S ? this.liveNow : null;
     if (this.race) { const q = this.raceNow, D = RACES[this.race.city]; q.name = D.name; q.time = this.race.time; q.i = this.gate; q.n = this.gates.length; q.par = D.par; V.race = q; } else V.race = null;

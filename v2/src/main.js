@@ -9,6 +9,10 @@ import { Hud } from './ui/hud.js';
 import { Menu } from './ui/menu.js';
 import { Sound } from './ui/audio.js';
 import { store } from './ui/store.js';
+import { Stage } from './ui/hangar.js';
+import { RoamHud } from './ui/roamhud.js';
+import { moneyFor, rankOf } from './game/roam.js';
+
 
 const $ = (id) => document.getElementById(id), view = $('view'), S = store.settings;
 
@@ -37,12 +41,23 @@ class App {
     m.on('next', ({ level }) => { const d = this.shop; this.shop = null; if (d) this.hold('hangar', d); else if (level > 4) this.hold('ending', { cities: store.progress.cities }); else m.show('brief', { level }); });
     m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { g.photo(p); this.hour(p.hours || 0); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo(null); this.hour(0); this.hold('pause', this.brief()); });
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
-    g.on('win', (r) => { this.won = r; store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
-    if (new URLSearchParams(location.search).has('fly')) this.fly({ level: +new URLSearchParams(location.search).get('fly') || 0 }); else this.title(); requestAnimationFrame((t) => { this.last = t; this.loop(t); });
+    g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
+    this.roaming();
+    if (new URLSearchParams(location.search).has('roam')) this.roam(Object.fromEntries(new URLSearchParams(location.search))); else if (new URLSearchParams(location.search).has('fly')) this.fly({ level: +new URLSearchParams(location.search).get('fly') || 0 }); else this.title(); requestAnimationFrame((t) => { this.last = t; this.loop(t); });
   }
+  // Free roam and the hangar: what the pages ask for, and what a flight brings home.
+  roaming() {
+    const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, g.models); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
+    const map = () => { if (this.mode !== 'play' || !g.campaign.free || g.over) return; const p = g.player, v = g.state.roam; g.pause(true); this.hold('worldmap', { ...v, events: v.events.map(e => ({ ...e })), me: { x: p.pos.x, z: p.pos.z, h: p.f.heading } }); this.mode = 'pause'; }; addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) { if (m.open === 'worldmap') this.resume(); else map(); } }); g.on('map', () => setTimeout(map)); m.on('steer', id => { g.free.steer(id); this.resume(); });
+    g.on('roamkeep', r => { P.roam.run = { ...r, city: g.free.here || g.free.o.city }; store.save(); }); g.on('sight', s => { const k = s.city + '/' + s.id; if (!P.roam.sights.includes(k)) { P.roam.sights.push(k); store.earn(100, 200); } }); g.on('race', r => { const b = P.roam.races[r.city]; if (!b || r.time < b) P.roam.races[r.city] = +r.time.toFixed(1); store.earn(r.medal === 'gold' ? 600 : r.medal === 'silver' ? 350 : 150, 400); });
+    g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
+  }
+  async roam(o) { this.leave(); this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Opening the whole sky', progress: .6 }); try { await this.game.roam({ mode: 'defend', city: 'sydney', sky: 'own', ...o }); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
+  // What a peaceful flight or a broken-off defence earned is kept too.
+  leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; } }
   comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!S.reduceFlash; }
-  title() { this.shop = null; this.mode = 'title'; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false); this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (this.world.slot?.[0] !== 'sydney') this.world.begin('sydney'); this.world.setMood('sydney'); }
-  async fly({ level = 0, upgrades = store.progress.upgrades } = {}) { this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Getting you airborne', progress: .6 }); try { await this.game.start(level, upgrades); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
+  title() { this.leave(); this.shop = null; this.mode = 'title'; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false); this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (this.world.slot?.[0] !== 'sydney') this.world.begin('sydney'); this.world.setMood('sydney'); }
+  async fly({ level = 0, upgrades = store.progress.upgrades } = {}) { this.leave(); this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Getting you airborne', progress: .6 }); try { await this.game.start(level, upgrades); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
   brief() { return { objective: this.game.state?.objective }; }
   hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
@@ -59,10 +74,10 @@ class App {
   loop(t) {
     requestAnimationFrame((n) => this.loop(n)); const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief' || m === 'ending', still = m === 'pause';
-    if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
+    if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
     if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
-    if (m === 'play') this.hud.draw(this.game.state, dt); else this.hud.clear?.(); this.pace(raw);
+    if (m === 'play') { this.hud.draw(this.game.state, dt); this.glass.draw(this.game.state.roam, dt); } else { this.hud.clear?.(); this.glass?.clear(); } this.pace(raw);
   }
   // Hold the frame rate: first the resolution gives, then the quality level. A hidden tab is not a slow one; a crawling one gets help at once.
   pace(raw) {

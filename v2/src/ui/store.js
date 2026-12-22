@@ -2,12 +2,12 @@
 const KEY = 'space-blaster-3d', still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const DEFAULTS = {
   settings: { quality: 'auto', sensitivity: 1, invert: false, mouseAim: true, tilt: false, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, units: 'aviation', keys: {} },
-  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, upgrades: [] },
+  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 } },
 };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
 class Store {
-  constructor() { const d = read(); this.settings = { ...DEFAULTS.settings, ...d.settings }; this.progress = { ...structuredClone(DEFAULTS.progress), ...d.progress }; this.fns = new Set(); }
+  constructor() { const d = read(); this.settings = { ...DEFAULTS.settings, ...d.settings }; const P = structuredClone(DEFAULTS.progress), Q = d.progress || {}; this.progress = { ...P, ...Q, hangar: { ...P.hangar, ...Q.hangar }, roam: { ...P.roam, ...Q.roam } }; this.fns = new Set(); }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ settings: this.settings, progress: this.progress })); } catch { /* storage is off: nothing to do */ } }
   set(key, value) { if (this.settings[key] === value) return; this.settings[key] = value; this.save(); for (const f of this.fns) f(key, value, this.settings); }
   onSetting(fn) { this.fns.add(fn); return () => this.fns.delete(fn); }
@@ -18,6 +18,12 @@ class Store {
     const p = this.progress; if (city?.id) p.cities[city.id] = Math.max(p.cities[city.id] ?? 0, +city.integrity || 0); p.unlocked = Math.max(p.unlocked, level + 1); p.best[level] = Math.max(p.best[level] || 0, score | 0);
     p.medals[level] = [...new Set([...(p.medals[level] || []), ...medals.map(m => m.id || m)])]; this.save();
   }
+  // Money for the hangar and points towards the next rank.
+  earn(money, xp = 0) { const p = this.progress; p.hangar.money += Math.max(0, Math.round(money)); p.roam.xp += Math.max(0, Math.round(xp)); this.save(); }
+  buyJet(id, cost) { const h = this.progress.hangar; if (h.owned.includes(id) || h.money < cost) return false; h.money -= cost; h.owned.push(id); h.jet = id; this.save(); return true; }
+  fitJet(id, track, cost) { const h = this.progress.hangar; if (h.money < cost) return false; h.money -= cost; const L = h.levels[id] ||= {}; L[track] = (L[track] | 0) + 1; this.save(); return true; }
+  // The end of a defence. Returns { best, top }: is it the best so far, and what was the best before it.
+  roamDone(r) { const R = this.progress.roam, top = R.best, best = !top || r.score > top.score; if (best) R.best = { score: r.score, wave: r.wave, saved: r.saved, time: r.time, jet: r.jet }; R.run = null; R.runs++; this.earn(r.money, r.score); return { best, top }; }
   forget() { this.progress = structuredClone(DEFAULTS.progress); this.save(); }
 }
 export const store = new Store();
