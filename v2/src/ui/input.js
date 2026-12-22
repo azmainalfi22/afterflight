@@ -164,7 +164,7 @@ export class Input {
   // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, and what is left.
   power(nova, gift, ammo, missiles, flares) {
     const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const full = nova >= 1; if (full !== Q.full) { Q.full = full; u.querySelector('.tb-nova').classList.toggle('wait', !full); } if (gift !== Q.gift) { Q.gift = gift; u.querySelector('.tb-gift').classList.toggle('gone', !gift); }
-    if (ammo !== Q.ammo) { Q.ammo = ammo; u.querySelector('.tb-fire b').textContent = ammo; } if (missiles !== Q.missiles) { Q.missiles = missiles; u.querySelector('.tb-missile b').textContent = missiles; } if (flares !== Q.flares) { Q.flares = flares; u.querySelector('.tb-flare b').textContent = flares; }
+    if (ammo !== Q.ammo) { Q.ammo = ammo; u.querySelector('.tb-fire b').textContent = ammo < 0 ? '\u221e' : ammo; } if (missiles !== Q.missiles) { Q.missiles = missiles; u.querySelector('.tb-missile b').textContent = missiles; } if (flares !== Q.flares) { Q.flares = flares; u.querySelector('.tb-flare b').textContent = flares; }
   }
   // strong and weak 0..1. Phones only have one motor.
   rumble(strong, weak = strong, ms = 120) {
