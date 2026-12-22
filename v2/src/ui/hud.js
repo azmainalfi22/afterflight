@@ -89,7 +89,7 @@ export class Hud {
   // --- the frame ------------------------------------------------------------------------------------------------
   draw(s, dt) {
     const c = this.c, W = this.W, H = this.H, d = this.dpr; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); this.t += dt; this.s = s; const mode = s.mode;
-    this.col = COLOURS[store.settings.hud] || COLOURS.green; this.css = this.cssFor === this.col ? this.css : rgb(this.cssFor = this.col); this.u = UNITS[store.settings.units] || UNITS.aviation; this.calm = store.settings.reducedMotion;
+    this.col = COLOURS[store.settings.hud] || COLOURS.green; this.css = this.cssFor === this.col ? this.css : rgb(this.cssFor = this.col); this.u = UNITS[store.settings.units] || UNITS.aviation; this.calm = store.settings.reducedMotion || store.settings.reduceFlash;
     this.dirty = mode === 'cockpit' ? this.display.tick(s, dt, this.col, this.u) : -1;
     if (this.v0 >= 0 && dt > 0) this.acc += ((s.speed - this.v0) / dt - this.acc) * min(1, dt * 2.5); this.v0 = s.speed;
     if (mode === 'photo') return; this.hurtK = max(s.hurt || 0, this.hurtK - dt * 1.6); this.gk += (clamp(((s.g ?? 1) - 6.2) / 3.2, 0, 1) - this.gk) * min(1, dt * 1.3);

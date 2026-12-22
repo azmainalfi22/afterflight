@@ -97,6 +97,7 @@ export class Input {
     on(this.el, 'contextmenu', e => e.preventDefault());
     on(document, 'pointerlockchange', () => { const l = document.pointerLockElement === this.el; if (this.locked && !l && this.playing && !this.leaving) this.pending.pause = true; this.locked = l; this.leaving = false; if (l) this.refusals = 0; });
     on(document, 'pointerlockerror', () => { if (!this.promised) this.lockRefused = true; });
+    matchMedia('(orientation: portrait)').addEventListener?.('change', e => { if (e.matches && this.playing && this.s.device === 'touch') this.pending.pause = true; });
     on(window, 'gamepadconnected', e => { this.pad.on = true; this.emit('pad', e.gamepad.id); }); on(window, 'gamepaddisconnected', () => { this.pad.on = false; if (this.s.device === 'pad') { this.use('mouse'); if (this.playing) this.pending.pause = true; } });
     on(this.root, 'pointerdown', e => { if (e.pointerType === 'touch' && this.playing) this.use('touch'); }, true);
     this.onTilt = e => this.tilt(e);
@@ -128,7 +129,7 @@ export class Input {
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
     const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${a === 'fire' || a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
-    u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
+    u.innerHTML = `<p class="turn">Turn the phone sideways to fly.</p><div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     let sid = null, ox = 0, oy = 0; const R = 58, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };

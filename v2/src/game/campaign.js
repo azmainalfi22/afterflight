@@ -1,9 +1,12 @@
 // The campaign: five cities and the flights between them, as one continuous sortie.
 // A leg is a list of phases. Each phase can be entered on its own, which is what makes checkpoints and instant restarts work.
 import { Vector3 } from 'three';
-import { Swarm, Fighter, Bomber, Battery } from './enemies.js';
+import { Fighter, Bomber, Battery } from './enemies.js';
+import { Hive } from './swarm.js';
 import { Obsidian } from './boss.js';
 import { FJORD, along } from './routes.js';
+
+export const PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
 
 const H = 'HALE', M = 'MAGPIE', D = Math.PI / 180, v1 = new Vector3(), v2 = new Vector3(), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -21,14 +24,14 @@ export const GATE_RADIUS = 125;
 const SPAN = { sydney: { name: 'Harbour Bridge', a: [-508, -111], b: [-268, -712], top: 50 }, sanfrancisco: { name: 'Golden Gate', a: [-3299, -1403], b: [-3483, -3207], top: 66 }, newyork: { name: 'Brooklyn Bridge', a: [-763, 2476], b: [-396, 2849], top: 40 } };
 
 export class Campaign {
-  constructor(g) { this.g = g; this.leg = null; this.i = 0; this.p = 0; this.t = 0; this.data = {}; this.guard = null; this.waits = []; this.radioT = 0; this.gates = []; this.gate = 0; this.missed = 0; this.legs = LEGS; this.moodT = -1; this.chat = {}; this.swarms = []; }
+  constructor(g) { this.g = g; this.leg = null; this.i = 0; this.p = 0; this.t = 0; this.data = {}; this.city = null; this.waits = []; this.radioT = 0; this.gates = []; this.gate = 0; this.missed = 0; this.legs = LEGS; this.moodT = -1; this.chat = {}; this.swarms = []; }
   region(n, x, z) { return this.g.world.place(n, x, z); }
   get phase() { return this.leg?.phases[this.p]; }
   indexOf(level) { return LEGS.findIndex(l => l.level === level); }
 
   // --- running --------------------------------------------------------------------------------------------------------
   enter(leg, phase = 0, placed = false) {
-    const g = this.g; if (leg !== this.i || !this.leg) this.moodT = -1; this.i = leg; this.leg = LEGS[leg]; this.p = phase; this.t = 0; this.data = {}; this.waits.length = 0; this.swarms.length = 0; const ph = this.phase; this.gates.length = 0; this.gate = 0;
+    const g = this.g; if (leg !== this.i || !this.leg) this.moodT = -1; this.i = leg; this.leg = LEGS[leg]; this.p = phase; this.t = 0; this.data = {}; this.waits.length = 0; if (placed) this.swarms.length = 0; g.clockAt = null; this.clocks = null; const ph = this.phase; this.gates.length = 0; this.gate = 0;
     if (placed) { const q = typeof ph.pose === 'function' ? ph.pose(this, g) : ph.pose, c = q.region ? this.region(q.region, q.x, q.z) : q; g.place(c.x, q.y, c.z, q.hdg * D, q.v || 240); }
     g.objective(ph.title, ph.detail || '', 0, ph.total || 0); ph.enter?.(this, g); this.mood(true);
   }
@@ -37,8 +40,8 @@ export class Campaign {
   onward() { this.enter(this.i + 1, 0); this.g.checkpoint(); }
   update(dt) {
     const g = this.g, ph = this.phase; if (!ph) return; this.t += dt; for (let i = this.waits.length - 1; i >= 0; i--) { const w = this.waits[i]; if ((w.t -= dt) <= 0) { this.waits.splice(i, 1); w.fn(); } }
-    for (const s of this.swarms) { s.clock = (s.clock || 0) + dt; if (s.clock > .055) { s.think(s.clock); s.clock = 0; } }
-    if (this.guard && this.guard.hp <= 0 && !g.over) { g.lose(this.guard.lost); return; }
+    for (let i = this.swarms.length - 1; i >= 0; i--) { const s = this.swarms[i]; s.clock = (s.clock || 0) + dt; if (s.clock > .024) { s.think(s.clock); s.clock = 0; } }
+    if (this.city && this.city.hp <= 0 && !g.over) { g.lose(this.city.lost); return; }
     const r = ph.step?.(this, g, dt); if (g.over) return; if (typeof r === 'string') g.lose(r); else if (r === true) this.next(); this.mood(false);
   }
   after(t, fn) { this.waits.push({ t, fn }); }
@@ -53,16 +56,21 @@ export class Campaign {
   travelled(from, to) { this.g.transit(from, to, this.far()); }
 
   // --- putting things in the world --------------------------------------------------------------------------------------
-  swarm(n, name, x, y, z, hdg, o = {}) { const g = this.g, c = this.region(name, x, z), U = []; for (let i = 0; i < n; i++) { const r = Math.floor(i / 4), s = i % 4 - 1.5, a = hdg * D; U.push(g.spawn('wasp', c.x + Math.cos(a) * s * 34 - Math.sin(a) * r * 40, y + (i % 3) * 16, c.z + Math.sin(a) * s * 34 + Math.cos(a) * r * 40, a, 175)); } const s = new Swarm(g, U, o); this.swarms.push(s); return s; }
   // A pair or more in echelon behind a leader.
   flight(n, kind, name, x, y, z, hdg, skill, o = {}) { const g = this.g, c = name ? this.region(name, x, z) : { x, z }, a = hdg * D, out = []; for (let i = 0; i < n; i++) { const s = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 55, b = Math.ceil(i / 2) * 60, u = g.spawn(kind, c.x + Math.cos(a) * s - Math.sin(a) * b, y + i * 14, c.z + Math.sin(a) * s + Math.cos(a) * b, a, o.v || 250); u.brain = new Fighter(u, g, Array.isArray(skill) ? skill[i] : skill, { leader: i ? out[0] : null, slot: i ? [s, 0, b] : null, home: o.home || null }); if (o.names) u.name = o.names[i]; out.push(u); } return out; }
   // Nearest bit of open land to a point, for things that stand on the ground.
   land(x, z) { const w = this.g.world; for (let r = 0; r < 1400; r += 45) for (let a = 0; a < 6.28; a += r ? 70 / r : 7) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = w.ground(X, Z); if (h > 2 && w.roof(X, Z) - h < 2) return v2.set(X, h, Z); } return v2.set(x, w.ground(x, z), z); }
   battery(kind, x, z, o = {}) { const g = this.g; let y = 0; if (kind === 'sam') { const q = this.land(x, z); x = q.x; z = q.z; y = q.y; } const u = g.spawn(kind, x, y, z, 0, 0); if (o.name) u.name = o.name; u.brain = new Battery(u, g, { ...o, y }); u.prev.copy(u.pos); return u; }
   bomber(name, x, y, z, goal, o = {}) { const g = this.g, c = this.region(name, x, z), t = this.region(name, goal[0], goal[1]), u = g.spawn('anvil', c.x, y, c.z, Math.atan2(t.x - c.x, -(t.z - c.z)), o.speed || 165); u.f.fuel *= .5; u.brain = new Bomber(u, g, { goal: t, alt: y, speed: o.speed || 165, onDrop: o.onDrop, orbit: o.orbit }); return u; }
-  protect(name, lost, hp = 100) { this.guard = { name, lost, hp, max: hp }; this.shown = ''; }
-  harm(n, pos) { const G = this.guard; if (!G || this.g.over) return; const was = G.hp; G.hp = Math.max(0, G.hp - n); this.note(); if (was > 50 && G.hp <= 50) this.g.say(H, `${G.name} is taking a beating, Comet. Get them off it.`); else if (was > 25 && G.hp <= 25) this.g.say(H, `${G.name} won't take much more.`); if (pos && n >= 5) this.g.fx.explosion(pos, 1.6); }
-  note() { const G = this.guard, s = `${G.name} ${Math.round(G.hp)}%`; if (s !== this.shown) { this.shown = s; this.g.objective(null, s); } }
+  // The city in our care. Its integrity only falls when something gets through that the player could see and stop.
+  protect(id, name, spot, lost) { if (this.city) return; this.city = { id, name, people: PEOPLE[id], hp: 100, spot, lost }; this.g.scars.length = 0; }
+  harm(n, pos, why) {
+    const C = this.city, g = this.g; if (!C || g.over) return; const was = C.hp; C.hp = Math.max(0, C.hp - n); g.state.hurtCity = 1; if (pos) { g.fx.explosion(pos, n > 9 ? 4 : 1.3); g.sfx(n > 9 ? 'bigboom' : 'boom', pos, 1.2); g.scar(pos, n > 9 ? 2.2 : 1); g.impact(n > 9 ? 'large' : 'small', n > 9 ? null : pos); } g.play2('cityhit', 'hurt', n > 9 ? .9 : .4);
+    if (was > 75 && C.hp <= 75) g.say(H, why || `${C.spot} has been hit. They are getting through, Comet.`); else if (was > 50 && C.hp <= 50) g.say(H, `${C.name} is at half. People are in the shelters, but the shelters are not endless.`); else if (was > 25 && C.hp <= 25) g.say(H, `${C.name} cannot take much more. Please.`);
+  }
+  // The one clock of a mission. left counts down in the world's own time.
+  clock(title, total, left = total) { const K = this.clocks ||= { title: '', left: 0, total: 1 }; if (K.title !== title) { this.g.play2('alarm', 'warn', .6); this.g.ticked = 0; } K.title = title; K.total = total; K.left = Math.max(0, left); this.g.clockAt = K; return K; }
+  noClock() { this.g.clockAt = null; this.clocks = null; }
   progress(done, total) { this.g.objective(null, null, done, total); }
   // Fly under it: crossing the bridge line between the towers, below the deck.
   under(name, dt) { const s = SPAN[name], p = this.g.player, o = this.region(name, 0, 0), x0 = p.prev.x - o.x, z0 = p.prev.z - o.z, x1 = p.pos.x - o.x + p.vel.x * dt, z1 = p.pos.z - o.z + p.vel.z * dt; if (Math.abs(x1 - s.a[0]) > 4000 || p.pos.y > 400) return false; const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], side = (x, z) => dx * (z - s.a[1]) - dz * (x - s.a[0]), was = this.sideOf ?? side(x0, z0), is = side(x1, z1); this.sideOf = is; if (was * is > 0) return false; const t = ((x1 - s.a[0]) * dx + (z1 - s.a[1]) * dz) / (dx * dx + dz * dz); if (t < .02 || t > .98) return false; return p.pos.y < s.top ? 'under' : 'over'; }
@@ -81,20 +89,18 @@ const LINE = along(FJORD), hdg = (x, z) => Math.atan2(x, -z) / D;
 const outbound = (from, to, x, z, name, say, pose) => ({ id: 'leave', title: `Course for ${name}`, detail: 'Burner is free over open water', pose, enter(c, g) { g.world.travel(from, to); g.waypoint(x, 500, z, name); g.dash = true; c.talk(...say); }, step(c, g) { c.travelled(from, to); return Math.hypot(g.player.pos.x - x, g.player.pos.z - z) < 1900; } });
 
 export const LEGS = [
-  // ===== 1. Sydney =====================================================================================================
-  { id: 'sydney', level: 0, kind: 'mission', region: 'sydney', mood: 'sydney', par: 330, phases: [
-    { id: 'first', title: 'Defend the harbour', total: 8, pose: { region: 'sydney', x: -2300, y: 950, z: 6900, hdg: 15, v: 235 }, enter(c, g) {
-      const b = c.region('sydney', -397, -425); g.cine('flyby', 4.2); c.protect('Harbour Bridge', 'The bridge is gone.'); c.note(); c.data.s = c.swarm(8, 'sydney', 6200, 480, -2500, 285, { goal: v1.set(b.x, 62, b.z).clone(), first: 30, every: 12, guns: .2, radius: 620, onStrike: u => c.harm(9, u.pos) }); g.waypoint(b.x, 300, b.z, 'Harbour');
-      c.talk([H, 'Comet, this is Hale. Eight drones over the harbour, more coming in past the heads.', 3], [M, 'Magpie on your right wing. Sun is coming up, coffee is getting cold.', 5.5], [H, 'They dive on the bridge one at a time. Kill the one that breaks from the flock first.', 7]); },
-      step(c, g, dt) { c.bridge('sydney', dt); c.progress(8 - c.data.s.left, 8); return c.data.s.left === 0; } },
-    { id: 'second', title: 'Second wave', total: 12, pose: { region: 'sydney', x: -900, y: 700, z: 3600, hdg: 10, v: 235 }, enter(c, g) {
-      const o = c.region('sydney', 27, 89); c.guard ||= null; if (!c.guard) c.protect('Harbour Bridge', 'The bridge is gone.'); c.note(); c.data.s = c.swarm(10, 'sydney', 8200, 560, -3600, 290, { goal: v1.set(o.x, 45, o.z).clone(), first: 34, every: 10, guns: .3, onStrike: u => c.harm(8, u.pos) }); c.data.v = c.flight(2, 'viper', 'sydney', 9500, 1500, -5200, 285, 'rookie', { v: 270 }); g.waypoint(o.x, 300, o.z, 'Opera House');
-      c.talk([H, 'Second wave. Ten drones for the Opera House, two Vipers above them.', 1], [H, 'You are cleared for missiles. Hold the nose on a Viper until the tone goes solid.', 5]); },
-      step(c, g, dt) { c.bridge('sydney', dt); const n = c.foes(); c.progress(12 - n, 12); return n === 0; } },
-    { id: 'third', title: 'Third wave', total: 13, pose: { region: 'sydney', x: 1800, y: 800, z: 1500, hdg: 300, v: 235 }, enter(c, g) {
-      const b = c.region('sydney', -397, -425); if (!c.guard) c.protect('Harbour Bridge', 'The bridge is gone.'); c.note(); c.data.s = c.swarm(10, 'sydney', -8800, 520, 600, 85, { goal: v1.set(b.x, 62, b.z).clone(), first: 30, every: 8, guns: .35, onStrike: u => c.harm(9, u.pos) }); c.data.v = c.flight(3, 'viper', 'sydney', -9800, 1600, -1500, 85, ['regular', 'rookie', 'rookie'], { v: 270 }); g.waypoint(b.x, 300, b.z, 'Harbour');
-      c.talk([M, 'More of them, west, up the river. They are not even hiding.', 1], [H, 'Last group. Finish it and Sydney is clear.', 4.5]); },
-      step(c, g, dt) { c.bridge('sydney', dt); const n = c.foes(); c.progress(13 - n, 13); return n === 0; } }] },
+  // ===== 1. Sydney: the hive ===========================================================================================
+  { id: 'sydney', level: 0, kind: 'mission', region: 'sydney', mood: 'sydney', par: 300, gift: 'wingman', phases: [
+    { id: 'first', title: 'Clear the harbour', total: 26, pose: { region: 'sydney', x: -2750, y: 520, z: 2900, hdg: 35, v: 225 }, enter(c, g) {
+      const b = c.region('sydney', -397, -425); c.protect('sydney', 'Sydney', 'The bridge', 'The bridge is gone, and the harbour with it.'); c.data.goal = new Vector3(b.x, 64, b.z); c.data.s = g.swarm({ goal: c.data.goal, first: 26, every: 9, guns: .12, radius: 560, height: 230, onStrike: u => c.struck(u, 2) }); for (let i = 0; i < 3; i++) { const a = i * 2.1; c.data.s.burst(i < 2 ? 9 : 8, b.x + Math.cos(a) * 520, 330 + i * 40, b.z + Math.sin(a) * 520, a + Math.PI, 24, 150); } g.waypoint(b.x, 280, b.z, 'Harbour Bridge');
+      c.talk([H, 'Comet, this is Hale. Twenty-six drones over the harbour, and a whole city waking up under them.', .8], [H, 'Tap the blaster for bolts. Hold it, let go, and it goes through a line of them.', 5.5], [H, 'When one breaks from the flock it is diving on the bridge. Take that one first.', 6]); },
+      step(c, g, dt) { c.bridge('sydney', dt); const n = c.data.s.left; c.progress(26 - n, 26); return n <= 2; } },
+    { id: 'hive', title: 'Break the hive', detail: 'Put a charged lance into an open bay', total: 3, pose: { region: 'sydney', x: -900, y: 420, z: 1900, hdg: 50, v: 230 }, enter(c, g) {
+      const b = c.region('sydney', -397, -425), at = c.region('sydney', 9000, -3300); c.protect('sydney', 'Sydney', 'The bridge', 'The bridge is gone, and the harbour with it.'); const goal = c.data.goal = new Vector3(b.x, 64, b.z), S = c.data.s = g.swarm({ goal, first: 30, every: 8, guns: .15, radius: 640, height: 250, onStrike: u => c.struck(u, 2) }); S.burst(12, at.x - 900, 470, at.z + 300, 290 * D, 26, 180); S.burst(10, b.x + 900, 420, b.z - 700, 200 * D, 24, 160);
+      const u = c.data.u = g.spawn('hive', at.x, 430, at.z, 0, 0); u.brain = new Hive(u, g, { goal, speed: 58, alt: 430, swarm: S, most: 42, heading: Math.atan2(b.x - at.x, -(b.z - at.z)), onArrive: () => { c.harm(30, goal, 'The hive is over the bridge! Bring it down!'); c.data.over = 9; } }); c.data.eta = u.brain.eta; g.nova.drop(v1.set(b.x + 9, 25, b.z + 13), 'nova', null).life = 1e9; g.nova.fill = Math.max(g.nova.fill, .3);
+      g.cine('enemy', 4, u); c.talk([H, 'Something big, coming in low over the heads. That is a hive. It builds them as it flies.', .6], [H, 'It has to open a bay to launch. When a bay glows, put a full lance in it.', 6.5], [H, 'There is a Nova core under the bridge. Yes, under. If you are quick.', 8]); },
+      step(c, g, dt) { c.bridge('sydney', dt); const u = c.data.u, B = u.brain; if (!u.alive) { c.noClock(); c.data.done = (c.data.done || 0) + dt; g.waypoint(null); return c.data.done > 5; } c.progress(B.bays.filter(p => p.dead).length, 3); g.waypoint(u.pos.x, u.pos.y, u.pos.z, 'Hive'); if (!B.arrived) { const left = B.eta; c.clock('Hive reaches the bridge', c.data.eta, left); if (left < 60 && !c.data.s60) { c.data.s60 = true; g.say(H, 'One minute until it is over the bridge.'); } if (left < 20 && !c.data.s20) { c.data.s20 = true; g.say(H, 'Twenty seconds, Comet!'); } } else if ((c.data.over -= dt) < 0) { c.data.over = 11; v1.copy(c.data.goal); v1.x += (g.rnd() - .5) * 300; v1.z += (g.rnd() - .5) * 500; v1.y = g.world.roof(v1.x, v1.z); c.harm(8, v1); } } }],
+    epilogue(c, g) { const C = c.city; c.talk([H, 'It is coming down. All of them are coming down.', .8], [H, C.hp > 80 ? 'Sydney is standing. Every light still on. Five and a half million people just had breakfast because of you.' : 'Sydney is hurt, but it is standing. They are coming out of the shelters now, looking up.', 5], [M, 'Comet? Magpie. I was told to stay on the ground. I did not. Mind if I fly with you?', 11]); c.after(10, () => { if (g.over === 'win') g.wing('back'); }); } },
 
   // ===== the fjord ======================================================================================================
   { id: 'fjord', level: 1, kind: 'transit', region: 'spine', from: 'sydney', to: 'melbourne', moods: ['sydney', ['morning', .10, .36], ['melbourne', .66, .92]], route: [[-44000, 0], [-19000, 200], [-12500, 3700], [-7600, 6700], [-2800, 11500], [-1500, 19000], [0, 31000], [0, 41000]], phases: [
@@ -172,6 +178,9 @@ export const LEGS = [
     step(c, g, dt) { const B = c.data.b.brain; c.rocks(dt, 3.4 - n * .5); if (n === 0) c.progress(B.turrets.filter(p => p.dead).length, B.need); if (n === 1) c.progress(B.bays.filter(p => p.dead).length, B.bays.length); return n < 2 ? B.phase > n : !c.data.b.alive; } })) },
 ];
 Object.assign(Campaign.prototype, {
+  // A drone got through.
+  struck(u, n) { const g = this.g; v1.copy(u.pos); g.weapons.h.onKill(u, null, 'strike', u.pos); u.hp = 0; u.alive = false; u.gone = true; this.harm(n, v1); },
+  navyStrike() { const g = this.g, L = g.units.filter(u => u.team === 1 && u.alive && !u.k.small && !u.boss).slice(0, 4); g.say(H, 'Navy, this is Hale. Everything you have, on my mark. Mark.'); let k = 0; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.boss || k >= 14) continue; k++; this.after(2.5 + k * .16, () => { if (!u.alive) return; v1.copy(u.pos); g.fx.explosion(v1, u.k.small ? .8 : 2.6); g.sfx('bigboom', v1, .8); g.weapons.damage(u, g.player, u.k.small ? 50 : 260, v2.copy(v1), 'navy', 0); }); } },
   bombs(u) { const g = this.g; g.say(H, `${u.name} is over the city. Bombs away. Damn it.`); const f = u.fwd; for (let i = 0; i < 7; i++) this.after(4 + i * .28, () => { v1.set(u.pos.x - f.x * (500 - i * 90) + (g.rnd() - .5) * 160, 0, u.pos.z - f.z * (500 - i * 90) + (g.rnd() - .5) * 160); v1.y = g.world.roof(v1.x, v1.z); g.fx.explosion(v1, 2.2); g.sfx('bigboom', v1, .9); }); this.after(5, () => this.harm(50)); },
   ships() { const g = this.g; if (this.shipsNow?.[0] && g.units.includes(this.shipsNow[0])) return; const R = (l) => l.map(([x, z]) => { const p = this.region('sanfrancisco', x, z); return [p.x, p.z]; }), A = R([[-900, -4300], [2600, -5000], [2300, -6200], [2600, -5000]]), B = R([[3600, -6400], [8000, -6600], [8600, -5400], [4200, -5200]]); this.shipsNow = [this.battery('destroyer', A[0][0], A[0][1], { route: A, speed: 11, heading: 1.4, range: 8000, pause: 10 }), this.battery('destroyer', B[0][0], B[0][1], { route: B, speed: 11, heading: 1.6, range: 8000, pause: 12 })]; this.shipsNow[0].name = 'Destroyer 1'; this.shipsNow[1].name = 'Destroyer 2'; },
   // Meteors: they fall across the player's way, never straight out of nowhere.
