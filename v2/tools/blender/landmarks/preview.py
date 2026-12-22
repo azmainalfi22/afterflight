@@ -23,6 +23,7 @@ def build(kit, keep, tex):
             if 'color' in T: x = nt.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; nt.links.new(col, x.inputs[6]); nt.links.new(img('color', 0), x.inputs[7]); col = x.outputs[2]
             if 'orm' in T: sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(img('orm', 1), sp.inputs[0]); nt.links.new(sp.outputs[1], b.inputs['Roughness']); nt.links.new(sp.outputs[2], b.inputs['Metallic'])
             if 'normal' in T: nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs[0].default_value = m.get('bump', 1); nt.links.new(img('normal', 1), nm.inputs[1]); nt.links.new(nm.outputs[0], b.inputs['Normal'])
+        o = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); x, ge, tr = [nt.nodes.new('ShaderNode' + t) for t in ('MixShader', 'NewGeometry', 'BsdfTransparent')]; nt.links.new(ge.outputs['Backfacing'], x.inputs[0]); nt.links.new(b.outputs[0], x.inputs[1]); nt.links.new(tr.outputs[0], x.inputs[2]); nt.links.new(x.outputs[0], o.inputs[0])       # the game draws front faces only, so must these pictures
         nt.links.new(col, b.inputs['Base Color']); me.materials.append(bm); s.collection.objects.link(bpy.data.objects.new(name, me))
     return s
 

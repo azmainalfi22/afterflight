@@ -48,7 +48,8 @@ export class Engine {
     this.pComp = new Pass(ATMO + AERIAL + RAY + /* glsl */`uniform sampler2D uScene, uDepth, uCloud, uCloudD, uRays; uniform vec2 uNF, uRes, uSun; uniform float uRayAmt, uRain, uMist; out vec4 o;
       void main(){ vec4 c = texture(uScene, vUv); float z = texture(uDepth, vUv).r; vec3 rv = rayAt(vUv); float k = length(rv) / length((uRay[0] + uRay[3]) * .5); float dist = z >= 1. ? 1e9 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)) * k; vec3 col = c.rgb;
         if (z < 1.){ vec4 a = aerial(vUv, dist * .001); col = col * a.a + a.rgb; }
-        vec4 cl = texture(uCloud, vUv); float cd = texture(uCloudD, vUv).r, m = z >= 1. ? 1. : smoothstep(cd * .55, cd * 1.05, dist); col = col * mix(1., cl.a, m) + cl.rgb * m;
+        vec4 cl = texture(uCloud, vUv); float cd = texture(uCloudD, vUv).r; if (dist < 1500.){ ivec2 n = textureSize(uCloudD, 0) - 1, q = ivec2(floor(vUv * vec2(n + 1) - .5)); for (int i = 0; i < 4; i++) cd = max(cd, texelFetch(uCloudD, clamp(q + ivec2(i & 1, i >> 1), ivec2(0), n), 0).r); }   // near things: never blend in a cloud that lies behind them
+        float m = z >= 1. ? 1. : smoothstep(cd * .55, cd * 1.05, dist); col = col * mix(1., cl.a, m) + cl.rgb * m;
         if (uMist > 0.){ float f = (1. - exp(-min(dist, 60000.) * uMist)); vec3 mc = (ambientSide() * .5 + ambientUp() * .5) / PI * .9; col = mix(col, mc, f); }
         vec3 sc = sunAtAlt(uCamPos.y); col += sc * texture(uRays, vUv).r * uRayAmt * .05;
         o = vec4(max(col, 0.), 1.); }`, { ...S, uScene: { value: null }, uRays: { value: null }, uSun: this.pRays.u.uSun, uRayAmt: { value: 0 }, uRain: { value: 0 }, uMist: { value: 0 } });
@@ -112,8 +113,15 @@ export class Engine {
     const old = this.envRT; this.envRT = this.pmrem.fromScene(this.envScene, 0, .1, 100); this.scene.environment = this.envRT.texture; this.overlay.environment = this.envRT.texture; old?.dispose(); this.envDirty = false; this.envAlt = U.uCamPos.value.y;
   }
 
+  // A knock to the pilot's head. Knocks add up, are squared so small ones stay small, and die away in real time.
+  shake(amount) { this.trauma = Math.min(1, (this.trauma || 0) + Math.max(0, amount)); }
+  jolt(c) {
+    const now = performance.now() / 1000, dt = Math.min(.1, now - (this.joltAt || now)), k = this.shakeK ?? 1; this.joltAt = now; this.trauma = Math.max(0, (this.trauma || 0) - dt * 1.25);
+    const a = (this.trauma * this.trauma + .05 * (this.rumble || 0)) * k; if (a < 1e-4) return; const t = now * 9, s = Math.sin, e = (this.eul ||= new THREE.Euler()); e.set(.024 * a * (s(t * 2.3) + .6 * s(t * 5.1 + 1)), .019 * a * (s(t * 1.9 + 2) + .6 * s(t * 4.7)), .034 * a * (s(t * 1.3 + 4) + .4 * s(t * 3.9)));
+    c.quaternion.multiply((this.eq ||= new THREE.Quaternion()).setFromEuler(e));
+  }
   render(dt, focus) {
-    const r = this.r, c = this.camera, S = this.shared; c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far);
+    const r = this.r, c = this.camera, S = this.shared, level = (this.level ||= new THREE.Quaternion()).copy(c.quaternion); this.jolt(c); c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far);
     for (let i = 0; i < 4; i++) this.rays[i].set(i & 1 ? 1 : -1, i > 1 ? 1 : -1, .5).unproject(c).sub(c.position); { const f = this.rays[0].clone().add(this.rays[3]).multiplyScalar(.5).length(); this.rays.forEach(v => v.divideScalar(f)); }
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.frame === 0) this.prevVP.copy(this.vp);
     const w = this.clouds.u.uWind.value; w.x += this.wind[0] * dt; w.y += this.wind[1] * dt;
@@ -131,6 +139,6 @@ export class Engine {
     for (let i = 5; i > 0; i--) { this.pUp.u.uT.value = this.bloom[i].texture; this.pUp.u.uPx.value.set(1 / this.bloom[i].width, 1 / this.bloom[i].height); this.pUp.render(r, this.bloom[i - 1]); }
     const p = this.pFinal.u, l = this.look; p.uT.value = this.compRT.texture; p.uBloom.value = this.bloom[0].texture; p.uLum.value = b.texture; p.uLook.value.set(l.exposure, l.contrast, l.sat, l.vignette); p.uTint.value.copy(l.tint); p.uLift.value.copy(l.lift); p.uBloomK.value = l.bloom / 3; p.uEV.value.fromArray(l.ev || [.02, 60]); p.uPrevVP.value.copy(this.prevVP); p.uMB.value = this.noBlur ? 0 : this.q.mb; p.uFxP.value.w = Math.min(1, dt > 0 ? .011 / dt : 0); p.uSunV.value = edge; p.uRainK.value = this.rain;
     this.pFinal.render(r, this.ldr); this.pFxaa.u.uT.value = this.ldr.texture; this.pFxaa.u.uPx.value.set(1 / this.W, 1 / this.H); this.pFxaa.render(r, null);
-    this.prevVP.copy(this.vp); this.frame++; r.info.reset();
+    this.prevVP.copy(this.vp); this.frame++; r.info.reset(); c.quaternion.copy(level);
   }
 }

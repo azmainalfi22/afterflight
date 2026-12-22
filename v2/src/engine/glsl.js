@@ -134,7 +134,7 @@ uniform vec4 uLightP[8], uLightC[8];
 vec3 pointLights(vec3 p, vec3 n){
   vec3 s = vec3(0);
   for (int i = 0; i < 8; i++){ if (uLightC[i].w <= 0.) continue; vec3 d = uLightP[i].xyz - p; float q = dot(d, d), r = uLightP[i].w; if (q > r * r) continue;
-    float a = 1. - q / (r * r); s += uLightC[i].rgb * uLightC[i].w * a * a / (1. + q / (r * r * .02)) * saturate(dot(n, d) / sqrt(q + 1.) * .8 + .2); }
+    float a = 1. - q / (r * r); s += uLightC[i].rgb * a * a / (q + uLightC[i].w) * saturate(dot(n, d) / sqrt(q + 1.) * .8 + .2); }
   return s;
 }
 `;
