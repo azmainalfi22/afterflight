@@ -111,7 +111,7 @@ export class Flight {
     if (el > 1e-5) { ex /= el; ey /= el; ez /= el; } else { ex = this.up.x; ey = this.up.y; ez = this.up.z; }
     const rate = Math.min(e * (path ? 1.9 : 2.6) * c.gain, 1.4), lat = ex * rightN.x + ey * rightN.y + ez * rightN.z, ver = ex * liftN.x + ey * liftN.y + ez * liftN.z;
     // small sideways errors are cleaned up with the rudder, larger ones by banking
-    const fine = path ? 0 : 1 - smooth(1 * D2R, 6 * D2R, e), k = V * rate / G;
+    const fine = path ? 0 : 1 - smooth(1 * D2R, 6 * D2R, e), most = .96 * Math.min(this.gAvail, this.spec.gMax, c.gLimit), k = Math.min(V * rate / G, Math.sqrt(Math.max(.2, most * most - liftN.y * liftN.y)));   // keep back enough lift to carry the weight
     const nr = lat * k * lerp(1, .3, fine) + rightN.y, nu = ver * k + liftN.y, far = smooth(22 * D2R, 48 * D2R, e), nue = lerp(Math.max(nu, .3), nu, far), need = Math.hypot(nr, nue);
     const bank = Math.atan2(nr, nue); this.cmdRoll = clamp(bank * 3.6 * sat(need * 2), -9, 9);
     this.cmdN = Math.abs(bank) > 1.2 && far > .5 ? Math.max(nu, g0) : nu; this.cmdBeta = -clamp(lat * e * 1.2, -.05, .05) * fine; this.cmdYaw = lat * e * 2.4 * fine;
@@ -168,7 +168,7 @@ export class Flight {
     const da = .01, slope = (this.lift(al + da, M) - this.lift(al - da, M)) / (2 * da) * qS / W + T / W, wPath = G / Vt * (nl - g0);
     let aCmd = gasN > 1 ? clamp(this.nCmd * .02, -.1, .2) * (1 - this.thin * .5) : al + clamp((this.nCmd - nl) / Math.max(slope, 1.2), -.16, .16);
     if (free && c.pitch > .8) aCmd = aLim; aCmd = clamp(aCmd, -12 * D2R, aLim);
-    const qCmd = wPath + 3.6 * (aCmd - al);
+    const qCmd = wPath + 3.6 * (aCmd - al) + Math.tan(clamp(be, -.4, .4)) * (this.p * ca + this.r * sa);   // rolling with sideslip trades angle of attack for it: cancel that
     const sideAcc = fR / m - G * R.y, cb = Math.max(.35, ca), rCmd = clamp((this.p * sa + sideAcc / Vt - 1.6 * (bWant - be)) / cb, -1.2, 1.2) + yawFF, pCmd = this.psCmd * ca;
     const rx = this.psCmd * sa + rCmd * ca * ca;                                             // roll about the flight path, not the nose
     const dp = 8.5 * (pCmd - this.p), dq = 7 * (qCmd - this.q), drr = 5 * (rx - this.r);
