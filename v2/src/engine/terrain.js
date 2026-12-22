@@ -90,13 +90,16 @@ export class Terrain {
     const G = 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) p.push(i, 0, j);
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const a = j * (G + 1) + i, b = a + 1, c = a + G + 1, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
+    // Skirts: every patch hangs a curtain from its rim, so no pixel-wide gap opens between two levels of detail.
+    const rim = []; for (let i = 0; i < G; i++) rim.push(i); for (let j = 0; j < G; j++) rim.push(j * (G + 1) + G); for (let i = G; i > 0; i--) rim.push(G * (G + 1) + i); for (let j = G; j > 0; j--) rim.push(j * (G + 1));
+    const base = p.length / 3; for (const v of rim) p.push(p[v * 3], 1, p[v * 3 + 2]); rim.forEach((a, i) => { const n = (i + 1) % rim.length, b = rim[n], c = base + i, d = base + n; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); });
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(900 * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.inst); this.geo = g;
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) } },
       vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; out vec3 vW; out vec2 vP; out float vH;
-        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x, 0., xz.y) - vec3(uCamPos.x, 0., uCamPos.z)), k = smoothstep(aNode.w * .62, aNode.w * .96, d);
-          xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * .62, aNode.w * .96, d);
+          xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K - position.y * cell * 1.5, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
       fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`in vec3 vW; in vec2 vP; in float vH; out vec4 o;
         void main(){
           vec3 rg = regionUV(vP); if (rg.z < 0.) discard; vec2 uv = rg.xy; if (uReg[int(rg.z)].z > .5){ o = vec4(cityGround(vW, vP, vH, uv), 1.); return; } vec4 nt = texture(uNormalTex, uv); vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); float ny = N.y;
