@@ -10,7 +10,7 @@ uniform sampler2D uNoise2D; uniform float uSnow, uWet;
 float forestAt(vec2 xz, float h, float ny){
   vec3 r = regionUV(xz); if (r.z >= 0. && uReg[int(r.z)].z > .5){                  // city: parks, woods, and street trees where the map has gardens
     vec4 m = cityMap(xz); vec3 x = textureLod(uAuxTex, r.xy, 0.).rgb; float n = texture(uNoise2D, xz / 700.).g; if (m.a > .5 && (m.r > .12 || m.b > .3)) return 0.;
-    return saturate(max(x.b, max(m.g * m.a, x.g * .8) * smoothstep(.42, .62, n) * .8) + (1. - x.r) * (1. - x.g) * .6 * smoothstep(.4, .6, n) + .05) * smoothstep(2.4, 4., h); }
+    return saturate(max(x.b, max(m.g * m.a, x.g * .8) * smoothstep(.42, .62, n) * .8) + (1. - x.r) * (1. - x.g) * smoothstep(.5, .62, texture(uNoise2D, xz / 1700. + .4).r * .6 + n * .4)) * smoothstep(2.4, 4., h); }
   float n = texture(uNoise2D, xz / 2300.).r * .6 + texture(uNoise2D, xz / 510.).g * .4;
   return smoothstep(.47, .58, n + smoothstep(.72, .9, ny) * .10 - .03) * smoothstep(5., 16., h) * smoothstep(uSnow * .92, uSnow * .62, h + (n - .5) * 700.) * smoothstep(.46, .62, ny);
 }
@@ -42,8 +42,8 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   if (uWet > 0. || water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); vec3 s = skyColor(Rf); if (water > .5) col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., s, F); else col = mix(col, s, F * uWet * (.25 + .6 * road)); }
   if (uNight > 0.){                        // sodium and LED street light, pooled at the lamps up close, a glow from afar
     vec2 g = P / 27.; vec2 gi = floor(g), gf = fract(g) - .5 - (hash22(gi) - .5) * .5; float gp = fwidth(g.x) + fwidth(g.y), pool = mix(exp(-dot(gf, gf) * 14.) * 1.7, .38, smoothstep(.2, 1., gp)), hue = hash12(floor(P / 400.));
-    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.55 + 1.1 * smoothstep(.62, .95, m.r)), m.a); col += lamp * r * pool * 1.5 * uNight;
-    float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * 60.); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 5., .16, smoothstep(.15, .8, gp)) * uNight * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
+    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3); col += lamp * r * pool * .62 * nk;
+    float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * 60.); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 3., .055, smoothstep(.15, .8, gp)) * nk * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
   return col;
 }
 `;

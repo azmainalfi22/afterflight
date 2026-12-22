@@ -42,15 +42,16 @@ class Mesh16 {                                              // 8 x int16 per ver
 function buildings(d, ground, skip) {
   const { bH, bN, bP } = d.a, cells = new Map(); let b = 0, left = bH[3], pts = [], holes = [], cx = 0, cz = 0;
   const [x0, z0, x1, z1] = d.meta.core, GW = 2048, roofC = new OffscreenCanvas(GW, GW), g = roofC.getContext('2d', { alpha: false, willReadFrequently: true }); g.setTransform(GW / (x1 - x0), 0, 0, GW / (z1 - z0), -x0 * GW / (x1 - x0), -z0 * GW / (z1 - z0)); g.globalCompositeOperation = 'lighten';
+  // sites of hand-made bridges: leave out the map's own version
+  const near = (x, z) => skip.some(s => { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = dx * dx + dz * dz, t = Math.max(-.02, Math.min(1.02, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / l)); return Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t) < s.width * .5 + 26; });
   const done = () => {
+    if (near(cx, cz) && bH[b * 4 + 1] - bH[b * 4] > 120) { pts = []; holes = []; left = bH[++b * 4 + 3]; return; }
     const lo = bH[b * 4] / 10, hi = bH[b * 4 + 1] / 10, st = bH[b * 4 + 2], k = Math.floor(cx / CHUNK) + ',' + Math.floor(cz / CHUNK); let c = cells.get(k); if (!c) cells.set(k, c = { x: (Math.floor(cx / CHUNK) + .5) * CHUNK, z: (Math.floor(cz / CHUNK) + .5) * CHUNK, big: [], small: [] });
     const v = Math.min(255, Math.ceil(hi / 2.2)); g.fillStyle = `rgb(${v},0,0)`; g.beginPath(); const S = [0, ...holes, pts.length / 2]; for (let r = 0; r < S.length - 1; r++) { g.moveTo(pts[S[r] * 2], pts[S[r] * 2 + 1]); for (let i = S[r] + 1; i < S[r + 1]; i++) g.lineTo(pts[i * 2], pts[i * 2 + 1]); g.closePath(); } g.fill('evenodd');
     (hi - lo > 17 || (st === 3 && pts.length < 60) ? c.big : c.small).push([pts, holes, lo, hi, st, cx, cz]); pts = []; holes = []; left = bH[++b * 4 + 3];
   };
   rings(bN, bP, (r, xy) => { if (pts.length) holes.push(pts.length / 2); else { cx = cz = 0; for (let i = 0; i < xy.length; i += 2) { cx += xy[i]; cz += xy[i + 1]; } cx /= xy.length / 2; cz /= xy.length / 2; } for (const v of xy) pts.push(v); if (--left === 0) done(); });
 
-  // the map's own bridges, as decks on piers
-  const near = (x, z) => skip.some(s => { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = dx * dx + dz * dz, t = Math.max(-.02, Math.min(1.02, ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / l)); return Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t) < s.width * .5 + 26; });
   rings(d.a.gN, d.a.gP, (r, xy) => {
     let L = 0; const n = xy.length / 2; for (let i = 1; i < n; i++) L += Math.hypot(xy[i * 2] - xy[i * 2 - 2], xy[i * 2 + 1] - xy[i * 2 - 1]); const m = (n >> 1) * 2, w = [5, 9, 13, 18, 7][d.a.gH[r]] / 2; if (near((xy[0] + xy[xy.length - 2]) / 2, (xy[1] + xy[xy.length - 1]) / 2) || near(xy[m], xy[m + 1])) return;
     const ya = Math.max(3, ground(xy[0], xy[1])) + 1.2, yb = Math.max(3, ground(xy[n * 2 - 2], xy[n * 2 - 1])) + 1.2, rise = Math.min(24, L * .035), k = Math.floor(xy[m] / CHUNK) + ',' + Math.floor(xy[m + 1] / CHUNK); let c = cells.get(k); if (!c) return; const at = (s) => ya + (yb - ya) * s + rise * Math.sin(Math.PI * s); let s = 0;

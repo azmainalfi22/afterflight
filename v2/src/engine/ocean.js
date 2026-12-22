@@ -63,7 +63,7 @@ export class Ocean {
           D += textureLod(uD[0], xz / uL[0], max(0., log2(cell / uL[0] * 256.))).xyz * smoothstep(9000., 2500., r);
           D += textureLod(uD[1], xz / uL[1], max(0., log2(cell / uL[1] * 256.))).xyz * smoothstep(2200., 700., r);
           D += textureLod(uD[2], xz / uL[2], max(0., log2(cell / uL[2] * 256.))).xyz * smoothstep(420., 120., r);
-          vec3 rg = regionUV(xz); float hb = heightAt(xz); D *= rg.z >= 0. && uReg[int(rg.z)].z > .5 ? mix(.22, 1., smoothstep(-6., -34., hb)) : smoothstep(-.5, -14., hb); vec3 p = vec3(xz.x, 0., xz.y) + D; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vW = p; vDist = r;
+          vec3 rg = regionUV(xz); float hb = heightAt(xz); D *= rg.z >= 0. && uReg[int(rg.z)].z > .5 ? mix(.12, 1., smoothstep(-18., -58., hb)) : smoothstep(-.5, -14., hb); vec3 p = vec3(xz.x, 0., xz.y) + D; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vW = p; vDist = r;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
       fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`uniform sampler2D uS[3], uNoise2D; uniform float uL[3], uFoam; uniform vec3 uDeep; uniform vec4 uWakes[6]; in vec3 vW; in vec2 vP; in float vDist; out vec4 o;
         void main(){
@@ -71,7 +71,7 @@ export class Ocean {
           vec4 a = texture(uS[0], vP / uL[0]), b = texture(uS[1], vP / uL[1]), c = texture(uS[2], vP / uL[2]);
           float gust = texture(uNoise2D, vP / 9200. + uTime * .0006).r * .6 + texture(uNoise2D, vP / 2900. - uTime * .001).g * .4; gust = mix(.62, 1.25, smoothstep(.3, .72, gust));
           vec2 sl = a.xy + b.xy * gust + c.xy * gust; float var = max(0., a.z - dot(a.xy, a.xy)) + (max(0., b.z - dot(b.xy, b.xy)) + max(0., c.z - dot(c.xy, c.xy))) * gust * gust + .0009;
-          vec3 rg = regionUV(vP); bool town = rg.z >= 0. && uReg[int(rg.z)].z > .5; float h = heightAt(vP), depth = max(town ? 7. : 0., -h), calm = town ? mix(.55, 1., smoothstep(6., 34., depth)) : smoothstep(0., 12., depth); sl *= mix(.35, 1., calm);
+          vec3 rg = regionUV(vP); bool town = rg.z >= 0. && uReg[int(rg.z)].z > .5; float h = heightAt(vP), depth = max(town ? 7. : 0., -h), calm = town ? mix(.34, 1., smoothstep(16., 58., depth)) : smoothstep(0., 12., depth); sl *= mix(.35, 1., calm);
           vec3 N = normalize(vec3(-sl.x, 1., -sl.y)); float nv = dot(N, V); if (nv < .03){ N = normalize(N + V * (.03 - nv)); nv = max(dot(N, V), .02); }
           float sg = sqrt(var), F = .02 + .98 * pow(1. - nv, 5. * exp(-2.69 * sg)) / (1. + 22.7 * pow(sg, 1.5));
           vec3 R = reflect(-V, N); R.y = abs(R.y) + sg * .32; R = normalize(R); vec3 sky = skyColor(R);
@@ -95,7 +95,7 @@ export class Ocean {
             if (al > -90. && al < 1500.){ float ww = 9. + max(al, 0.) * .055, e = smoothstep(ww, ww * .5, ac) * exp(-max(al, 0.) / 420.), v = smoothstep(7., 0., abs(ac - max(al, 0.) * .3 - 8.)) * exp(-max(al, 0.) / 500.) * step(-60., al); foam = max(foam, (e + v * .8) * w.w * smoothstep(.15, .6, fn + e * .35)); } }
           foam *= smoothstep(26000., 6000., dist); col = mix(col, vec3(.86) * (sunC * max(uSunDir.y, .05) + amb) / PI, saturate(foam) * .92);
           if (uNight > 0. && town){                         // shore lights smeared down the swell
-            vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * .8 * smoothstep(.32, .02, R.y); }
+            vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * .30 * smoothstep(.32, .02, R.y); }
           col += pointLights(vW, normalize(mix(vec3(0, 1, 0), H, .5))) * .06; o = vec4(col, 1.);
         }`,
     });
