@@ -18,7 +18,7 @@ def bays(hx, hz, cx=0., px=0., cz=0., pz=0.):
 def empire(k):
     x, z = k.site.at(40.74844, -73.98566); g = k.site.h(x, z) - .6
     with k.at((x, g, z), frame(GRID)), k.named('empire'):
-        k.site_(0, 0, 70)
+        k.site_(0, 0, 70); k.point('empire', (0, 250, 0))
         for p, a, b, st in ((bays(64.6, 28.5), -4, 25, 12), (bays(47, 25.5, 30, 1.5, 7, 3), 25, 76, 14), (bays(42, 23.8, 27, 1.4, 7, 3), 76, 98, 12), (bays(35.5, 22.6, 23, 1.3, 6, 3), 98, 112, 12), (bays(28.6, 20.2, 16.5, 1.8, 5.4, 3), 112, 269, 12), (bays(26.2, 18.6, 14.5, 1.6, 5, 2.6), 269, 295, 7), (bays(22.6, 16.4, 12, 1.4, 4.4, 2), 295, 309, 6), (bays(18.6, 13.4), 309, 320, 6)): k.prism('empire', p, a, b, step=st, col=LIME, topmat='concrete', topcol='#9c968a')
         for p, y in ((bays(47, 25.5), 76), (bays(28.6, 20.2), 269), (bays(26.2, 18.6), 295), (bays(22.6, 16.4), 309), (bays(18.6, 13.4), 320)): k.prism('concrete', np.array(p) * 1.004, y - 1.2, y + 1.1, col='#ddd5c4', topcol='#a39c8f')
         for s in (-1, 1):                                                              # stepped shoulders of the lower tower
@@ -44,7 +44,7 @@ def empire(k):
 def chrysler(k):
     x, z = k.site.at(40.75162, -73.97548); g = k.site.h(x, z) - .6; DARK = '#8d8b88'
     with k.at((x, g, z), frame(GRID)), k.named('chrysler'):
-        k.site_(0, 0, 40)
+        k.site_(0, 0, 40); k.point('chrysler', (0, 230, 0))
         for hx, hz, a, b, st in ((30, 26, -4, 18, 12), (28, 24.5, 18, 62, 14), (24, 22, 62, 78, 12), (20.5, 20, 78, 96, 12), (17.6, 17.6, 96, 226, 13), (16.4, 16.4, 226, 236, 6)): k.prism('empire', bays(hx, hz, hx * .52, .9, hz * .52, -.9) if a >= 96 and b < 230 else bays(hx, hz), a, b, step=st, col=BRICK, topmat='concrete', topcol='#85827c')
         for y, h in ((96, 17.8), (112, 17.75), (222, 17.8)): k.prism('paint', bays(h, h, h * .52, .95, h * .52, -.95), y, y + 1.5, col=DARK, topcol=DARK)
         for a in (-1, 1):
@@ -105,7 +105,7 @@ def times_square(k):
     with k.at((x, k.site.h(x, z), z), frame(26)):                                         # the red glass steps
         for i in range(9): k.box('glowbar', (-8 + i * 1.3, -1, -6), (-6.7 + i * 1.3, 1 + i * .62, 6), col=(.22, .012, .006), faces='xYzZ')
         for s_ in range(-5, 6, 2): k.lamp([[s_, 1.2, 7.5]], '#ff5a3c', .3, 24)
-    print('   times square:', cell, 'screens'); return cell
+    k.point('timessquare', (365, 60, -3080)); print('   times square:', cell, 'screens'); return cell
 
 def build(k):
     k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0)

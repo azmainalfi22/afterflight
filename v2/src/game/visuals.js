@@ -49,7 +49,7 @@ export class Visuals {
   drop(u) { const l = this.used.get(u); if (!l) return; l.rest(); this.used.delete(u); (this.shelf[l.kind] ||= []).push(l); u.look = null; }
   clear() { this.burning.clear(); this.wet = this.wisp = 0; for (const u of [...this.used.keys()]) this.drop(u); for (const b of this.g.nova.bolts) b.tr = -1; if (this.gates) this.gates.count = 0; }
   // Back to the menu: nothing of the fight may stay in the sky behind it.
-  hideAll() { this.clear(); for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const b of this.g.nova.bolts) b.tr = -1; }
+  hideAll() { this.clear(); if (this.far) this.far.visible = false; for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const b of this.g.nova.bolts) b.tr = -1; }
 
   update(a, dt) {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
@@ -73,7 +73,7 @@ export class Visuals {
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
-    S.near.end(); S.far?.end(); this.bolts(a, dt); this.stepGates(dt); this.charging(); this.sky(); this.fires(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
+    S.near.end(); S.far?.end(); this.omen(dt); this.bolts(a, dt); this.stepGates(dt); this.charging(); this.sky(); this.fires(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
   }
   herd() { const g = this.g, M = g.models, mk = n => { try { return M.make(n); } catch { return null; } }; const near = new Flock(mk('wasp') || stand('wasp'), 128).into(g.engine.scene), far = mk('wasp_lod'); return { near, far: far && M.has && far.children.length && !/Cone/.test(far.children[0].geometry?.type || '') ? new Flock(far, 128).into(g.engine.scene) : null }; }
   // Nova bolts are tracers of light that are steered along with the shot they belong to.
@@ -111,6 +111,15 @@ export class Visuals {
   missile(m) { const l = m.from?.look; if (l) l.bay = .9; m.obj = this.take('missile'); m.obj.obj.position.copy(m.pos); }
   missileEnd(m) { if (m.obj) { m.obj.rest(); this.shelf.missile.push(m.obj); m.obj = null; } }
   meteor(u) { const l = this.used.get(u) || this.take('meteor'); this.used.set(u, l); u.look = l; l.obj.scale.setScalar(u.scale || 1); l.rock = this.g.fx.meteor?.(u.pos, u.vel, .5 * (u.scale || 1), 12) || null; }
+
+  // The fortress far off in the sky of every mission. It keeps its place among the clouds however far you fly, so it always seems out of reach.
+  omen(dt) {
+    const g = this.g, at = g.playing && !g.boss ? g.campaign.omen : null; let o = this.far; if (!at) { if (o) o.visible = false; return; }
+    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; const s = o.userData.size || { x: 190 }; o.wide = s.x; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
+    const c = g.engine.camera.position, R = 9000, w = g.wp; if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
+    o.visible = true; o.position.copy(c).addScaledVector(v1, R); const size = 2 * R * Math.tan(at[2] / 114.6) * (g.campaign.leg.climb ? .8 + 1.2 * clamp((c.y - 2000) / 19000, 0, 1) : 1); o.scale.setScalar(size / o.wide); o.rotation.set(.12, Math.atan2(-v1.x, -v1.z) + 2.5, 0);
+    this.beatFar += dt; const k = (at[2] - 1) / 5, p = .55 + .45 * Math.sin(this.beatFar * 1.1) ** 2; g.fx.shine(v2.copy(c).addScaledVector(v1, R - size * .7), size * (.45 + .4 * k), (3 + 14 * k) * p, (.5 + 1.4 * k) * p, (.25 + .5 * k) * p, 'soft');
+  }
 
   // Navigation gates: thin rings of light that only the pilot's helmet can see.
   stepGates(dt) {

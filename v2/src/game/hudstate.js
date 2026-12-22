@@ -22,11 +22,13 @@ export class HudState {
     this.way(g.aim, this.aim); this.way(v1.set(0, 0, -1).applyQuaternion(f.rQuat), this.bore); this.way(v1.copy(f.vel).normalize(), this.fpm);
 
     // targets, nearest first is not needed: the HUD draws what it gets
-    let n = 0, r = 0; s.lead = null; const jam = g.jam ? 3600 : 1e9;
+    let n = 0, r = 0, few = 0; s.lead = null; const jam = g.jam ? 3600 : 1e9;
     for (const u of g.units) {
       if (u === p || u.gone || !u.alive || u.rock && u.pos.distanceToSquared(P) > 9e6) continue; const X = u.f ? u.f.rPos : u.pos, dx = X.x - P.x, dy = X.y - P.y, dz = X.z - P.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (r < 40 && d < 22000 && d < jam && !u.rock) { const b = this.rp[r]; b.dx = dx * -hz + dz * hx; b.dz = dx * hx + dz * hz; b.kind = u.team === 0 ? 'friend' : u.boss ? 'boss' : u.k.ship ? 'destroyer' : u.kind; s.radar[r++] = b; }
-      if (u.team === 0 || n >= 20 || d > 15000 && !u.boss || d > jam) continue; const t = this.tp[n]; if (u.f || u.k.small) v1.copy(X); else g.weakOf(u, v1); t.on = this.project(v1, o); t.x = o.x; t.y = o.y; t.ang = o.ang; t.dist = d; t.kind = u.kind; t.name = u.name; t.hp = u.boss ? u.brain.hp : u.hp / u.max; t.marked = N.on > 0 && N.marks.includes(u); t.selected = u === g.selected; t.lock = t.selected ? clamp(g.lock, 0, 1) : 0; t.locked = t.selected && g.lock >= 1; t.closure = -((u.vel.x - f.vel.x) * dx + (u.vel.y - f.vel.y) * dy + (u.vel.z - f.vel.z) * dz) / Math.max(1, d); s.targets[n++] = t;
+      if (u.team === 0 || n >= 20 || d > 15000 && !u.boss || d > jam) continue;
+      // of a swarm, mark only what matters: the one in the sights, those that dive, and a few close by
+      if (u.k.small && u !== g.selected && !u.brain?.dive && !(N.on > 0 && N.marks.includes(u)) && (d > 2600 || ++few > 9)) continue; const t = this.tp[n]; if (u.f || u.k.small) v1.copy(X); else g.weakOf(u, v1); t.on = this.project(v1, o); t.x = o.x; t.y = o.y; t.ang = o.ang; t.dist = d; t.kind = u.kind; t.name = u.name; t.hp = u.boss ? u.brain.hp : u.hp / u.max; t.marked = N.on > 0 && N.marks.includes(u); t.selected = u === g.selected; t.lock = t.selected ? clamp(g.lock, 0, 1) : 0; t.locked = t.selected && g.lock >= 1; t.closure = -((u.vel.x - f.vel.x) * dx + (u.vel.y - f.vel.y) * dy + (u.vel.z - f.vel.z) * dz) / Math.max(1, d); s.targets[n++] = t;
       if (t.selected && g.leadOn) { if (this.way(g.leadDir, this.leadAt)) s.lead = this.leadAt; }
     }
     s.targets.length = n; let h = 0; for (const m of g.weapons.missiles) if (m.on) { const dx = m.pos.x - P.x, dz = m.pos.z - P.z, d = m.pos.distanceTo(P); if (m.target === p && h < 8) { const t = this.hp[h]; t.dist = d; t.ang = Math.atan2(dx * -hz + dz * hx, dx * hx + dz * hz); s.threats[h++] = t; } if (r < 40 && d < 12000 && (m.target === p || m.team === 0)) { const b = this.rp[r]; b.dx = dx * -hz + dz * hx; b.dz = dx * hx + dz * hz; b.kind = 'missile'; s.radar[r++] = b; } } s.threats.length = h;

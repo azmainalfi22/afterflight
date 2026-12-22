@@ -187,7 +187,7 @@ export class FX {
     if (this.now > f.until) { f.until = this.now + 20; if (f.lamp >= 0) this.lamp.f[f.lamp * 12 + 7] = 0; const I = 9000 * s * s; f.lamp = this.lamp.add(this.now, 21, f.pos.x, f.pos.y + 7 * s, f.pos.z, I, I * .38, I * .08, 9 * s, 0, .01, .35); }
   }
   // A steady glow, stated anew every frame. For anything that burns or hums for longer than a flash.
-  shine(p, radius, r, g, b) { this.still.put(this.now, GLOW.hot, p.x, p.y, p.z, radius, r, g, b); }
+  shine(p, radius, r, g, b, kind = 'hot') { this.still.put(this.now, GLOW[kind], p.x, p.y, p.z, radius, r, g, b); }
   // Your own geometry as light in this layer, tested against the scene's depth. Returns an InstancedMesh, already added.
   lightMesh(geometry, count) { const m = glowMesh(this.shared, geometry, count); this.engine.fx.add(m); return m; }
   // Shows an aircraft as a dark shape whenever lightning lights the cloud around it. Returns { off() }.
