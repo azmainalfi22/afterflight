@@ -76,8 +76,12 @@ export class Roam extends Campaign {
   }
   // A bomber on a straight run; what it lets go falls slowly enough to be shot.
   bomb(u, goal, alt, speed, onBomb) { const g = this.g; u.f.fuel *= .5; u.brain = new Bomber(u, g, { goal, alt, speed, onDrop: q => { const b = g.spawn('bomb', q.pos.x, q.pos.y - 9, q.pos.z, 0, 0); b.vel.copy(q.vel).multiplyScalar(.55); b.brain = { act: dt => { b.vel.multiplyScalar(Math.exp(-dt * .35)); b.vel.y += (-78 - b.vel.y) * dt * .8; b.pos.addScaledVector(b.vel, dt); } }; b.spin = .6; g.say(H, 'Bomb is away! Shoot the bomb!'); g.play2('alarm', 'warn', .8); onBomb(b); } }); }
-  // Launchers stand where a jet can see them and shoot: parks, yards, wide squares, not the bottom of a street.
-  land(x, z) { const w = this.g.world; let b = null, best = 1e9; for (let r = 0; r < 1500; r += 60) { for (let a = r * .7; a < 6.28 + r * .7; a += r ? 90 / r : 7) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = w.ground(X, Z); if (h <= 2 || w.roof(X, Z) - h > 2) continue; let k = 0; for (let i = 0; i < 12; i++) { const c = i * .5236, q = i & 1 ? 42 : 95; k += Math.max(0, w.roof(X + Math.cos(c) * q, Z + Math.sin(c) * q) - h - 6); } k += r * .04; if (k < best) { best = k; b = b || new Vector3(); b.set(X, h, Z); } } if (best < 30 + r * .05) break; } return b || super.land(x, z); }
+  // Launchers stand where a jet can see them and shoot: parks, yards, wide squares, not the bottom of a street. Of twelve ways
+  // in, at a dive of eleven degrees, most have to be open; the first place with ten is taken, or the best within 1.6 km.
+  land(x, z) {
+    const w = this.g.world; let b = null, best = 6; for (let r = 0; r < 1600; r += 70) for (let a = r; a < 6.28 + r; a += r ? 110 / r : 7) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = w.ground(X, Z); if (h <= 2 || w.roof(X, Z) - h > 1) continue; let n = 0; for (let i = 0; i < 12; i++) { const c = Math.cos(i * .5236), s = Math.sin(i * .5236); let ok = 1; for (let d = 18; d < 420; d *= 1.35) if (w.roof(X + c * d, Z + s * d) > h + 3 + d * .19) { ok = 0; break; } n += ok; } if (n > best) { best = n; (b ||= new Vector3()).set(X, h, Z); if (n >= 10) return b; } }
+    return b || super.land(x, z);
+  }
   harm(n, pos) { this.hurt(this.here, n, pos, n > 9); }
   strike(e, u, n) { const g = this.g; v1.copy(u.pos); g.weapons.h.onKill(u, null, 'strike', u.pos); u.hp = 0; u.alive = false; u.gone = true; this.hurt(e.city, n, v1); }
   scar(id, pos, size) { const s = { x: pos.x, y: pos.y, z: pos.z, size }, A = this.cities[id].scars; A.push(s); if (A.length > 8) A.shift(); if (id === this.here) { const G = this.g.scars; G.push(s); if (G.length > 9) G.shift(); } }
@@ -96,7 +100,7 @@ export class Roam extends Campaign {
     if (!other && (W <= 2 || rnd() < .3) && free.includes(home)) id = home; else { const far = free.filter(q => q !== home && q !== this.last); id = (far.length ? far : free)[Math.floor(rnd() * (far.length || free.length))]; }
     const pool = W <= ORDER.length && !other && !this.o.run ? [ORDER[W - 1]] : Object.keys(ATTACKS).filter(k => k !== this.lastKind && W >= ATTACKS[k].from), kind = this.o.kind || pool[Math.floor(rnd() * pool.length)], A = ATTACKS[kind];
     const list = SITES[id].filter(s => (!A.needs || s[5].includes(A.needs)) && this.lastSite !== s[0]), p = g.player.pos, c = g.world.regions[id]; let s = list[Math.floor(rnd() * list.length)]; if (W === 1) s = list.slice().sort((a, b) => Math.hypot(c.x + a[2] - p.x, c.z + a[3] - p.z) - Math.hypot(c.x + b[2] - p.x, c.z + b[3] - p.z)).find(q => Math.hypot(c.x + q[2] - p.x, c.z + q[3] - p.z) > 1200) || s; if (this.o.site) s = SITES[id].find(q => q[0] === this.o.site) || s;
-    const q = this.region(id, s[2], s[3]), total = Math.round(A.secs * Math.max(.62, 1 - W * .018) + (id === home ? 0 : 42)), e = { kind, A, city: id, site: s[0], name: s[1], x: q.x, z: q.z, y: 0, h: s[4], wave: W, total, left: total, str: 1, live: false, met: false, d: {}, at: new Vector3(q.x, s[4], q.z), mark: new Vector3(q.x, s[4] + 60, q.z), label: A.name, done: 0, of: 0, t: 0, id: 'ev' + (this.evn = (this.evn || 0) + 1), next: 0 };
+    const q = this.region(id, s[2], s[3]), total = Math.round(A.secs * Math.max(.62, 1 - W * .018) + (A.more?.(W) || 0) + (id === home ? 0 : 42)), e = { kind, A, city: id, site: s[0], name: s[1], x: q.x, z: q.z, y: 0, h: s[4], wave: W, total, left: total, str: 1, live: false, met: false, d: {}, at: new Vector3(q.x, s[4], q.z), mark: new Vector3(q.x, s[4] + 60, q.z), label: A.name, done: 0, of: 0, t: 0, id: 'ev' + (this.evn = (this.evn || 0) + 1), next: 0 };
     this.lastKind = kind; this.lastSite = s[0]; if (!other) this.last = id; this.events.push(e); this.alarm(e, other); return e;
   }
   alarm(e, other) {
@@ -110,8 +114,8 @@ export class Roam extends Campaign {
     const g = this.g, p = g.player; e.t += dt; const near = e.city === this.here && this.ready && !this.slip, d = near ? Math.hypot(p.pos.x - e.x, p.pos.z - e.z) : 1e9; if (!e.y && near) { e.y = Math.max(0, g.world.ground(e.x, e.z)); e.at.y = e.y + e.h; e.mark.y = e.at.y + 60; }
     if (!e.live && near && d < 17000 && e.y >= 0) { e.live = true; e.before = g.units.length; if (!e.met) { e.met = true; g.nova.give(.15); } e.A.start(this, e, g); }
     if (e.live && !near) this.sleep(e); this.beacon(e, d, near);
-    // while it goes on, the place burns
-    if (!(e.A.own && e.live)) e.left -= dt; const C = this.cities[e.city]; if ((e.next -= dt) <= 0) { e.next = 4.5; const n = (.4 + .055 * this.wave) * e.str * (e.A.own ? .7 : 1); if (near) { v2.set(e.x + (g.rnd() - .5) * 170, 0, e.z + (g.rnd() - .5) * 170); v2.y = Math.max(g.world.roof(v2.x, v2.z), 0) + 4; this.hurt(e.city, n, v2); } else this.hurt(e.city, n, null); if (C.fallen || !this.events.includes(e)) return; }
+    // while it goes on, the place burns; a longer clock does not cost the city more
+    if (!(e.A.own && e.live)) e.left -= dt; const C = this.cities[e.city]; if ((e.next -= dt) <= 0) { e.next = 4.5; const n = (.4 + .055 * this.wave) * e.str * (e.A.own ? .7 : 1) * Math.min(1, 150 / e.total);  if (near) { v2.set(e.x + (g.rnd() - .5) * 170, 0, e.z + (g.rnd() - .5) * 170); v2.y = Math.max(g.world.roof(v2.x, v2.z), 0) + 4; this.hurt(e.city, n, v2); } else this.hurt(e.city, n, null); if (C.fallen || !this.events.includes(e)) return; }
     if (e.live && e.A.step(this, e, g, dt) === true) return this.beaten(e); for (const s of [60, 30]) if (e.left < s && !(e.told <= s) && e.total > s + 20) { e.told = s; if (e === this.fight) g.say(H, s === 60 ? `One minute, Comet. ${cap(e.name)} will not hold.` : 'Thirty seconds!'); }
     if (e.left <= 0 && this.events.includes(e)) this.lost(e);
     if (e === this.fight && e.live && !this.ended) { this.clock(e.A.clock ? e.A.clock(e) : `Save ${e.name}`, e.total, Math.max(0, e.left)); g.objective(e.A.title, e.A.detail?.(e) || cap(e.name), e.done, e.of); }

@@ -47,7 +47,8 @@ export const ATTACKS = {
     step(r, e, g) { const u = e.d.u, B = u.brain; if (!u.alive) return true; let n = 0; for (const p of B.bays) if (!p.dead) n++; n /= 2; e.done = e.of - n; e.str = clamp(n / e.of, .15, 1); e.left = Math.max(.1, B.eta); e.mark.copy(u.pos); if (e.d.here) { e.d.here = false; e.left = 0; } return false; },
   },
   wraiths: {
-    name: 'Wraith squadron', title: 'Beat the Wraiths', from: 5, secs: 175, blow: 22,
+    name: 'Wraith squadron', title: 'Beat the Wraiths', from: 5, secs: 175, more: W => (W > 8 ? 60 : 0) + (W > 9 ? 70 : 0),      // aces carry a shield, and then there are three
+    blow: 22,
     say: ['Wraiths over $. Aces, all of them. They are waiting for you.', 'Black jets circling $. It is the Wraith squadron, and they called you by name.'], won: ['The Wraiths are gone. People at $ are climbing out on the roofs to cheer.', 'Nobody beats Wraiths over a city. Except, apparently, you.'],
     detail: e => `${e.of - e.done} left. They drop flares, use the gun`,
     start(r, e, g) { const of = e.of = e.wave > 9 ? 3 : 2, n = Math.max(1, Math.round(of * e.str)), a = g.rnd() * 6.28, q = e.d; g.director.max = 2; q.u = r.flight(n, 'ace', null, e.x + Math.sin(a) * 3800, 1100, e.z - Math.cos(a) * 3800, a * D + 180, e.wave > 8 ? 'ace' : 'veteran', { v: 260, home: new Vector3(e.x, 1000, e.z), names: ['Wraith 1', 'Wraith 2', 'Wraith 3'] }); if (e.wave > 6) escort(r, e, 1); },
