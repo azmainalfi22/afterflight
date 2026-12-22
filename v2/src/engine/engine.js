@@ -13,6 +13,8 @@ export const QUALITY = {
   ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, sea: 300 },
 };
 
+// Light maps are stored with lossy compression, and lamps shine sixty times brighter than their texture: what is almost black there must be black.
+THREE.ShaderChunk.emissivemap_fragment = THREE.ShaderChunk.emissivemap_fragment.replace('totalEmissiveRadiance *= emissiveColor.rgb;', 'totalEmissiveRadiance *= emissiveColor.rgb * smoothstep(.008, .034, max(emissiveColor.r, max(emissiveColor.g, emissiveColor.b)));');
 const RAY = 'uniform vec3 uRay[4]; vec3 rayAt(vec2 u){ return mix(mix(uRay[0], uRay[1], u.x), mix(uRay[2], uRay[3], u.x), u.y); }\n';
 
 export class Engine {

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { makeShared, rnd, dir } from './fx/common.js';
+import { makeShared, rnd, dir, glowMesh, shadeMaterial } from './fx/common.js';
 import { sheetUniforms, loadSheets } from './fx/sheets.js';
 import { Puffs, spec } from './fx/puffs.js';
-import { Streaks, Glows, GLOW } from './fx/sprites.js';
+import { Streaks, Glows, Steady, GLOW } from './fx/sprites.js';
 import { Trails, Streamers } from './fx/trails.js';
 import { Lines, Shields } from './fx/energy.js';
 import { Attached } from './fx/attached.js';
@@ -33,7 +33,7 @@ const FLAME = spec({ sheet: 0, f0: 10, f1: 40, play: .8, grow: .5, drag: 2.2, ri
 export class FX {
   constructor(engine) {
     this.engine = engine; this.now = 0; this.dt = .016; const s = engine.fx, S = this.shared = makeShared(engine), T = this.sheets = sheetUniforms(); this.k = { low: .5, medium: .75, high: 1, ultra: 1.2 }[engine.quality] || 1; this.uFwd = { value: new THREE.Vector3(0, 0, -1) };
-    this.puffs = new Puffs(S, T, s); this.spark = new Streaks(S, s, 3072, 40); this.shots = new Streaks(S, s, 640, 44); this.glows = new Glows(S, s, 1024); this.trails = new Trails(S, T, s); this.streams = new Streamers(S, T, s); this.lines = new Lines(S, s); this.shields = new Shields(S, s, this.uFwd); this.attached = new Attached(S, s, this.uFwd); this.trails.onPuff = (x, y, z, X, Y, Z, k) => this.wad(x, y, z, X, Y, Z, k); this.weather = new Weather(S, T, s); this.shards = new Shards(S, engine.scene); this.lamp = new Lights(S); this.beams = new Beams(S, s); this.cores = new Cores(S, s); this.edge = new Edge(S, engine); this.heat = new Heat(S, engine); this.fires = new Map(); this.charges = [];
+    this.puffs = new Puffs(S, T, s); this.spark = new Streaks(S, s, 3072, 40); this.shots = new Streaks(S, s, 640, 44); this.glows = new Glows(S, s, 1024); this.still = new Steady(S, s); this.trails = new Trails(S, T, s); this.streams = new Streamers(S, T, s); this.lines = new Lines(S, s); this.shields = new Shields(S, s, this.uFwd); this.attached = new Attached(S, s, this.uFwd); this.trails.onPuff = (x, y, z, X, Y, Z, k) => this.wad(x, y, z, X, Y, Z, k); this.weather = new Weather(S, T, s); this.shards = new Shards(S, engine.scene); this.lamp = new Lights(S); this.beams = new Beams(S, s); this.cores = new Cores(S, s); this.edge = new Edge(S, engine); this.heat = new Heat(S, engine); this.fires = new Map(); this.charges = []; this.shapes = [];
     // Spread into any ShaderMaterial together with FX_LIGHTS to be lit by explosions and flares.
     this.lights = this.lamp.uniforms; this.prev = new THREE.Vector3(); this.first = true; this.camVel = S.uCamVel.value; this.wind = S.uWindV.value; this.bolts = []; this.flares = Array.from({ length: FLARES }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false, born: 0, life: 0, size: 1, glow: 0, lamp: 0, trail: null, meteor: false })); this.fi = 0;
     this.reduceFlash = false; this.flashes = [-9, -9, -9]; this.ready = loadSheets(engine.r, T, engine.quality === 'low' ? 2 : 1).then(() => this.warm());
@@ -43,26 +43,27 @@ export class FX {
 
   // Compiles every shader and uploads every buffer now, so the first explosion does not stall the game.
   async warm() {
-    const r = this.engine.r, all = [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.beams, this.cores, this.attached.jets, this.attached.cond].map(s => s.mesh).concat(this.weather.rain, this.weather.wisp, this.edge.a, this.edge.b, this.heat.able ? [this.heat.shock, this.heat.jets] : []), c = this.engine.camera, was = all.map(m => [m.parent, m.geometry.instanceCount]), s = new THREE.Scene(); s.add(...all); for (const m of all) { m.visible = true; m.geometry.instanceCount = 1; }
+    const r = this.engine.r, all = [this.puffs, this.spark, this.shots, this.glows, this.still, this.trails, this.streams, this.lines, this.shields, this.shards, this.beams, this.cores, this.attached.jets, this.attached.cond].map(s => s.mesh).concat(this.weather.rain, this.weather.wisp, this.edge.a, this.edge.b, this.heat.able ? [this.heat.shock, this.heat.jets] : []), c = this.engine.camera, was = all.map(m => [m.parent, m.geometry.instanceCount]), s = new THREE.Scene(); s.add(...all); for (const m of all) { m.visible = true; m.geometry.instanceCount = 1; }
     if (r.extensions.has('KHR_parallel_shader_compile')) await r.compileAsync(s, c); const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), old = r.getRenderTarget(); r.setRenderTarget(t); r.render(s, c); r.setRenderTarget(old); t.dispose(); all.forEach((m, i) => { was[i][0].add(m); m.geometry.instanceCount = was[i][1]; m.visible = false; });
   }
 
   litBy(mat) { return litByFx(mat, this.lights); }                        // aircraft, ships and landmarks lit by explosions
 
   update(dt) {
-    this.dt = dt; const now = this.now += dt; this.shared.uT.value = now; this.shared.uDt.value = dt; this.trails.now = now; const w = this.engine.wind; if (w) this.wind.set(w[0], 0, w[1]);
+    this.dt = dt; const now = this.now += dt; this.still.update(); this.shared.uT.value = now; this.shared.uDt.value = dt; this.trails.now = now; const w = this.engine.wind; if (w) this.wind.set(w[0], 0, w[1]);
     for (const f of this.flares) {
       if (!f.alive) continue; const t = now - f.born, p = f.pos, v = f.vel; if (t > f.life) { f.alive = false; f.trail.end(); continue; }
       if (!f.meteor) { /* the same fall as in Weapons.step */ v.multiplyScalar(Math.exp(-dt * 1.5)); v.y -= 7.845 * dt; } p.addScaledVector(v, dt); this.glows.ring.a.set([p.x, p.y, p.z], f.glow * this.glows.ring.w); this.glows.ring.touch(f.glow); this.lamp.move(f.lamp, p.x, p.y, p.z);
       f.trail.push(p, Math.min(1, (f.life - t) * 1.5)); const n = f.meteor ? 3 : 1; for (let i = 0; i < n; i++) if (Math.random() < dt * 60) { dir(d); const s = f.meteor ? 26 * f.size : 11; this.spark.add(now, rnd(.25, .9), p.x, p.y, p.z, v.x * .85 + d.x * s, v.y * .85 + d.y * s, v.z * .85 + d.z * s, f.meteor ? .16 * f.size : .03, 1.4, 9.8, .02, rnd(1, 1.4), f.meteor ? 70 : 90, 0, true); }
     }
     for (const f of this.fires.values()) this.burnOn(f, dt); this.beams.update(now, dt, this); this.cores.update(now, dt, this); this.edge.update(dt, this.reduceFlash);
-    let flash = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > .8) { b.on = 0; continue; } const s = t - .045, i = s < 0 ? 0 : Math.exp(-s * 16) + .7 * (s > .11 ? Math.exp(-(s - .11) * 20) : 0) + .5 * (s > .23 ? Math.exp(-(s - .23) * 18) : 0); if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 9); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0;
+    let flash = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > .8) { b.on = 0; continue; } const s = t - .045, i = s < 0 ? 0 : Math.exp(-s * 16) + .7 * (s > .11 ? Math.exp(-(s - .11) * 20) : 0) + .5 * (s > .23 ? Math.exp(-(s - .23) * 18) : 0); if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 9); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash;
+    if (this.shapes.length) { const k = Math.min(.8, flash * 1.1), on = k > .04; if (this.shade) this.shade.uniforms.uDark.value = k; for (const h of this.shapes) for (const m of h.L) m.visible = on && h.o.visible; }
   }
 
   late(cam) {
     const now = this.now, p = cam.position; if (this.first || this.dt <= 0) this.camVel.set(0, 0, 0); else { this.camVel.subVectors(p, this.prev).divideScalar(this.dt); if (this.camVel.lengthSq() > 25e6) this.camVel.set(0, 0, 0); } this.prev.copy(p); this.first = false; cam.getWorldDirection(this.uFwd.value);
-    this.lamp.flush(now, p); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); for (const c of this.charges) this.glowAt(c);
+    this.lamp.flush(now, p); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); { const keep = this.still.stale, n = this.still.n; this.still.stale = false; for (const c of this.charges) this.glowAt(c); this.still.flush(now); this.still.n = n; this.still.stale = keep; }
     this.glows.flush(now); this.beams.flush(); this.cores.flush(); this.heat.flush(now, cam);
     if (this.weather.rain.visible && !this.rainVel) this.weather.u.uVel.value.copy(this.camVel); if (this.weather.wisp.visible && !this.wispVel) this.weather.w.uVel.value.copy(this.camVel);
   }
@@ -181,9 +182,18 @@ export class FX {
   fireOff(id) { const f = this.fires.get(id); if (!f) return; if (f.lamp >= 0) this.lamp.f[f.lamp * 12 + 7] = .001; this.fires.delete(id); }
   column(f, wait) { const w = STACK, s = f.size; w.delay = wait; w.life = rnd(24, 34); w.s0 = rnd(3, 5) * s; w.s1 = rnd(34, 52) * s; w.rot = rnd(6.28); w.spin = rnd(-.05, .05); w.sheet = Math.random() < .5 ? 0 : 1; w.f0 = w.sheet ? 6 : 34; w.rise = rnd(9, 13) * Math.sqrt(s); const g = rnd(.8, 1.25); w.r = .055 * g; w.g = .050 * g; w.b = .048 * g; this.puffs.add(this.now, f.pos.x + rnd(-3, 3) * s, f.pos.y + 5 * s, f.pos.z + rnd(-3, 3) * s, 0, 4, 0, w); }
   burnOn(f, dt) {
-    const c = this.engine.camera.position, D = f.pos.distanceTo(c), far = D > 9000 ? .5 : 1, s = f.size; f.a += dt * 2 * far; while (f.a > 1) { f.a--; this.column(f, 0); }
+    const c = this.engine.camera.position, D = f.pos.distanceTo(c), far = D > 9000 ? .5 : 1, s = f.size; f.a += dt * 2 * far * this.k; while (f.a > 1) { f.a--; this.column(f, 0); }
     f.b += dt * (D < 4000 ? 7 : 3); while (f.b > 1) { f.b--; const w = BLAZE; w.life = rnd(.9, 1.7); w.s0 = rnd(1.6, 2.8) * s; w.s1 = rnd(4, 7.5) * s; w.rot = rnd(-.5, .5); w.f0 = rnd(9, 20); w.rise = rnd(5, 9) * Math.sqrt(s); this.puffs.add(this.now, f.pos.x + rnd(-4, 4) * s, f.pos.y + rnd(0, 2) * s, f.pos.z + rnd(-4, 4) * s, 0, 3, 0, w); if (D < 2500 && Math.random() < .5) { dir(d); this.spark.add(this.now, rnd(1, 2.6), f.pos.x + d.x * 4 * s, f.pos.y + 3 * s, f.pos.z + d.z * 4 * s, d.x * 6, rnd(9, 22), d.z * 6, rnd(.04, .09), .5, -1.5, .03, rnd(.8, 1.2), 60, 0, 1); } }
     if (this.now > f.until) { f.until = this.now + 20; if (f.lamp >= 0) this.lamp.f[f.lamp * 12 + 7] = 0; const I = 9000 * s * s; f.lamp = this.lamp.add(this.now, 21, f.pos.x, f.pos.y + 7 * s, f.pos.z, I, I * .38, I * .08, 9 * s, 0, .01, .35); }
+  }
+  // A steady glow, stated anew every frame. For anything that burns or hums for longer than a flash.
+  shine(p, radius, r, g, b, kind = 'hot') { this.still.put(this.now, GLOW[kind], p.x, p.y, p.z, radius, r, g, b); }
+  // Your own geometry as light in this layer, tested against the scene's depth. Returns an InstancedMesh, already added.
+  lightMesh(geometry, count) { const m = glowMesh(this.shared, geometry, count); this.engine.fx.add(m); return m; }
+  // Shows an aircraft as a dark shape whenever lightning lights the cloud around it. Returns { off() }.
+  silhouette(o) {
+    const mat = this.shade ||= shadeMaterial(this.shared), L = []; o.traverse(c => { if (!c.isMesh || c.material.transparent) return; const m = new THREE.Mesh(c.geometry, mat); m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 4; m.visible = false; m.onBeforeRender = () => m.matrixWorld.copy(c.matrixWorld); this.engine.fx.add(m); L.push(m); });
+    const h = { L, o, off: () => { for (const m of L) m.removeFromParent(); const i = this.shapes.indexOf(h); if (i >= 0) this.shapes.splice(i, 1); } }; this.shapes.push(h); return h;
   }
   // Pick-ups. kind: 'repair' green, 'missiles' amber, 'nova' blue. Call again to move one.
   core(id, pos, kind = 'nova') { this.cores.set(id, pos, kind, this.now); }
@@ -193,7 +203,7 @@ export class FX {
   // Energy gathering at the muzzles while the blaster charges. set(0..1) each frame.
   charge(parent, positions) { const c = { parent, pos: positions.map(p => p.clone()), a: 0, slots: positions.map(() => -1), set(a) { this.a = a; }, dispose: () => { const i = this.charges.indexOf(c); if (i >= 0) this.charges.splice(i, 1); } }; this.charges.push(c); return c; }
   glowAt(c) {
-    if (c.a < .01) return; const n = this.now, a = c.a, f = .85 + .15 * Math.sin(n * 60), L = (30 + 330 * a * a) * f, r = .4 + 1.1 * a; for (let i = 0; i < c.pos.length; i++) { q.copy(c.pos[i]).applyMatrix4(c.parent.matrixWorld); this.glows.add(n, GLOW.hot, .03, q.x, q.y, q.z, this.camVel.x, this.camVel.y, this.camVel.z, r * 1.5, r * 1.5, .1, L * .22, L * .55, L * 1.15); if (i === 0) this.lamp.add(n, .03, q.x, q.y, q.z, 500 * a, 1300 * a, 3000 * a, .8, 0, .0001);
+    if (c.a < .01) return; const n = this.now, a = c.a, f = .85 + .15 * Math.sin(n * 60), L = (30 + 330 * a * a) * f, r = .4 + 1.1 * a; for (let i = 0; i < c.pos.length; i++) { q.copy(c.pos[i]).applyMatrix4(c.parent.matrixWorld); this.still.put(n, GLOW.hot, q.x, q.y, q.z, r * 1.5, L * .22, L * .55, L * 1.15); if (i === 0 && this.lit_ !== n) { this.lit_ = n; this.lamp.add(n, .03, q.x, q.y, q.z, 500 * a, 1300 * a, 3000 * a, .8, 0, .0001); }
       if (Math.random() < a * .9) { dir(d); const R = rnd(2, 5); this.spark.add(n, .16, q.x + d.x * R, q.y + d.y * R, q.z + d.z * R, this.camVel.x - d.x * R * 6, this.camVel.y - d.y * R * 6, this.camVel.z - d.z * R * 6, .025, 0, 0, .03, 40, 110, 260, 3); } }
   }
 
@@ -214,7 +224,8 @@ export class FX {
 
   // ---- weather around the aircraft ----------------------------------------------------------------
   rain(amount, velocity) { this.rainVel = !!velocity; this.weather.setRain(amount, velocity, this.camVel); }
-  wisps(amount, velocity) { this.wispVel = !!velocity; this.weather.setWisps(amount, velocity, this.camVel); }
+  // `auto`: show them only while the camera really is inside cloud; the shader finds that out by itself.
+  wisps(amount, velocity, auto = false) { this.wispVel = !!velocity; this.weather.setWisps(amount, velocity, this.camVel, auto); }
 
-  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.rain(0); this.wisps(0); }
+  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp, this.still]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.rain(0); this.wisps(0); }
 }

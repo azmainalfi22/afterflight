@@ -90,3 +90,21 @@ export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.
 export const sgn = () => Math.random() < .5 ? -1 : 1;
 // Random direction, no allocation.
 export function dir(o) { const z = rnd(-1, 1), a = rnd(Math.PI * 2), r = Math.sqrt(1 - z * z); return o.set(Math.cos(a) * r, z, Math.sin(a) * r); }
+
+// Any geometry as pure light in the effects layer: additive, hazed, hidden behind solid things. Set matrices and colours as on every InstancedMesh.
+export function glowMesh(shared, geometry, count, order = 34) {
+  const m = new THREE.InstancedMesh(geometry, material(shared, /* glsl */`out vec3 vC; out float vZ; void main(){ vec3 r = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz - uCamPos, c = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz - uCamPos; gl_Position = clipOf(r); vZ = gl_Position.w; float d = length(r);
+      #ifdef USE_INSTANCING_COLOR
+      vC = instanceColor;
+      #else
+      vC = vec3(1.);
+      #endif
+      vC *= airTo(gl_Position, d).a; }`, /* glsl */`in vec3 vC; in float vZ; out vec4 o; void main(){ float k = soft(vZ, 1. + vZ * .004); if (k <= 0.) discard; o = vec4(vC * k, 0.); }`), count);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = order; m.count = 0; return m;
+}
+
+// The dark shape of something inside a cloud while lightning lights the cloud up from within. Only what cloud hides is drawn.
+export function shadeMaterial(shared) {
+  return material(shared, /* glsl */`out float vZ, vHid; void main(){ vec3 r = (modelMatrix * vec4(position, 1.)).xyz - uCamPos; gl_Position = clipOf(r); vZ = gl_Position.w; vHid = 1. - airTo(gl_Position, length(r)).a; }`,
+    /* glsl */`uniform float uDark; in float vZ, vHid; out vec4 o; void main(){ if (vZ > sceneZ() * 1.004 + .6) discard; o = vec4(0., 0., 0., uDark * smoothstep(.12, .6, vHid)); }`, { uDark: { value: 0 } }, { side: THREE.FrontSide });
+}
