@@ -22,7 +22,7 @@ import { HudState } from './hudstate.js';
 export { MISSIONS };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 export const PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
-const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), q1 = new Quaternion(), e1 = new Euler(0, 0, 0, 'YXZ'), UP = new Vector3(0, 1, 0), CREW = { HALE: 'Hale', MAGPIE: 'Magpie' };
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), q1 = new Quaternion(), e1 = new Euler(0, 0, 0, 'YXZ'), UP = new Vector3(0, 1, 0), CREW = { HALE: 'Hale', MAGPIE: 'Magpie', SYDNEY: 'Sydney', MELBOURNE: 'Melbourne', 'SAN FRANCISCO': 'San Francisco', 'NEW YORK': 'New York' };
 export const UPGRADES = [
   { id: 'engine', part: 'engine', name: 'Engine tune', text: ['More thrust and a quicker roll.', 'More thrust, and the suit holds you awake longer in a hard turn.', 'Everything the engines have. Mind your neck.'] },
   { id: 'weapons', part: 'gun', name: 'Heavier rounds', text: ['Rounds hit harder. Two more missiles.', 'Harder still, two more missiles, faster lock.', 'One good burst and it is over.'] },
@@ -72,6 +72,7 @@ export class Game {
   pause(on) { this.paused = on; if (on) { this.tones(); this.sound.engine(this.quiet ||= { throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true }); } }
   lose(reason) { if (this.over) return; this.over = 'lose'; this.reason = reason; this.overT = 0; this.told = false; this.mus('off'); this.sound.play('lose', { gain: .8 }); if (this.nova.on > 0) this.nova.stop(); if (this.player.alive) this.film('death', 3); this.setSlow('end', .4); this.clockAt = null; }
   result() { const s = this.stats, L = this.campaign.leg, C = this.campaign.city, hp = C ? C.hp / 100 : 1; return { level: this.level, id: MISSIONS[this.level].id, score: Math.round(this.score), levelScore: Math.round(this.score - s.start), time: s.missionTime || s.time, kills: s.kills, accuracy: s.fired ? s.hit / s.fired : 0, damage: s.damage, deaths: s.deaths, integrity: hp, people: C ? Math.round(C.people * hp) : 0, total: C ? C.people : 0, world: this.safe(), par: L.par, combo: s.best }; }
+  saved() { return store.progress.cities || {}; }
   // People safe in every city saved so far.
   safe() { const P = store.progress.cities || {}; let n = 0; for (const id in PEOPLE) if (P[id] !== undefined && id !== 'obsidian') n += PEOPLE[id] * P[id]; return Math.round(n); }
   medals() { const s = this.stats, m = [{ id: 'clear' }], par = (this.campaign.leg.par || 300) * 1.0; if (s.damage < 1) m.push({ id: 'untouched' }); if (s.fired > 60 && s.hit / s.fired >= .35) m.push({ id: 'sharp', name: 'Sharpshooter', text: 'More than a third of all rounds on target' }); if (s.missionTime < par) m.push({ id: 'fast' }); if (s.low > 45) m.push({ id: 'low', name: 'Under the radar', text: '45 seconds below 200 feet' }); if (s.best >= 6) m.push({ id: 'combo', name: 'Clean sweep', text: `${s.best} in a row without a pause` }); if (s.feats.includes('bridge')) m.push({ id: 'bridge' }); return m; }
@@ -87,7 +88,7 @@ export class Game {
   // --- called by the campaign ---------------------------------------------------------------------------------------------
   swarm(o) { const s = new Swarm(this, o); this.campaign.swarms.push(s); return s; }
   spawn(kind, x, y, z, heading = 0, v = 220) { const u = new Unit(kind, 1); if (u.f) { u.f.reset(x, y, z, heading, v); if (this.player.f.thin) u.f.thin = 1; } else { u.pos.set(x, y, z); u.face(heading); } u.prev.copy(u.pos); if (kind === 'meteor') { u.spin = (this.rnd() - .5) * 3; u.brain = { act: dt => { u.pos.addScaledVector(u.vel, dt); } }; } this.units.push(u); return u; }
-  spawnBoss(phase = 0) { this.bossLook ||= this.models.make('obsidian'); const u = bossUnit(this.bossLook), p = this.player; const a = this.campaign.leg ? v1.copy(p.pos).addScaledVector(p.fwd, 4500) : p.pos; u.brain = new Obsidian(u, this, { anchor: new Vector3(a.x, 23500, a.z), angle: Math.atan2(p.pos.z - a.z, p.pos.x - a.x) + 1.9, phase, onSpawn: at => { this.bees ||= null; if (!this.bees || !this.campaign.swarms.includes(this.bees)) this.bees = this.swarm({ guns: .3, floor: -9e4 }); if (this.bees.left < 26) this.bees.burst(9, at.x, at.y - 18, at.z, u.brain.a, 16, 220); } }); this.units.push(u); this.boss = u; return u; }
+  spawnBoss(phase = 0) { this.bossLook ||= this.models.make('obsidian'); const u = bossUnit(this.bossLook), p = this.player; const a = this.campaign.leg ? v1.copy(p.pos).addScaledVector(p.fwd, 4500) : p.pos; u.brain = new Obsidian(u, this, { anchor: new Vector3(a.x, 23500, a.z), angle: Math.atan2(p.pos.z - a.z, p.pos.x - a.x) + 1.9, phase, onSpawn: at => { this.bees ||= null; if (!this.bees || !this.campaign.swarms.includes(this.bees)) this.bees = this.swarm({ guns: .3, floor: -9e4 }); if (this.bees.left < 16) this.bees.burst(7, at.x, at.y - 18, at.z, u.brain.a, 16, 220); } }); this.units.push(u); this.boss = u; return u; }
   count(kind) { let n = 0; for (const u of this.units) if (u.kind === kind && u.alive && !u.gone) n++; return n; }
   objective(title, detail, done, total) { const o = this.state.objective; if (title !== null && title !== undefined) o.title = title; if (detail !== null && detail !== undefined) o.detail = detail; if (done !== undefined) o.done = done; if (total !== undefined) o.total = total; }
   waypoint(x, y, z, name) { if (x === null) { this.wp.on = false; return; } this.wp.on = true; this.wp.pos.set(x, y, z); this.wp.name = name; }
@@ -99,6 +100,7 @@ export class Game {
   event(n) { if (n === 'bridge') { this.sound.play('whoosh', { gain: 1 }); this.shakeBy(.4); } }
   feat(id, name, points) { if (this.stats.feats.includes(id)) return false; this.stats.feats.push(id); this.score += points; this.emit('feat', { id, name, points }); this.sound.play('upgrade', { gain: .5 }); return true; }
   gatePassed(q, n) { this.score += 50 * this.combo; this.bump(4.5); this.sound.play('ui', { gain: .7, rate: 1 + n * .04 }); }
+  meteor(u) { this.vis.meteor(u); }
   painted(u, k) { this.paint = Math.max(this.paint || 0, k); }
   // Time has one owner. Each cause holds its own claim (0 lets go); the slowest one wins. Hit-stops share one deadline in real time.
   setSlow(id, k) { if (k > 0) this.claims[id] = k; else delete this.claims[id]; }
@@ -138,9 +140,9 @@ export class Game {
     if (u.boss) return this.bossDown(u);
     if (u.k.small) { fx.explosion(p, .55, v1.copy(u.vel).multiplyScalar(.35)); this.sfx('boom', p, .55); u.gone = true; if (type === 'strike') return; if (mine) { this.points(u, 1, true, type, near); this.nova.pop(u, u.depth || 0); if ((u.depth || 0) === 3) this.chat('chain', 'HALE', ['Chain reaction! Look at that!', 'They are setting each other off!'], 20); } else if (from === this.wingman) { this.score += 10; this.nova.pop(u, 2); } return; }
     if (u.rock) { fx.explosion(p, .9 * (u.scale || 1), v1.copy(u.vel).multiplyScalar(.4)); this.sfx('boom', p, 1); u.gone = true; if (mine) this.points(u, 1); return; }
-    if (u.kind === 'hive') { this.hiveDown(u); if (mine) this.points(u, 1, true, type, near); return; }
+    if (u.kind === 'hive' || u.kind === 'siphon') { this.hiveDown(u); if (mine) this.points(u, 1, true, type, near); return; }
     if (u.k.ship) { fx.explosion(u.point(0, 6, -20, v1), 3, u.vel); fx.explosion(u.point(0, 6, 34, v1), 2.4, u.vel); this.sfx('bigboom', p, 1.2); u.falling = 40; u.tilt = { x: 0, z: 0, s: this.rnd() < .5 ? 1 : -1 }; for (const m of u.brain.mounts || []) m.gun.firing = false; this.impact('large', p); this.dropCores(u, 3); }
-    else if (!u.f) { fx.explosion(p, 1.8); this.sfx('boom', p, 1.1); u.gone = true; this.impact('medium', p); this.scar(p, 1); if (this.rnd() < .5) this.dropCores(u, 1); }
+    else if (!u.f) { fx.explosion(p, u.kind === 'bomb' ? 4.5 : u.k.big ? 3 : 1.8); this.sfx('boom', p, 1.1); u.gone = true; this.impact('medium', p); this.scar(p, 1); if (this.rnd() < .5) this.dropCores(u, 1); }
     else { const big = u.kind === 'anvil' || u.kind === 'howler', drop = big || this.rnd() < .5 && type !== 'crash'; fx.explosion(p, big ? 2.6 : 1.1, v1.copy(u.vel).multiplyScalar(.5)); this.sfx(big ? 'bigboom' : 'boom', p, 1.1); if (type !== 'crash') this.impact(big ? 'large' : 'medium', p); if (drop) { u.falling = big ? 14 : 7; u.f.dmg.engine = 0; u.spinTo = (this.rnd() < .5 ? -1 : 1) * (big ? .25 : 1); u.f.dmg.tail = .3; } else u.gone = true; if (type !== 'crash' && (big || u.kind === 'ace' || this.rnd() < .4)) this.dropCores(u, big ? 2 : 1); }
     if (type === 'crash') { if (near < 2500) this.points(u, .5, true, 'crash', near); this.chat('crash', 'HALE', ['It flew into the ground. I am counting it.', 'Gravity one, robots nil.'], 25); return; }
     if (mine) this.points(u, 1, true, type, near); else if (from === this.wingman) { this.score += u.k.score * .3; this.chat('wing', 'MAGPIE', ['Splash one. That is me, by the way.', 'Got him. You can thank me later.', 'One less.'], 16); }
@@ -153,7 +155,7 @@ export class Game {
   // Damage that stays: smoke over the place that was hit.
   scar(pos, size) { if (this.scars.length > 9) this.scars.shift(); this.scars.push({ x: pos.x, y: pos.y, z: pos.z, size }); }
   points(u, k, count = false, type = '', near = 0) {
-    const s = this.stats, small = u.k.small; if (count) { s.kills++; this.bump(small ? 5 : 8); this.nova.give(small ? .022 : u.kind === 'viper' ? .12 : .25); } let n = (u.k.score || 50) * k * this.combo; if (type === 'gun' && u.f) n *= 1.25; if (type === 'chain') n *= 1.2; this.score += n; if (!count || small) { if (this.combo === 10 && !this.ten) { this.ten = true; this.chat('ten', 'HALE', ['Ten in a row! I have stopped counting.'], 60); } if (this.combo < 5) this.ten = false; return; } const big = !u.f || ['anvil', 'howler', 'ace'].includes(u.kind);
+    const s = this.stats, small = u.k.small; if (count) { s.kills++; this.bump(small ? 5 : 8); this.nova.give(small ? .022 : u.kind === 'viper' ? .12 : .25); } if (u.k.big) this.nova.give(.15); let n = (u.k.score || 50) * k * this.combo; if (type === 'gun' && u.f) n *= 1.25; if (type === 'chain') n *= 1.2; this.score += n; if (!count || small) { if (this.combo === 10 && !this.ten) { this.ten = true; this.chat('ten', 'HALE', ['Ten in a row! I have stopped counting.'], 60); } if (this.combo < 5) this.ten = false; return; } const big = !u.f || ['anvil', 'howler', 'ace'].includes(u.kind);
     if (near < 90 && type === 'gun') { this.shakeBy(.35); this.chat('close', 'HALE', ['You flew through that one. Actually through it.', 'You have paint on your nose that is not yours.'], 30); } else if (big) this.chat('big', 'HALE', ['Good kill. Good kill.', 'That is a big one down.', 'Confirmed. Beautiful.'], 8); else this.chat('kill', this.wingman ? 'MAGPIE' : 'HALE', ['Splash one.', 'Nice shooting.', 'That is a kill.', 'Good hit, good hit.', 'He is done.'], 15, .6);
     if ((u.kind === 'anvil' || u.kind === 'howler' || u.kind === 'destroyer') && near > 160 && near < 2600 && this.calmHere()) { this.film('kill', 2.4, u); this.setSlow('film', .45); this.campaign.after(1, () => this.setSlow('film', 0)); }
   }
@@ -184,11 +186,17 @@ export class Game {
     } else { const h = Math.atan2(f.fwd.x, -f.fwd.z), el = Math.asin(clamp(f.fwd.y, -1, 1)); if (Math.abs(el) < 1.2) { e1.set(clamp(el + ay * .46, -1.5, 1.5), -(h + ax * .5 / Math.max(.4, Math.cos(el))), 0); this.aim.set(0, 0, -1).applyEuler(e1); } else this.aim.copy(f.fwd).addScaledVector(f.right, ax * .46).addScaledVector(f.up, ay * .46).normalize(); }
     this.lastAx = ax; this.lastAy = ay; c.aim.copy(this.aim); if (!S.direct) this.guard(dt); if (S.missile) this.wantMissile = true; if (S.flare) this.popFlares(); if (S.target) this.nextTarget(); if (S.nova) { if (!this.nova.start()) this.sound.play('uiback', { gain: .4 }); } if (S.gift) this.callGift();
   }
-  // Ground collision avoidance, as real fighters have it: when only a hard pull still clears what is ahead, it pulls.
+  // Ground collision avoidance, as real fighters have it. It stays silent while any escape is still open a moment later:
+  // straight on, a pull, a break left or right. When the last one is about to close, it flies the best of them.
   guard(dt) {
-    const p = this.player, P = p.pos, v = p.vel, A = p.acc, w = this.world, a = Math.min(p.f.gAvail, 7.5) * 8 * Math.max(.35, p.up.y * .5 + .5); if (P.y > 3400) { this.saving = 0; return; } let bad = false;
-    for (let t = .3; t < 3.6 && !bad; t += .3) { const q = .5 * Math.min(t, 1.2) ** 2, x = P.x + v.x * t + A.x * q, y = P.y + v.y * t + A.y * q, z = P.z + v.z * t + A.z * q, need = w.roof(x, z) + 14 - y; if (need > 0 && need > .62 * .5 * a * Math.max(0, t - .5) ** 2) bad = true; }
-    if (bad) { this.saving = .3; } if (this.saving > 0) { this.saving -= dt; const c = p.f.ctl, h = Math.hypot(v.x, v.z) || 1; c.aim.set(v.x / h, 1.1, v.z / h).normalize(); c.path = true; c.burner ||= p.f.tas < 230; if (this.saving <= 0 || v.y > 25) this.aim.set(v.x / h, clamp(v.y / h, .05, .5), v.z / h).normalize(); }
+    const p = this.player, P = p.pos, v = p.vel, c = p.f.ctl; if (P.y > 3600) { this.saving = 0; return; } const FAR = 6.3, open = this.escape(0, 0) >= FAR;
+    if (!(this.saving > 0)) { if (open) return; for (let m = 1; m < 4; m++) if (this.escape(m, .9) >= FAR) return; let best = -1; for (let m = 1; m < 4; m++) { const t = this.escape(m, .5) + (m === 1 ? .4 : 0); if (t > best) { best = t; this.way = m; } } this.saving = 5; } else if (open && this.saving < 4.6) { this.saving = 0; return; } else if (this.way > 1 && this.escape(this.way, 0) < 2.5) this.way = 1;
+    this.saving -= dt; const h = Math.hypot(v.x, v.z) || 1, X = v.x / h, Z = v.z / h; if (this.way === 1) c.aim.set(X, 1.4, Z); else { const s = this.way === 2 ? 1 : -1; c.aim.set(X * .15 + Z * s, .12, Z * .15 - X * s); } c.aim.normalize(); c.path = true; c.gLimit = 99; c.burner ||= p.f.tas < 240; this.aim.copy(this.way === 1 ? this.aim.set(X, Math.max(.05, v.y / h), Z).normalize() : p.fwd);
+  }
+  // Seconds until a manoeuvre begun after `wait` meets the ground or a house; 6.3 means it is clear. 0 as now, 1 up, 2 left, 3 right.
+  escape(mode, wait) {
+    const p = this.player, f = p.f, v = p.vel, V = Math.max(60, f.tas), w = this.world, a = Math.min(f.gAvail * .9, 7.5) * 8.6; let x = p.pos.x, y = p.pos.y, z = p.pos.z, el = Math.asin(clamp(v.y / V, -1, 1)), hd = Math.atan2(v.x, -v.z); const h2 = v.x * v.x + v.z * v.z || 1, turn = (v.x * p.acc.z - v.z * p.acc.x) / h2, late = wait + (mode === 1 ? (1 - p.up.y) * .45 : 0), s = .3;
+    for (let t = s; t < 6.3; t += s) { if (mode === 0) { if (t < 3) hd += turn * s; if (t < 1) el += p.acc.y / V * s; } else if (t > late) { if (mode === 1) el = Math.min(1.25, el + (a - 9) / V * s); else { hd += (mode === 2 ? -1 : 1) * a / V * s; el += clamp(.05 - el, -a / V * s * .3, a / V * s * .3); } } const k = Math.cos(el) * V * s; x += Math.sin(hd) * k; z -= Math.cos(hd) * k; y += Math.sin(el) * V * s; if (y < w.roof(x, z) + 14) return t; } return 6.3;
   }
   callGift() { if (!this.navy || this.over) { this.sound.play('uiback', { gain: .4 }); return; } this.navy = 0; this.campaign.navyStrike(); }
   // Hands off: hold a safe path while the film cameras have the picture.
@@ -234,7 +242,7 @@ export class Game {
     if (tone !== this.lockTone) { if (this.lockTone) this.sound.tone(this.lockTone, false); if (tone) this.sound.tone(tone, true); if (tone === 'locked') this.sound.play('lock', { gain: .5 }); this.lockTone = tone; }
   }
   // The point of a unit worth aiming at: an open bay, a launcher, or simply its middle.
-  weakOf(u, out) { out.copy(u.pos); if (u.k.small || u.f || u.parts.length < 3) return out; const p = this.player.pos; let best = 1e18; for (const q of u.parts) { if (q.immune || q.dead || q.name === 'hull' || q.name === 'wings') continue; u.point(q.x, q.y, q.z, v2); let d = v2.distanceToSquared(p) + 1; if (q.name[0] === 'b' && u.kind === 'hive' || q.name === 'railgun') d *= .02; if (d < best) { best = d; out.copy(v2); } } return out; }
+  weakOf(u, out) { out.copy(u.pos); if (u.k.small || u.f || u.parts.length < 3) return out; const p = this.player.pos; let best = 1e18; for (const q of u.parts) { if (q.immune || q.dead || q.name === 'hull' || q.name === 'wings') continue; u.point(q.x, q.y, q.z, v2); let d = v2.distanceToSquared(p) + 1; if (q.name[0] === 'b' && u.kind === 'hive' || q.name === 'reactor') d *= .02; if (d < best) { best = d; out.copy(v2); } } return out; }
 
   // Ground, water, buildings, bridges. A flat touch on the sea is a fright, not the end.
   bumpWorld(dt) {
