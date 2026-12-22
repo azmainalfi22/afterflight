@@ -6,20 +6,15 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 
 ## What you can do
 
-- **Campaign**: nine missions in one flight around the world, from drones over Sydney Harbour to the core of Obsidian.
-- **Free roam**: fly anywhere, low between the towers if you dare. Cities come under attack at real places. Get there in time or lose them.
-- **Hangar**: six jets with their own speed, strength, weapons and handling, and upgrades you buy with what you earn.
+- **Campaign**: five missions and the flights between them, one story from first light over Sydney to the edge of space.
+- **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
+- **Hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings. What you earn buys jets and better parts.
 - **Three levels of enemy**: easy, normal and hard, in the settings.
+
+## Links
 
 - Play: https://azmainalfi22.github.io/space-blaster-3d/v2/
 - The original game: https://azmainalfi22.github.io/space-blaster-3d/
-
-## Two ways to play
-
-- **The campaign**: five missions, one story, from first light over Sydney to the edge of space.
-- **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
-
-What you earn buys jets and better parts in the **hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings.
 
 ## Controls
 
@@ -72,9 +67,9 @@ node test/roam-page.cjs out
 node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 360 low
 ```
 
-The second one starts the real page and lets a simple test pilot fly the first mission.
+The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page. The last one starts the real page and lets a simple test pilot fly the first mission.
 
-`test/game` also has `campaign`, `controls`, `dogfight`, `weapons`, `roam` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
+`test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 
 ## Credits
 
