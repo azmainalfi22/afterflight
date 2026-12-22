@@ -10,7 +10,7 @@ WHITE, STEEL = '#dfe3e4', '#9aa3a8'
 def mcg(k):
     x, z = k.site.at(-37.81998, 144.98340); A, B = 86., 73.5; t = np.linspace(0, 2 * math.pi, 40, False); f = max(k.site.h(x + a * math.cos(q), z + a * math.sin(q)) for q in t for a in (0, 40, 70, 88)) + .6; n = 96; a = np.arange(n + 1) * 2 * math.pi / n
     with k.at((x, f, z), frame(98)), k.named('mcg'):
-        k.site_(0, 0, 146)
+        k.site_(0, 0, 146); k.point('mcg', (0, 20, 0))
         E = lambda o, y, a=a: np.stack([(A + o) * np.cos(a), 0 * a + y, (B + o) * np.sin(a)], 1); per = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(E(30, 0), axis=0), axis=1))]); per *= 16 * round(per[-1] / 16) / per[-1]
         ring = lambda m, p, q, col='#ffffff', a=a, per=per, **o: k.grid(m, np.stack([E(*p, a), E(*q, a)], 1), uv=np.stack(np.broadcast_arrays(per[:, None], np.array([[0, math.hypot(q[0] - p[0], q[1] - p[1])]])), -1).reshape(-1, 2), col=col, sm=30, **o)          # faces the field
         g = E(0, .02, np.arange(64) * 2 * math.pi / 64); r = np.array([.0, .35, .7, 1.]); V = np.concatenate([g * [s, 1, s] + [0, 0, 0] for s in r]); F = [[i * 64 + j, i * 64 + (j + 1) % 64, (i + 1) * 64 + (j + 1) % 64, (i + 1) * 64 + j] for i in range(3) for j in range(64)]; k.add('oval', V, F, uv=np.stack([V[:, 0] / (2 * A) + .5, -V[:, 2] / (2 * B) + .5], 1))
@@ -41,12 +41,12 @@ def mcg(k):
                     for y in ys: k.strut([[0, y, -w(y)]], [[0, y, w(y)]], .3, .5, (0, 1, 0), '#aeb4b8'); zz = np.linspace(-w(y) + .7, w(y) - .7, max(3, int(w(y) * .95))); k.boxes('paint', np.stack([0 * zz + .55, 0 * zz + y, zz], 1), (.6, 1.5, 1.35), col='#3a3f44'); k.lamp(np.stack([0 * zz + 1.1, 0 * zz + y, zz], 1), '#f3f7ff', .82, 150, 0, 1.)
                     for zz in (-3, 0, 3): k.strut([[-.4, -11, zz]], [[-.4, 11, zz]], .35, .35, (1, 0, 0), '#aeb4b8')
                 k.flood([3, 74, 0], [math.hypot(P[0], P[2]) - 10, -74, 0], '#f1f6ff', 1.35, 62, 120); k.block([0, 38, 0], [3, 48, 3]); k.lamp([[0, 87, 0]], '#ff2a18', .6, 90, q / 360 + .01, .5)
-        for i in range(16): q = (i + .5) * math.pi / 8; k.block([(A + 32) * math.cos(q), 18, (B + 32) * math.sin(q)], [12, 28, 27], math.atan2((A + 32) * math.cos(q), (B + 32) * math.sin(q)) - math.pi / 2 + 0.)
+        for i in range(16): q = (i + .5) * math.pi / 8; k.block([(A + 38) * math.cos(q), 18, (B + 38) * math.sin(q)], [18, 28, 28], math.atan2((A + 32) * math.cos(q), (B + 32) * math.sin(q)) - math.pi / 2 + 0.)
 
 def spire(k):
     x, z = k.site.at(-37.82150, 144.96850); g = k.site.h(x, z)
     with k.at((x, g, z), rot(.35)), k.named('spire'):
-        k.site_(0, 0, 30)
+        k.site_(0, 0, 30); k.point('spire', (0, 90, 0))
         k.lathe('concrete', [(27, -9), (27, 8.6), (28, 8.6), (28, 10.4), (0, 11.6)], 48, col='#a8967f', sm=30); k.lathe('curtain', [(27.15, 2), (27.15, 7.6)], 48, uvr=26.74)
         n = 20; H = np.concatenate([cuts(11.2, 46, 12), cuts(46, 118, 20)[1:]]); rad = lambda y: 1.5 + 23.5 * np.exp(-(y - 11.2) / 10.5) + 3.3 * (1 - smooth(20, 118, y)); m = lambda y: np.where(y < 46, n, n // 2)
         node = lambda y, i, n: np.stack([rad(y) * np.cos((i) * 2 * math.pi / n), 0 * i + y, rad(y) * np.sin((i) * 2 * math.pi / n)], 1); c = '#e9edf0'
@@ -61,7 +61,7 @@ def spire(k):
 def eureka(k):
     x, z = k.site.at(-37.82155, 144.96450); g = min(k.site.h(x + a, z + b) for a in (-20, 20) for b in (-20, 20))
     with k.at((x, g, z), rot(math.radians(17))), k.named('eureka'):
-        k.site_(0, 0, 32)
+        k.site_(0, 0, 32); k.point('eureka', (0, 200, 0))
         cham = lambda a, b, c: [(-a + c, -b), (a - c, -b), (a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c)]
         k.prism('concrete', cham(23, 23, 3), -6, 14, step=9, col='#b8b6b0', topcol='#77787a'); k.prism('curtain', cham(23.2, 23.2, 3), 2, 13, top=False)
         k.prism('eureka', cham(12.5, 21.5, 2.5), 14, 262, step=16, topcol='#8a8f92', topmat='concrete')                       # the tall slab
@@ -79,7 +79,7 @@ def eureka(k):
 def bolte(k):
     path = [(-2846, -76), (-2838, -150), (-2786, -340), (-2734, -536), (-2662, -790), (-2641, -870)]
     with k.bend(path) as E, k.named('bolte'):
-        c = 272.; L = 173.; y = lambda s: 3.5 + 27.5 * (1 - np.abs((np.asarray(s, float) - c) / np.where(np.asarray(s) < c, c + 8, E - c + 8)) ** 1.9); g0, g1 = k.ground(0, 0) + .9, k.ground(E, 0) + .9; prof = lambda s: np.maximum(y(s), lerp(g0, g1, np.asarray(s) / E)); piers = np.array([c - L - 72, c - L, c, c + L, c + L + 72, c + L + 140, c + L + 208])
+        k.point('bolte', (272, 40, 0)); c = 272.; L = 173.; y = lambda s: 3.5 + 27.5 * (1 - np.abs((np.asarray(s, float) - c) / np.where(np.asarray(s) < c, c + 8, E - c + 8)) ** 1.9); g0, g1 = k.ground(0, 0) + .9, k.ground(E, 0) + .9; prof = lambda s: np.maximum(y(s), lerp(g0, g1, np.asarray(s) / E)); piers = np.array([c - L - 72, c - L, c, c + L, c + L + 72, c + L + 140, c + L + 208])
         s = np.unique(np.concatenate([np.arange(0, E, 10), piers, [E]])); Y = prof(s)
         for z0, z1 in ((-19, -1.2), (1.2, 19)):
             br.deck(k, s, Y, z0, z1, 1., sidecol='#b9bcba', under=False); d = np.array([min(abs(v - p) for p in piers[1:4]) for v in s]); dep = 3.4 + 6.2 * np.clip(1 - d / (L / 2), 0, 1) ** 2; dep = np.minimum(dep, np.maximum(1.2, Y - 1.5)); zc = (z0 + z1) / 2
