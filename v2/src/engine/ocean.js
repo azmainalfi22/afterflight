@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMMON, ATMO, HEIGHT, CLOUD_SHADOW } from './glsl.js';
+import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from './glsl.js';
 import { Pass, U, rt } from './gpu.js';
 
 // Tessendorf ocean: a measured wind-sea spectrum evolved in frequency space and
@@ -63,38 +63,40 @@ export class Ocean {
           D += textureLod(uD[0], xz / uL[0], max(0., log2(cell / uL[0] * 256.))).xyz * smoothstep(9000., 2500., r);
           D += textureLod(uD[1], xz / uL[1], max(0., log2(cell / uL[1] * 256.))).xyz * smoothstep(2200., 700., r);
           D += textureLod(uD[2], xz / uL[2], max(0., log2(cell / uL[2] * 256.))).xyz * smoothstep(420., 120., r);
-          D *= smoothstep(-.5, -14., heightAt(xz)); vec3 p = vec3(xz.x, 0., xz.y) + D; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vW = p; vDist = r;
+          vec3 rg = regionUV(xz); float hb = heightAt(xz); D *= rg.z >= 0. && uReg[int(rg.z)].z > .5 ? mix(.22, 1., smoothstep(-6., -34., hb)) : smoothstep(-.5, -14., hb); vec3 p = vec3(xz.x, 0., xz.y) + D; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vW = p; vDist = r;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`uniform sampler2D uS[3], uNoise2D; uniform float uL[3], uFoam; uniform vec3 uDeep; uniform vec4 uWakes[6]; in vec3 vW; in vec2 vP; in float vDist; out vec4 o;
+      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`uniform sampler2D uS[3], uNoise2D; uniform float uL[3], uFoam; uniform vec3 uDeep; uniform vec4 uWakes[6]; in vec3 vW; in vec2 vP; in float vDist; out vec4 o;
         void main(){
           vec3 toC = uCamPos - vW; float dist = length(toC); vec3 V = toC / dist;
           vec4 a = texture(uS[0], vP / uL[0]), b = texture(uS[1], vP / uL[1]), c = texture(uS[2], vP / uL[2]);
           float gust = texture(uNoise2D, vP / 9200. + uTime * .0006).r * .6 + texture(uNoise2D, vP / 2900. - uTime * .001).g * .4; gust = mix(.62, 1.25, smoothstep(.3, .72, gust));
           vec2 sl = a.xy + b.xy * gust + c.xy * gust; float var = max(0., a.z - dot(a.xy, a.xy)) + (max(0., b.z - dot(b.xy, b.xy)) + max(0., c.z - dot(c.xy, c.xy))) * gust * gust + .0009;
-          float h = heightAt(vP), depth = max(0., -h), calm = smoothstep(0., 12., depth); sl *= mix(.35, 1., calm);
+          vec3 rg = regionUV(vP); bool town = rg.z >= 0. && uReg[int(rg.z)].z > .5; float h = heightAt(vP), depth = max(town ? 7. : 0., -h), calm = town ? mix(.55, 1., smoothstep(6., 34., depth)) : smoothstep(0., 12., depth); sl *= mix(.35, 1., calm);
           vec3 N = normalize(vec3(-sl.x, 1., -sl.y)); float nv = dot(N, V); if (nv < .03){ N = normalize(N + V * (.03 - nv)); nv = max(dot(N, V), .02); }
           float sg = sqrt(var), F = .02 + .98 * pow(1. - nv, 5. * exp(-2.69 * sg)) / (1. + 22.7 * pow(sg, 1.5));
           vec3 R = reflect(-V, N); R.y = abs(R.y) + sg * .32; R = normalize(R); vec3 sky = skyColor(R);
-          float cs = cloudShadow(vW); vec3 sunC = sunAtAlt(0.) * cs; vec3 amb = ambientUp();
+          float cs = cloudShadow(vW) * terrainShadow(vP) * cityShadow(vec3(vP.x, 0., vP.y), vec3(0, 1, 0)); vec3 sunC = sunAtAlt(0.) * cs; vec3 amb = ambientUp();
           sky *= mix(.72, 1., cs);
           // sun glitter: GGX over the slopes the pixel cannot resolve
           vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.), al2 = clamp(var * 1.35 + .0004, .0004, .2), dd = nh * nh * (al2 - 1.) + 1., Dg = al2 / (PI * dd * dd), nl = max(dot(N, uSunDir), 0.);
           float vis = .5 / max(1e-3, mix(2. * nl * nv, nl + nv, sqrt(al2))), Fs = .02 + .98 * pow(1. - max(dot(V, H), 0.), 5.); vec3 spec = sunC * min(Dg * vis * Fs, 90.) * nl;
           // water body: absorbs red first, so the shelf goes turquoise and the drop-off goes navy
           vec3 bed = vec3(.50, .46, .34) * (.55 + .45 * texture(uNoise2D, vP / 160.).g) , att = exp(-depth * vec3(.36, .075, .055) * 1.5);
-          vec3 deep = uDeep + vec3(.0, .012, .012) * smoothstep(60., 8., depth);
+          if (town) att *= .35; vec3 deep = uDeep + vec3(.0, .012, .012) * smoothstep(60., 8., depth);
           vec3 body = (mix(deep, bed * .9, att) ) * (sunC * max(uSunDir.y, .04) * .9 + amb) / PI * 1.25;
           float crest = saturate(texture(uS[1], vP / uL[1]).w); body += vec3(.0, .055, .05) * sunC * pow(saturate(dot(V, -uSunDir) * .5 + .5), 3.) * saturate(1. - crest) * .35;
           vec3 col = mix(body, sky, F) + spec;
           // foam: where waves fold over, and where the swell runs up a beach
           float J = min(a.w, 1.) + min(b.w, 1.) + (min(c.w, 1.) - 1.) * .6 - 1., fn = texture(uNoise2D, vP / 37.).b * .6 + texture(uNoise2D, vP / 11.).b * .4;
           float foam = smoothstep(.52, .1, J + fn * .28) * uFoam * calm;
-          float surf = .5 + .5 * sin(depth * 1.7 - uTime * .85 + texture(uNoise2D, vP / 420.).r * 9.); float shore = smoothstep(4.2, .1, depth) * smoothstep(.25, .85, surf * .55 + fn * .75) + smoothstep(.7, .0, depth) * .8;
+          float surf = .5 + .5 * sin(depth * 1.7 - uTime * .85 + texture(uNoise2D, vP / 420.).r * 9.); float shore = town ? 0. : smoothstep(4.2, .1, depth) * smoothstep(.25, .85, surf * .55 + fn * .75) + (town ? 0. : smoothstep(.7, .0, depth) * .8);
           foam = max(foam, shore * step(-190., h));
           for (int i = 0; i < 6; i++){ vec4 w = uWakes[i]; if (w.w <= 0.) continue; vec2 d = vP - w.xy, f = vec2(sin(w.z), cos(w.z)); float al = -dot(d, f), ac = abs(dot(d, vec2(f.y, -f.x)));
             if (al > -90. && al < 1500.){ float ww = 9. + max(al, 0.) * .055, e = smoothstep(ww, ww * .5, ac) * exp(-max(al, 0.) / 420.), v = smoothstep(7., 0., abs(ac - max(al, 0.) * .3 - 8.)) * exp(-max(al, 0.) / 500.) * step(-60., al); foam = max(foam, (e + v * .8) * w.w * smoothstep(.15, .6, fn + e * .35)); } }
           foam *= smoothstep(26000., 6000., dist); col = mix(col, vec3(.86) * (sunC * max(uSunDir.y, .05) + amb) / PI, saturate(foam) * .92);
-          o = vec4(col, 1.);
+          if (uNight > 0. && town){                         // shore lights smeared down the swell
+            vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * .8 * smoothstep(.32, .02, R.y); }
+          col += pointLights(vW, normalize(mix(vec3(0, 1, 0), H, .5))) * .06; o = vec4(col, 1.);
         }`,
     });
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;

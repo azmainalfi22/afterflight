@@ -9,6 +9,10 @@ export const U = {
   uHeightTex: { value: null }, uNormalTex: { value: null }, uAuxTex: { value: null }, uTerrShadow: { value: null },
   uCloudShadow: { value: null }, uCloudShadowP: { value: new THREE.Vector4(0, 0, 48000, 1) },
   uNoise2D: { value: null }, uSnow: { value: 1650 }, uWet: { value: 0 }, uNight: { value: 0 },
+  uReg: { value: [new THREE.Vector4(1e7, 1e7, 0, 0), new THREE.Vector4(1e7, 1e7, 0, 0)] },
+  uCityMap: { value: null }, uCityBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uCityOn: { value: 0 }, uCityDepth: { value: null }, uCityVP: { value: new THREE.Matrix4() },
+  uCityGlow: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uLightP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLightC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
 };
 
 const VERT = /* glsl */`out vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 1., 1.); }`;
