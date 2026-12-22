@@ -9,6 +9,7 @@ import { Attached } from './fx/attached.js';
 import { Weather } from './fx/weather.js';
 import { Lights, litByFx } from './fx/lights.js';
 import { Shards } from './fx/shards.js';
+import { Beams, Cores, Edge } from './fx/nova.js';
 export { FX_LIGHTS } from './fx/common.js';
 
 const d = new THREE.Vector3(), e = new THREE.Vector3(), q = new THREE.Vector3(), ZERO = new THREE.Vector3(), C = new THREE.Color();
@@ -21,6 +22,8 @@ const BALL = spec({ sheet: 0, f0: 0, f1: 62, play: .54, grow: .40, drag: 1.7, ri
 const PALL = spec({ sheet: 1, f0: 8, f1: 62, play: .8, grow: .5, drag: 1.1, rise: 2.4, dens: 1.5, soft: .4, erode: .85, fadeIn: .5, fadeOut: .35, wander: .8 });
 const WHIFF = spec({ sheet: 1, f0: 4, f1: 60, play: .7, grow: .45, drag: 2, rise: .6, dens: .8, erode: .9, fadeIn: .03, fadeOut: .3 });
 const WAD = spec({ sheet: 1, f0: 6, f1: 62, play: .75, grow: .5, drag: 2, rise: .1, r: .86, g: .86, b: .87, soft: .5, erode: .95, fadeIn: .12, fadeOut: .2, wander: .7 });
+const STACK = spec({ sheet: 1, f0: 6, f1: 62, play: .9, grow: .8, drag: .4, dens: 1.7, soft: .3, erode: .9, fadeIn: 1.2, fadeOut: .35, wander: .9 });
+const BLAZE = spec({ sheet: 0, f1: 44, play: .8, grow: .5, drag: 1, r: .06, g: .053, b: .05, heat: .93, cool: .35, dens: 1.1, soft: .5, erode: .9, fadeIn: .12, fadeOut: .3, wander: .5 });
 const DIRT = spec({ sheet: 1, f0: 2, f1: 62, play: .7, grow: .42, drag: 1.5, rise: .3, r: .40, g: .335, b: .26, dens: 1, soft: .5, erode: .8, fadeIn: .02, fadeOut: .35, wander: .4 });
 const COLUMN = spec({ sheet: 2, f0: 0, f1: 30, play: .9, grow: 1, drag: .06, rise: 0, r: .93, g: .95, b: .97, dens: 1, soft: .15, erode: .4, fadeIn: .01, fadeOut: .72, wander: 0 });
 const MIST = spec({ sheet: 1, f0: 6, f1: 62, play: .7, grow: .45, drag: 1.6, rise: -.6, r: .92, g: .94, b: .96, dens: .6, soft: .6, erode: .9, fadeIn: .1, fadeOut: .2, wander: .5 });
@@ -29,7 +32,7 @@ const FLAME = spec({ sheet: 0, f0: 10, f1: 40, play: .8, grow: .5, drag: 2.2, ri
 export class FX {
   constructor(engine) {
     this.engine = engine; this.now = 0; this.dt = .016; const s = engine.fx, S = this.shared = makeShared(engine), T = this.sheets = sheetUniforms(); this.k = { low: .5, medium: .75, high: 1, ultra: 1.2 }[engine.quality] || 1; this.uFwd = { value: new THREE.Vector3(0, 0, -1) };
-    this.puffs = new Puffs(S, T, s); this.spark = new Streaks(S, s, 3072, 40); this.shots = new Streaks(S, s, 640, 44); this.glows = new Glows(S, s, 1024); this.trails = new Trails(S, T, s); this.streams = new Streamers(S, T, s); this.lines = new Lines(S, s); this.shields = new Shields(S, s, this.uFwd); this.attached = new Attached(S, s, this.uFwd); this.trails.onPuff = (x, y, z, k) => this.wad(x, y, z, k); this.weather = new Weather(S, T, s); this.shards = new Shards(S, engine.scene); this.lamp = new Lights(S);
+    this.puffs = new Puffs(S, T, s); this.spark = new Streaks(S, s, 3072, 40); this.shots = new Streaks(S, s, 640, 44); this.glows = new Glows(S, s, 1024); this.trails = new Trails(S, T, s); this.streams = new Streamers(S, T, s); this.lines = new Lines(S, s); this.shields = new Shields(S, s, this.uFwd); this.attached = new Attached(S, s, this.uFwd); this.trails.onPuff = (x, y, z, k) => this.wad(x, y, z, k); this.weather = new Weather(S, T, s); this.shards = new Shards(S, engine.scene); this.lamp = new Lights(S); this.beams = new Beams(S, s); this.cores = new Cores(S, s); this.edge = new Edge(S, engine); this.fires = new Map(); this.charges = [];
     // Spread into any ShaderMaterial together with FX_LIGHTS to be lit by explosions and flares.
     this.lights = this.lamp.uniforms; this.prev = new THREE.Vector3(); this.first = true; this.camVel = S.uCamVel.value; this.wind = S.uWindV.value; this.bolts = []; this.flares = Array.from({ length: FLARES }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false, born: 0, life: 0, size: 1, glow: 0, lamp: 0, trail: null, meteor: false })); this.fi = 0;
     this.reduceFlash = false; this.flashes = [-9, -9, -9]; this.ready = loadSheets(engine.r, T, engine.quality === 'low' ? 2 : 1).then(() => this.warm());
@@ -39,7 +42,7 @@ export class FX {
 
   // Compiles every shader and uploads every buffer now, so the first explosion does not stall the game.
   async warm() {
-    const r = this.engine.r, all = [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.attached.jets, this.attached.cond].map(s => s.mesh).concat(this.weather.rain, this.weather.wisp), c = this.engine.camera, was = all.map(m => [m.parent, m.geometry.instanceCount]), s = new THREE.Scene(); s.add(...all); for (const m of all) { m.visible = true; m.geometry.instanceCount = 1; }
+    const r = this.engine.r, all = [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.beams, this.cores, this.attached.jets, this.attached.cond].map(s => s.mesh).concat(this.weather.rain, this.weather.wisp, this.edge.a, this.edge.b), c = this.engine.camera, was = all.map(m => [m.parent, m.geometry.instanceCount]), s = new THREE.Scene(); s.add(...all); for (const m of all) { m.visible = true; m.geometry.instanceCount = 1; }
     if (r.extensions.has('KHR_parallel_shader_compile')) await r.compileAsync(s, c); const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), old = r.getRenderTarget(); r.setRenderTarget(t); r.render(s, c); r.setRenderTarget(old); t.dispose(); all.forEach((m, i) => { was[i][0].add(m); m.geometry.instanceCount = was[i][1]; m.visible = false; });
   }
 
@@ -52,12 +55,14 @@ export class FX {
       if (!f.meteor) { /* the same fall as in Weapons.step */ v.multiplyScalar(Math.exp(-dt * 1.5)); v.y -= 7.845 * dt; } p.addScaledVector(v, dt); this.glows.ring.a.set([p.x, p.y, p.z], f.glow * this.glows.ring.w); this.glows.ring.touch(f.glow); this.lamp.move(f.lamp, p.x, p.y, p.z);
       f.trail.push(p, Math.min(1, (f.life - t) * 1.5)); const n = f.meteor ? 3 : 1; for (let i = 0; i < n; i++) if (Math.random() < dt * 60) { dir(d); const s = f.meteor ? 26 * f.size : 11; this.spark.add(now, rnd(.25, .9), p.x, p.y, p.z, v.x * .85 + d.x * s, v.y * .85 + d.y * s, v.z * .85 + d.z * s, f.meteor ? .16 * f.size : .03, 1.4, 9.8, .02, rnd(1, 1.4), f.meteor ? 70 : 90, 0, true); }
     }
+    for (const f of this.fires.values()) this.burnOn(f, dt); this.beams.update(now, dt, this); this.cores.update(now, dt, this); this.edge.update(dt, this.reduceFlash);
     let flash = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > .8) { b.on = 0; continue; } const s = t - .045, i = s < 0 ? 0 : Math.exp(-s * 16) + .7 * (s > .11 ? Math.exp(-(s - .11) * 20) : 0) + .5 * (s > .23 ? Math.exp(-(s - .23) * 18) : 0); if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 9); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0;
   }
 
   late(cam) {
     const now = this.now, p = cam.position; if (this.first || this.dt <= 0) this.camVel.set(0, 0, 0); else { this.camVel.subVectors(p, this.prev).divideScalar(this.dt); if (this.camVel.lengthSq() > 25e6) this.camVel.set(0, 0, 0); } this.prev.copy(p); this.first = false; cam.getWorldDirection(this.uFwd.value);
-    this.lamp.flush(now, p); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.glows.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p); this.weather.flush(p, now, this.wind); this.shards.flush(now);
+    this.lamp.flush(now, p); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); for (const c of this.charges) this.glowAt(c);
+    this.glows.flush(now); this.beams.flush(); this.cores.flush();
     if (this.weather.rain.visible && !this.rainVel) this.weather.u.uVel.value.copy(this.camVel); if (this.weather.wisp.visible && !this.wispVel) this.weather.w.uVel.value.copy(this.camVel);
   }
 
@@ -120,10 +125,32 @@ export class FX {
 
   // ---- guns and decoys ---------------------------------------------------------------------------
   // Follows a shell that slows by `drag` (1/m, as in weapons.js) and falls by `gravity`.
-  tracer(pos, vel, kind = 0, drag = 0, gravity = 9.81) { const e = kind === 1; return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, e ? .075 : .065, drag * vel.length() * .82, gravity, .024, e ? 34 : 150, e ? 150 : 66, e ? 62 : 17, false); }
+  tracer(pos, vel, kind = 0, drag = 0, gravity = 9.81) {
+    if (kind === 2 || kind === 'nova') return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, .14, 0, 0, .018, 34, 112, 350, 2);
+    const e = kind === 1; return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, e ? .085 : .06, drag * vel.length() * .82, gravity, .024, e ? 230 : 96, e ? 16 : 118, e ? 9 : 165, 0);
+  }
+  // A single energy bolt on its way from one point to another; nothing to look after.
+  bolt(from, to, colour = 0x3f8cff) { C.set(colour); d.subVectors(to, from); const l = d.length() || 1, v = 2400, k = 330 / Math.max(C.r, C.g, C.b, .01); d.multiplyScalar(v / l); return this.shots.add(this.now, Math.min(2.2, l / v), from.x, from.y, from.z, d.x, d.y, d.z, .16, 0, 0, .014, C.r * k, C.g * k, C.b * k, 2); }
+  // The charged shot: a rod of light through everything between a and b, hoops of shocked air, and an afterglow that unravels.
+  lance(a, b, power = 1) {
+    const n = this.now, w = 1.1 * Math.sqrt(power), L = a.distanceTo(b), F = this.reduceFlash ? .35 : 1; e.subVectors(b, a).normalize(); this.lines.add(n, 1.15, a.x, a.y, a.z, b.x, b.y, b.z, w, 70 * F, 150 * F, 340 * F, 2);
+    for (let i = 0; i < 7; i++) { const k = 14 + i * i * 13; if (k > L) break; q.copy(a).addScaledVector(e, k); this.glows.add(n + i * .012, GLOW.hoop, .5 + i * .03, q.x, q.y, q.z, 0, 0, 0, w, w * (7 + i * 1.5), 1.6, 16, 34, 74, Math.random(), e.x, e.y, e.z); }
+    const g = this.glare(a.x, a.y, a.z, 9 * w, n) * F; this.glows.add(n, GLOW.star, .10, a.x, a.y, a.z, this.camVel.x, this.camVel.y, this.camVel.z, 2.2 * w, 4.5 * w, 1.4, 150 * g, 210 * g, 380 * g); this.glows.add(n, GLOW.star, .22, b.x, b.y, b.z, 0, 0, 0, 9 * w, 20 * w, 1.6, 130 * F, 200 * F, 380 * F); this.glows.add(n, GLOW.hoop, .45, b.x, b.y, b.z, 0, 0, 0, w, 26 * w, 1.4, 20, 44, 95, Math.random(), e.x, e.y, e.z);
+    for (let i = 0; i < 3; i++) { q.copy(a).addScaledVector(e, Math.min(L, 40 + i * i * 260)); this.lamp.add(n, .5, q.x, q.y, q.z, 22000 * power * F, 48000 * power * F, 105000 * power * F, 14, 8, .004); } this.glitter(b, 46 * power, 95, .35, .7, 1);
+  }
+  // Coloured sparks that hang and fall, like fireworks.
+  glitter(p, n, speed, r, g, b, wait = 0) { n = Math.round(n * this.k); for (let i = 0; i < n; i++) { dir(d); const v = speed * rnd(.35, 1), w = Math.random() < .25 ? 1 : 0, L = 170; this.spark.add(this.now + wait, rnd(.7, 1.9), p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rnd(.05, .12), rnd(1.6, 2.8), 9.8, rnd(.02, .035), L * (w ? 1 : r), L * (w ? .92 : g), L * (w ? .8 : b), 3); } }
+  // Energy jumping from one enemy to the next, a small firework at each. `step`: seconds between jumps. Returns how long it takes.
+  chain(points, step = .06) {
+    const n = points.length; for (let i = 0; i < n; i++) {
+      const p = points[i], t = this.now + i * step, h = i % 3; if (i) { this.lines.arc(t - step * .6, points[i - 1], p, .55, 90, 170, 340); }
+      const R = h === 0 ? .35 : h === 1 ? 1 : .55, G = h === 0 ? .7 : h === 1 ? .62 : .45, B = h === 0 ? 1 : h === 1 ? .22 : 1; this.glows.add(t, GLOW.star, .13, p.x, p.y, p.z, 0, 0, 0, 5, 12, 1.3, 120, 190, 330); this.glows.add(t, GLOW.ring, .42, p.x, p.y, p.z, 0, 0, 0, 1, 20, 1.5, 18, 40, 88); this.lamp.add(t, .35, p.x, p.y, p.z, 14000, 26000, 52000, 7, 9, .004); this.glitter(p, n > 10 ? 26 : 40, rnd(60, 105), R, G, B, i * step);
+    } return n * step;
+  }
   killTracer(i) { this.shots.kill(i); }
-  muzzle(pos, dr, vel) {
+  muzzle(pos, dr, vel, kind = 0) {
     const c = this.engine.camera.position, v = vel || (pos.distanceToSquared(c) < 2500 ? this.camVel : ZERO), { x, y, z } = pos, n = this.now, s = rnd(.8, 1.25);
+    if (kind === 2 || kind === 'nova') { this.glows.add(n, GLOW.muzzle, .045, x, y, z, v.x, v.y, v.z, 1.1 * s, 1.8 * s, .8, 30, 75, 170, Math.random(), dr.x, dr.y, dr.z); this.lamp.add(n, .06, x, y, z, 90, 210, 460, .5, 18, .002); return; }
     this.glows.add(n, GLOW.muzzle, .034, x, y, z, v.x, v.y, v.z, 1.0 * s, 1.35 * s, .6, 90, 47, 17, Math.random(), dr.x, dr.y, dr.z); this.glows.add(n, GLOW.soft, .036, x, y, z, v.x, v.y, v.z, .7, 1, 1, 7, 3.4, 1.2); this.lamp.add(n, .05, x, y, z, 260, 150, 60, .5, 20, .002);
     if (Math.random() < .5) { const w = WHIFF; w.life = rnd(.3, .6); w.s0 = .15; w.s1 = 1.1; w.rot = rnd(6.28); w.r = w.g = w.b = .6; w.dens = .12; this.puffs.add(n, x, y, z, v.x * .8 + dr.x * 20, v.y * .8 + dr.y * 20, v.z * .8 + dr.z * 20, w); w.dens = .8; }
   }
@@ -141,14 +168,42 @@ export class FX {
   cone(parent, size = 10) { return this.attached.cone(parent, size); }
   vapour(parent, spans) { return this.attached.vapour(parent, spans); }
 
+  // ---- things that last -----------------------------------------------------------------------------
+  // A building on fire: flames at its foot and a tall column of smoke leaning with the wind. `old`: seconds it has burned already.
+  fire(id, pos, size = 1, old = 0) {
+    let f = this.fires.get(id); if (!f) { f = { pos: new THREE.Vector3(), size, a: 0, b: 0, lamp: -1, until: 0 }; this.fires.set(id, f); f.pos.copy(pos); f.size = size; for (let t = Math.min(old, 34); t > .4; t -= .5) this.column(f, -t); } else { f.pos.copy(pos); f.size = size; }
+  }
+  fireOff(id) { const f = this.fires.get(id); if (!f) return; if (f.lamp >= 0) this.lamp.f[f.lamp * 12 + 7] = .001; this.fires.delete(id); }
+  column(f, wait) { const w = STACK, s = f.size; w.delay = wait; w.life = rnd(24, 34); w.s0 = rnd(3, 5) * s; w.s1 = rnd(34, 52) * s; w.rot = rnd(6.28); w.spin = rnd(-.05, .05); w.sheet = Math.random() < .5 ? 0 : 1; w.f0 = w.sheet ? 6 : 34; w.rise = rnd(9, 13) * Math.sqrt(s); const g = rnd(.8, 1.25); w.r = .055 * g; w.g = .050 * g; w.b = .048 * g; this.puffs.add(this.now, f.pos.x + rnd(-3, 3) * s, f.pos.y + 5 * s, f.pos.z + rnd(-3, 3) * s, 0, 4, 0, w); }
+  burnOn(f, dt) {
+    const c = this.engine.camera.position, D = f.pos.distanceTo(c), far = D > 9000 ? .5 : 1, s = f.size; f.a += dt * 2 * far; while (f.a > 1) { f.a--; this.column(f, 0); }
+    f.b += dt * (D < 4000 ? 7 : 3); while (f.b > 1) { f.b--; const w = BLAZE; w.life = rnd(.9, 1.7); w.s0 = rnd(1.6, 2.8) * s; w.s1 = rnd(4, 7.5) * s; w.rot = rnd(-.5, .5); w.f0 = rnd(9, 20); w.rise = rnd(5, 9) * Math.sqrt(s); this.puffs.add(this.now, f.pos.x + rnd(-4, 4) * s, f.pos.y + rnd(0, 2) * s, f.pos.z + rnd(-4, 4) * s, 0, 3, 0, w); if (D < 2500 && Math.random() < .5) { dir(d); this.spark.add(this.now, rnd(1, 2.6), f.pos.x + d.x * 4 * s, f.pos.y + 3 * s, f.pos.z + d.z * 4 * s, d.x * 6, rnd(9, 22), d.z * 6, rnd(.04, .09), .5, -1.5, .03, rnd(.8, 1.2), 60, 0, 1); } }
+    if (this.now > f.until) { f.until = this.now + 20; if (f.lamp >= 0) this.lamp.f[f.lamp * 12 + 7] = 0; const I = 9000 * s * s; f.lamp = this.lamp.add(this.now, 21, f.pos.x, f.pos.y + 7 * s, f.pos.z, I, I * .38, I * .08, 9 * s, 0, .01, .35); }
+  }
+  // Pick-ups. kind: 'repair' green, 'missiles' amber, 'nova' blue. Call again to move one.
+  core(id, pos, kind = 'nova') { this.cores.set(id, pos, kind, this.now); }
+  coreOff(id, taken = true) { const c = this.cores.off(id); if (!c || !taken) return; const p = c.pos, k = c.col; this.glows.add(this.now, GLOW.ring, .5, p.x, p.y, p.z, this.camVel.x * .8, this.camVel.y * .8, this.camVel.z * .8, 2, 30, 1.4, k[0] * 40, k[1] * 40, k[2] * 40); this.glows.add(this.now, GLOW.star, .16, p.x, p.y, p.z, 0, 0, 0, 6, 14, 1.5, k[0] * 160, k[1] * 160, k[2] * 160); this.glitter(p, 44, 70, k[0], k[1], k[2]); }
+  // The Nova drive is on: light at the edge of the view and lines of speed. The middle of the picture stays clear.
+  novaOn(on) { this.edge.on = !!on; if (on) this.edge.kick = this.reduceFlash ? .15 : 1; }
+  // Energy gathering at the muzzles while the blaster charges. set(0..1) each frame.
+  charge(parent, positions) { const c = { parent, pos: positions.map(p => p.clone()), a: 0, slots: positions.map(() => -1), set(a) { this.a = a; }, dispose: () => { const i = this.charges.indexOf(c); if (i >= 0) this.charges.splice(i, 1); } }; this.charges.push(c); return c; }
+  glowAt(c) {
+    if (c.a < .01) return; const n = this.now, a = c.a, f = .85 + .15 * Math.sin(n * 60), L = (30 + 330 * a * a) * f, r = .4 + 1.1 * a; for (let i = 0; i < c.pos.length; i++) { q.copy(c.pos[i]).applyMatrix4(c.parent.matrixWorld); this.glows.add(n, GLOW.hot, .03, q.x, q.y, q.z, this.camVel.x, this.camVel.y, this.camVel.z, r * 1.5, r * 1.5, .1, L * .22, L * .55, L * 1.15); if (i === 0) this.lamp.add(n, .03, q.x, q.y, q.z, 500 * a, 1300 * a, 3000 * a, .8, 0, .0001);
+      if (Math.random() < a * .9) { dir(d); const R = rnd(2, 5); this.spark.add(n, .16, q.x + d.x * R, q.y + d.y * R, q.z + d.z * R, this.camVel.x - d.x * R * 6, this.camVel.y - d.y * R * 6, this.camVel.z - d.z * R * 6, .025, 0, 0, .03, 40, 110, 260, 3); } }
+  }
+
   // ---- energy --------------------------------------------------------------------------------------
-  beam(a, b, width = 1, colour = 0xff3010, life = .25) { C.set(colour); const i = this.lines.add(this.now, life, a.x, a.y, a.z, b.x, b.y, b.z, width, C.r * 70, C.g * 70, C.b * 70); this.glows.add(this.now, GLOW.hot, life, b.x, b.y, b.z, 0, 0, 0, width * 6, width * 7, .8, C.r * 90 + 14, C.g * 90 + 14, C.b * 90 + 14); this.lamp.add(this.now, life, b.x, b.y, b.z, C.r * 5200 * width, C.g * 5200 * width, C.b * 5200 * width, width * 3, 0, .01, .3); return i; }
+  // beam(id, from, to, {radius, color, power}): a huge standing beam, kilometres long; call again to move or change it.
+  // beam(a, b, width, colour, life): a short shot between two points.
+  beam(a, b, width = 1, colour = 0xff3010, life = .25) {
+    if (!a.isVector3) return this.beams.set(a, b, width, typeof colour === 'object' && !colour.isColor ? colour : {}, this.now); C.set(colour); const i = this.lines.add(this.now, life, a.x, a.y, a.z, b.x, b.y, b.z, width, C.r * 70, C.g * 70, C.b * 70); this.glows.add(this.now, GLOW.hot, life, b.x, b.y, b.z, 0, 0, 0, width * 6, width * 7, .8, C.r * 90 + 14, C.g * 90 + 14, C.b * 90 + 14); this.lamp.add(this.now, life, b.x, b.y, b.z, C.r * 5200 * width, C.g * 5200 * width, C.b * 5200 * width, width * 3, 0, .01, .3); return i; }
+  beamOff(id) { this.beams.off(id, this.now); }
   moveBeam(i, a, b) { this.lines.move(i, a, b); }
   ring(pos, radius = 10, colour = 0x40a0ff, life = .6) { C.set(colour); this.glows.add(this.now, GLOW.ring, life, pos.x, pos.y, pos.z, 0, 0, 0, radius * .06, radius * 1.08, 1.4, C.r * 60, C.g * 60, C.b * 60); }
   // A hit on a spherical shield: `point` is where it struck.
   shieldHit(centre, radius, point, colour = 0x30b0ff, power = 1) { C.set(colour); d.subVectors(point, centre).normalize(); this.shields.add(this.now, .75, centre, radius, d.x, d.y, d.z, C.r * 22, C.g * 22, C.b * 22, power, Math.min(2, .5 + .5 * power)); this.lamp.add(this.now, .3, point.x, point.y, point.z, C.r * 30000 * power, C.g * 30000 * power, C.b * 30000 * power, 4, 9, .004); }
   lightning(a, b, power = 1) {
-    this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; for (let i = 0; i < (F < 1 ? 1 : 3); i++) this.lamp.add(t + i * .11, .3, x, y, z, 3.2e6 * power / (1 + i), 3.7e6 * power / (1 + i), 4.8e6 * power / (1 + i), 260, 18, .003); this.glows.add(t, GLOW.soft, .16, x, y, z, 0, 0, 0, a.distanceTo(b) * .5, a.distanceTo(b) * .6, 1.5, 3, 3.5, 5);
+    this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; for (let i = 0; i < (F < 1 ? 1 : 3); i++) this.lamp.add(t + i * .11, .3, x, y, z, 3.2e6 * power / (1 + i), 3.7e6 * power / (1 + i), 4.8e6 * power / (1 + i), 260, 18, .003);
     let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = { on: 0, t: 0, x: 0, y: 0, z: 0 }); s.on = power; s.t = this.now; s.x = a.x; s.y = Math.max(a.y, b.y); s.z = a.z;
   }
 
@@ -156,5 +211,5 @@ export class FX {
   rain(amount, velocity) { this.rainVel = !!velocity; this.weather.setRain(amount, velocity, this.camVel); }
   wisps(amount, velocity) { this.wispVel = !!velocity; this.weather.setWisps(amount, velocity, this.camVel); }
 
-  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.engine.clouds.u.uFlash.value.w = 0; this.rain(0); this.wisps(0); }
+  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.engine.clouds.u.uFlash.value.w = 0; this.rain(0); this.wisps(0); }
 }
