@@ -68,3 +68,28 @@ def blade(st, ridge=.38, t2=.0, ends=(True, True)):
     rows = []
     for L, T, h, n in st: L, T, n = np.array(L, float), np.array(T, float), np.array(n, float); n = n / np.linalg.norm(n); c = L + (T - L) * ridge; d = L + (T - L) * (ridge + .30); rows.append([L, c + n * h / 2, d + n * h * .42, T, d - n * h * .42, c - n * h / 2])
     return grid(np.array(rows), close=True, cap=ends)
+def half(m):
+    """Keep the right side of a full mesh."""
+    o = to_obj('h', (m[0], m[1], None)); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_inner=True); bm.to_mesh(o.data); bm.free(); r = from_obj(o); bpy.data.objects.remove(o); return r
+def full(sec):
+    """Close half sections [(y, right half points from top to bottom)] into a whole hull."""
+    out = []
+    for y, q in sec: q = list(q); out.append((y, q + [(-x, z) for x, z in q[::-1] if abs(x) > 1e-6]))
+    return closed_hull(out)
+def greeble(M, on, n, size, seed=1, region=lambda x, y: True, tag=None, mir=True, name='gb', node='body', zs=(1, -1), high=.45):
+    """Small boxes sitting on the named parts: hatches, pipes and machinery that tell the eye how big a thing is."""
+    from mathutils.bvhtree import BVHTree
+    V, F, o = [], [], 0
+    for p in M.parts:
+        if p.name in on: me = p.ob.data; V += [v.co[:] for v in me.vertices]; F += [[i + o for i in f.vertices] for f in me.polygons]; o += len(me.vertices)
+    b = BVHTree.FromPolygons(V, F); V = np.array(V); lo, hi = V.min(0), V.max(0); r = np.random.default_rng(seed); ms = []; tries = 0
+    while len(ms) < n and tries < n * 12:
+        tries += 1; x, y = r.uniform(max(lo[0], 0), hi[0]), r.uniform(lo[1], hi[1]); s = zs[int(r.integers(len(zs)))]
+        if not region(x, y): continue
+        h = b.ray_cast(Vector((x, y, (hi[2] + 5) if s > 0 else (lo[2] - 5))), Vector((0, 0, -s)))
+        if h[0] is None or abs(h[1].z) < .5: continue
+        nn = np.array(h[1]) * np.sign(h[1].z) * s; t = np.array([0, 1., 0]); t = t - nn * (t @ nn); t /= np.linalg.norm(t); u = np.cross(t, nn); k = size * r.uniform(.35, 1.) ** 1.6; w, l, d = k * r.uniform(.4, 1), k * r.uniform(.5, 2.4), k * r.uniform(.12, high); c = np.array(h[0]) + nn * d * .4; R = np.stack([u, t, nn], 1)
+        ms.append(move(box((0, 0, 0), (w, l, d)), c, R))
+        if r.random() < .3: ms.append(move(box((w * .15, l * .1, d * .7), (w * .4, l * .5, d * .6)), c, R))
+        if r.random() < .22: ms.append(move(tube([(0, -l * 1.2, d * .2), (0, l * 1.2, d * .2)], d * .22, 5), c + u * w * .75, R))
+    M.add(name, merge(*ms), mir=mir, tag=tag, node=node, smooth=20, dens=.8)

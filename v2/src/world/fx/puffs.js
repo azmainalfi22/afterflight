@@ -13,9 +13,10 @@ out vec2 vUv; out float vZ; flat out vec4 vF, vC, vH, vAir; flat out float vLod;
 void main(){
   int id = int(aId); ivec2 q = ivec2((id & ${PER - 1}) * ${V}, id / ${PER}); vec4 d[8]; for (int i = 0; i < 8; i++) d[i] = texelFetch(uData, q + ivec2(i, 0), 0);
   float t = uT - d[0].w, u = t / d[1].w; if (t < 0. || u >= 1.) DEAD
-  float k = max(d[3].y, .02), e = (1. - exp(-k * t)) / k; vec3 p = d[0].xyz + d[1].xyz * e + (uWindV + vec3(0., d[3].z, 0.)) * (t - e) + drift(d[0].xyz + d[7].w * 90., t) * d[3].w * t * t / (1. + t);
-  float s = mix(d[2].x, d[2].y, pow(u, d[2].z)), a = d[2].w + d[3].x * t / (1. + .25 * t); int sheet = int(d[5].x);
-  vec3 to = uCamPos - p, Z = normalize(to), X, Y; float dist = length(to); if (dist > 60000.) DEAD
+  // Sheet 3: puffs that stand in for a ribbon seen end-on. Their velocity is the direction of the ribbon, and they only show along it.
+  bool along = d[5].x > 2.5; float k = max(d[3].y, .02), e = (1. - exp(-k * t)) / k; vec3 p = d[0].xyz + (along ? vec3(0) : d[1].xyz) * e + (uWindV + vec3(0., d[3].z, 0.)) * (t - e) + drift(d[0].xyz + d[7].w * 90., t) * d[3].w * t * t / (1. + t);
+  float s = mix(d[2].x, d[2].y, pow(u, d[2].z)), a = d[2].w + d[3].x * t / (1. + .25 * t); int sheet = along ? 1 : int(d[5].x);
+  vec3 to = uCamPos - p, Z = normalize(to), X, Y; float dist = length(to), seen = along ? smoothstep(.80, .985, abs(dot(Z, d[1].xyz))) : 1.; if (dist > 60000. || seen <= .003) DEAD
   // World up, not camera up: smoke must not roll when the aircraft does.
   if (sheet == 2){ Y = vec3(0, 1, 0); X = normalize(cross(Y, Z) + vec3(1e-5, 0., 0.)); Z = cross(X, Y); }
   else { Y = normalize(vec3(0, 1, 0) - Z * Z.y + vec3(1e-3, 0., 1e-3)); X = normalize(cross(Y, Z)); float c = cos(a), n = sin(a); vec3 x = X * c + Y * n; Y = Y * c - X * n; X = x; }
@@ -23,9 +24,9 @@ void main(){
   vec2 g = vec2(position.x * 2. - 1., position.y); vec3 rel = p - uCamPos + (sheet == 2 ? X * g.x * s * .5 + Y * (g.y + .96) * s : (X * g.x + Y * g.y) * s);
   gl_Position = clipOf(rel); vZ = gl_Position.w; vUv = g * .5 + .5;
   float fr = clamp(mix(d[5].y, d[5].z, pow(u, d[5].w)), 0., sheet == 2 ? 30.99 : 62.99); vF = vec4(floor(fr), fract(fr), float(sheet), sheet == 2 ? 4. : 8.);
-  float px = s * projectionMatrix[1][1] * uRes.y / max(dist, .1); vLod = clamp(log2((sheet == 1 ? 128. : 256.) / px), 0., 4.);
+  float px = s * projectionMatrix[1][1] * uRes.y / max(dist, .1); vLod = clamp(log2((sheet == 1 ? 192. : 256.) / px), 0., 4.);
   float near = smoothstep(s * .12, s * .75, dist), f = smoothstep(0., max(d[7].x, 1e-4), t), out1 = smoothstep(d[7].y, 1., u);
-  vC = vec4(d[4].rgb, d[4].w * f * near * (1. - out1)); vH = vec4(d[6].x * exp(-d[6].y * t), max(d[6].z * s, .3), d[6].w * out1, d[7].w);
+  vC = vec4(d[4].rgb, d[4].w * f * near * seen * (1. - out1)); vH = vec4(d[6].x * exp(-d[6].y * t), max(d[6].z * s, .3), d[6].w * out1, d[7].w);
   vec3 l[6]; sixLights(p, X, Y, Z, l); put(l); vAir = airTo(clipOf(p - uCamPos), dist);
 }`;
 
@@ -47,7 +48,7 @@ export class Puffs {
   constructor(shared, sheets, scene) {
     this.d = new Float32Array(W * ROWS * 4); this.tex = new THREE.DataTexture(this.d, W, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
     this.geo = strip(1); this.ids = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); this.ids.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('aId', this.ids); this.geo.instanceCount = 0;
-    this.mat = material(shared, VERT, FRAG, { ...sheets, uData: { value: this.tex }, uFireK: { value: 46 } }); this.mesh = mesh(this.geo, this.mat, 20); scene.add(this.mesh);
+    this.mat = material(shared, VERT, FRAG, { ...sheets, uData: { value: this.tex }, uFireK: { value: 78 } }); this.mesh = mesh(this.geo, this.mat, 20); scene.add(this.mesh);
     this.i = 0; this.live = new Int32Array(N); this.key = new Float32Array(N); this.on = new Uint8Array(N); this.n = 0; this.rows = new Uint8Array(ROWS); this.ranges = Array.from({ length: ROWS }, (_, r) => ({ start: r * W * 4, count: W * 4 })); this.idRange = { start: 0, count: 0 }; this.dirty = false;
   }
   // Fields of `o`: see DEF. Everything has a default, so callers only name what matters.
