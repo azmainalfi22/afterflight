@@ -111,7 +111,7 @@ export class Hud {
     const { bx, by, ux, uy, ppr, c } = this, rx = -uy, ry = ux, p = s.pitch / D2R, a = Math.ceil((p - reach) / step) * step, ang = atan2(ry, rx), d = this.dpr, k = f.size;
     for (let e = a; e <= p + reach; e += step) {
       if (abs(e) > 90) continue; const y = tan((e - p) * D2R) * ppr, x0 = bx + ux * y, y0 = by + uy * y;
-      if (e === 0) { ink.line(x0 - rx * half * 2.3, y0 - ry * half * 2.3, x0 - rx * gap, y0 - ry * gap); ink.line(x0 + rx * gap, y0 + ry * gap, x0 + rx * half * 2.3, y0 + ry * half * 2.3); continue; }
+      if (e === 0) { ink.line(x0 - rx * half * 1.75, y0 - ry * half * 1.75, x0 - rx * gap, y0 - ry * gap); ink.line(x0 + rx * gap, y0 + ry * gap, x0 + rx * half * 1.75, y0 + ry * half * 1.75); continue; }
       const up = e > 0, h = half * (up ? 1 : .94), tip = up ? -k * .55 : k * .55, slope = up ? 0 : min(.35, -e * .006) * h;                // rungs below the horizon lean towards it
       for (let i = -1; i <= 1; i += 2) {
         const xa = x0 + rx * gap * i, ya = y0 + ry * gap * i, xb = x0 + rx * h * i + ux * slope * -1, yb = y0 + ry * h * i + uy * slope * -1;
@@ -150,18 +150,20 @@ export class Hud {
 
   // --- cockpit: everything on the combiner glass -----------------------------------------------------------------------
   glass(s, dt) {
-    const c = this.c, H = this.H, W = this.W, u = this.u, g = s.glass, gw = g?.w || min(W * .42, H * .78), gh = g?.h || gw * .92, gx = g?.x ?? this.bx, gy = g?.y ?? this.by + gh * .08; const base = clamp(gw / 27, 9, 19), f = this.sheet(base), F = this.sheet(base * 1.2), S = this.sheet(base * .86, this.col), ink = this.ink, dim = this.dim, lw = clamp(gw / 260, 1.1, 2); this.G = this.G || {}; Object.assign(this.G, { x: gx, y: gy, w: gw / 2, h: gh / 2 });
-    c.save(); c.beginPath(); c.roundRect(gx - gw / 2, gy - gh / 2, gw, gh, gw * .13); c.clip(); const L = gx - gw * .3, R = gx + gw * .3, k = base;
+    const c = this.c, H = this.H, W = this.W, u = this.u, real = s.glass?.w > min(W * .24, H * .42), g = real ? s.glass : null, gw = g?.w || min(W * .42, H * .76), gh = g?.h || gw * .70, gx = g?.x ?? this.bx, gy = g?.y ?? this.by - gh * .03;
+    // A glass too small to read from: draw at a readable size around the sight, as a helmet display would.
+    const base = clamp(gw / 27, 9, 19), f = this.sheet(base), F = this.sheet(base * 1.2), S = this.sheet(base * .86, this.col), ink = this.ink, dim = this.dim, lw = clamp(gw / 260, 1.1, 2); this.G = this.G || {}; Object.assign(this.G, { x: gx, y: gy, w: gw / 2, h: gh / 2 });
+    c.save(); if (real) { c.beginPath(); c.roundRect(gx - gw / 2, gy - gh / 2, gw, gh, gw * .13); c.clip(); } const L = gx - gw * .3, R = gx + gw * .3, k = base;
     const { bx, by } = this; ink.line(bx - k * .9, by, bx - k * .25, by); ink.line(bx + k * .25, by, bx + k * .9, by); ink.line(bx, by - k * .9, bx, by - k * .25); ink.line(bx, by + k * .25, bx, by + k * .9);
-    this.ladder(s, 5, gw * .155, gw * .06, 13, S, dim); this.path(s, ink, k * .55, gx, gy, gw * .22, gh * .36); this.headingTape(ink, S, f, gx, gy - gh * .365, gw * .44, s.heading, s);
-    const th = gh * .4, ty = gy - gh * .04, spd = s.speed * u.v, alt = s.alt * u.h; this.tape(ink, S, f, L, ty, th, spd, u.vMinor, u.vMajor, u.vMajor * 3.2, -1, 4); this.tape(ink, S, f, R, ty, th, alt, u.hMinor, u.hMajor, u.hMajor * 3.2, 1, 5);
+    this.ladder(s, 5, gw * .155, gw * .06, real ? 13 : gh * .40 / this.ppr / D2R, S, dim); this.path(s, ink, k * .55, gx, gy, gw * .22, gh * .36); this.headingTape(ink, S, f, gx, gy - gh * (real ? .365 : .42), gw * .44, s.heading, s);
+    const th = gh * (real ? .4 : .5), ty = gy - gh * .04, spd = s.speed * u.v, alt = s.alt * u.h; this.tape(ink, S, f, L, ty, th, spd, u.vMinor, u.vMajor, u.vMajor * 3.2, -1, 4); this.tape(ink, S, f, R, ty, th, alt, u.hMinor, u.hMajor, u.hMajor * 3.2, 1, 5);
     // Left column under the speed, right column under the height: the order never changes, so the eye learns it.
     const lx = gx - gw * .45, rx = gx + gw * .45, row = k * 1.35; let y = ty + th / 2 + row; this.text(S, 'M', lx, y, -1); this.dec(S, s.mach, 2, lx + S.adv * 2, y, -1); y += row; this.text(S, 'A', lx, y, -1); this.dec(S, s.aoa, 1, lx + S.adv * 2, y, -1);
     y = ty - th / 2 - row * .6; this.text(S, 'G', lx, y, -1); this.dec(S, s.g, 1, lx + S.adv * 2, y, -1);
     y = ty + th / 2 + row; if (s.agl * u.h < u.low) { this.text(S, 'R', rx - S.adv * 6, y, -1); this.int(S, s.agl * u.h, rx, y, 1); } y += row; const T = this.selected(s); if (T) { this.dec(S, T.dist * u.d, 1, rx - S.adv * 3, y, 1); this.text(S, u.dn, rx, y, 1); y += row; if (T.closure !== undefined) { this.int(S, T.closure * u.v, rx - S.adv * 3, y, 1); this.text(S, 'VC', rx, y, 1); } }
     // Bottom centre: weapons.
-    y = gy + gh * .43; const seek = s.missiles > 0; this.text(S, 'GUN', gx - gw * .17, y - row, -1); this.int(S, s.ammo, gx - gw * .17, y, -1); this.text(S, 'MSL', gx, y - row); this.int(S, s.missiles, gx, y); this.text(S, 'FLR', gx + gw * .17, y - row, 1); this.int(S, s.flares, gx + gw * .17, y, 1); if (s.heat > .55) { const w = S.adv * 3; dim.line(gx - gw * .17, y + k * .75, gx - gw * .17 + w * s.heat, y + k * .75); }
-    if (s.throttle !== undefined) this.text(S, s.burner ? 'AB' : '', L - k, gy + gh * .43, 1);
+    y = gy + gh * (real ? .43 : .47); const seek = s.missiles > 0; this.text(S, 'GUN', gx - gw * .17, y - row, -1); this.int(S, s.ammo, gx - gw * .17, y, -1); this.text(S, 'MSL', gx, y - row); this.int(S, s.missiles, gx, y); this.text(S, 'FLR', gx + gw * .17, y - row, 1); this.int(S, s.flares, gx + gw * .17, y, 1); if (s.heat > .55) { const w = S.adv * 3; dim.line(gx - gw * .17, y + k * .75, gx - gw * .17 + w * s.heat, y + k * .75); }
+    if (s.throttle !== undefined) this.text(S, s.burner ? 'AB' : '', L - k, gy + gh * (real ? .43 : .47), 1);
     this.funnel(s, dim); if (seek) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, T);
     for (let i = 0; i < s.targets.length; i++) { const t = s.targets[i]; if (t.on && this.inGlass(t.x, t.y)) this.target(t, ink, S, k, u, true); }
     const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) { const X = this.sheet(base * 1.7), n = w[0]; this.text(X, n, gx, gy + gh * .13); if (n === 'PULL UP') { const z = gw * .13; ink.line(gx - z * 1.7, gy - z, gx - z * .2, gy); ink.line(gx - z * 1.7, gy + z, gx - z * .2, gy); ink.line(gx + z * 1.7, gy - z, gx + z * .2, gy); ink.line(gx + z * 1.7, gy + z, gx + z * .2, gy); } }
@@ -178,7 +180,7 @@ export class Hud {
 
   target(t, ink, f, k, u, plain) {
     const r = clamp(t.size || 900 / max(60, t.dist) * k * .5, k * .85, k * 3.4), S = t.selected;
-    if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile') ink.diamond(t.x, t.y, k * .5); else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);
+    if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile' || t.kind === 'bomb') ink.diamond(t.x, t.y, k * .5); else if (t.kind === 'wasp') { const q = k * .42; ink.line(t.x - q, t.y - r * .7 - q, t.x, t.y - r * .7); ink.line(t.x + q, t.y - r * .7 - q, t.x, t.y - r * .7); } else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);                       // small drones get a tick each: eighty boxes would hide the swarm
     if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
   }
 
