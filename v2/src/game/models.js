@@ -99,7 +99,7 @@ function index(o) {
 }
 function prepare(name, scene) {
   const root = scene.children.length === 1 ? scene.children[0] : scene; root.removeFromParent(); root.name = name;
-  const seen = new Set();
+  const seen = new Set(), pit = name === 'cockpit' || name.endsWith('_pit');
   root.traverse(c => {
     if (!c.isMesh) return; const m = c.material, glass = m.transparent; c.castShadow = !glass; c.receiveShadow = true; c.frustumCulled = true;
     if (m.name.endsWith('_shield')) { c.material = SHIELD ||= shieldMaterial(); c.castShadow = c.receiveShadow = false; c.renderOrder = 5; return; }
@@ -107,9 +107,9 @@ function prepare(name, scene) {
     for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k]) m[k].anisotropy = 8;
     if (m.emissiveMap || m.emissive?.getHex()) { m.userData.glow = m.emissiveIntensity; m.userData.day = m.userData.day ?? .35; lit.add(m); }
     // The engine blacks out faint values in emissive maps, because compression noise times 60 shows on the enemy hulls. This map runs at 8, and its faint values are the floodlit fins.
-    if (m.name === 'sb3d_skin') { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb;\n#endif'); }; m.customProgramCacheKey = () => 'softglow'; }
-    if (m.name.endsWith('_glass')) canopyGlass(m, name === 'cockpit' ? .12 : .8); if (m.name === 'cockpit_canopy') canopyGlass(m, 0, .35);
-    if (name === 'cockpit' && m.userData.glow) m.userData.day = .3;
+    if (/^(sb3d|wagtail|shearwater|ironbark|southerly|umbra)_skin$/.test(m.name)) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb;\n#endif'); }; m.customProgramCacheKey = () => 'softglow'; }
+    if (m.name.endsWith('_glass')) canopyGlass(m, pit ? .12 : .8); if (pit && m.name.endsWith('_canopy')) canopyGlass(m, 0, .35);
+    if (pit && m.userData.glow) m.userData.day = .3;
     if (m.name.endsWith('_decal')) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2; }
   });
   index(root); setGear(root, 0); const s = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()); root.userData = { size: { x: s.x, y: s.y, z: s.z } }; return root;                              // clone() copies userData through JSON, so node links must not stay on it
