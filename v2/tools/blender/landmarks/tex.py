@@ -70,4 +70,4 @@ def screens(seed=51, c=256):
             for _ in range(3): x, y, r = g.uniform(.1, .9) * c, g.uniform(.1, .9) * c, g.uniform(.08, .28) * c; o = tuple(int(v) for v in (255 - a if g.random() < .5 else b)); (d.ellipse if g.random() < .6 else d.rectangle)([x - r, y - r, x + r, y + r], fill=o)
             for j in range(3): d.rectangle([c * .12, c * (.72 + j * .07), c * g.uniform(.45, .88), c * (.75 + j * .07)], fill=(255, 255, 255))
         S.paste(im, ((i % 4) * c, (i // 4) * c))
-    v = np.asarray(S, float) / 255; return dict(color=webp(np.full((8, 8), .1), 50), glow=webp(v, 80), orm=webp(orm(np.full((16, 16), .35)), 50))
+    v = np.asarray(S, float) / 255; return dict(color=webp(np.full((8, 8), .1), 50), glow=webp(v, 70), orm=webp(orm(np.full((16, 16), .35)), 50))
