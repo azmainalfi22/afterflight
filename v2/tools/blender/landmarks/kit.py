@@ -122,7 +122,7 @@ class Kit:
     @staticmethod
     def _axes(a, b, up):
         d = b - a; L = np.linalg.norm(d, axis=1); z = d / L[:, None]; up = np.broadcast_to(np.asarray(up, float), z.shape); x = np.cross(up, z); bad = np.linalg.norm(x, axis=1) < 1e-3; x[bad] = np.cross([1., 0, 0], z[bad]); bad = np.linalg.norm(x, axis=1) < 1e-3; x[bad] = np.cross([0, 0, 1.], z[bad]); x = unit(x); return np.stack([x, np.cross(z, x), z], 2), L
-    def tube(k, mat, path, r, n=8, col='#ffffff', cap=False, sm=60, phase=0):
+    def tube(k, mat, path, r, n=8, col='#ffffff', cap=False, sm=80, phase=0):
         """A round bar along a path; r may change along it."""
         P = np.asarray(path, float); t = unit(np.gradient(P, axis=0)); r = np.broadcast_to(r, len(P)); x = np.cross([0, 1, 0], t[0]); x = unit(x if np.linalg.norm(x) > 1e-3 else [1, 0, 0]); R = []; a = np.arange(n) * 2 * math.pi / n + phase
         for i in range(len(P)): x = unit(x - t[i] * (x @ t[i])); y = np.cross(t[i], x); R.append(P[i] + r[i] * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y))

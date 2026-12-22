@@ -21,6 +21,7 @@ def deck(k, x, y, z0, z1, t=.6, mat='road', side='paint', col='#ffffff', sidecol
     """A road slab following (x, y); road texture runs along it."""
     x, y = np.asarray(x, float), np.broadcast_to(np.asarray(y, float), np.shape(x)); n = 1 if step is None else max(1, round((z1 - z0) / step)); Z = cuts(z0, z1, n); s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
     P = np.stack(np.broadcast_arrays(x[:, None], y[:, None], Z[None]), -1); uv = np.stack(np.broadcast_arrays(Z[None], s[:, None]), -1).reshape(-1, 2); k.grid(mat, P, col=col, uv=uv, flip=True, sm=20, glow=glow)
+    if k.warp is None and len(x) > 8: i = np.unique(np.append(np.arange(0, len(x), 3), len(x) - 1)); x, y = x[i], y[i]                 # edges need fewer points than the lit road
     for z, f in ((z0, True), (z1, False)): k.grid(side, np.stack([np.stack([x, y - t, 0 * x + z], 1), np.stack([x, y, 0 * x + z], 1)], 1), col=sidecol, flip=f, sm=20)
     if under: k.grid(side, np.stack([np.stack([x, y - t, 0 * x + z0], 1), np.stack([x, y - t, 0 * x + z1], 1)], 1), col=sidecol, sm=20)
 def parapet(k, x, y, z, h, w, mat, col, base=0):
