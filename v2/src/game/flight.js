@@ -146,7 +146,7 @@ export class Flight {
 
     // lift, drag and side force
     const cl = this.lift(al, M) * (1 + this.flp * .16 * (1 - smooth(18, 26, adeg))) * (.4 + .3 * (dm.wingL + dm.wingR)), suck = smooth(8, 23, adeg), Kf = lerp(.135, 1 / Math.max(1.4, lut(LIFT, M)), Math.max(suck, smooth(.85, 1.15, M))), ge = this.agl < sp.b ? .6 + .4 * this.agl / sp.b : 1;
-    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge + cdSep + .5 * be * be + this.brk * .12 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
+    const cdSep = smooth(sp.aLim + 2, sp.aLim + 16, adeg) * 1.7 * sa * sa, cd = lut(DRAG, M) * sp.drag + lerp(Kf * cl * cl, Math.abs(cl * Math.tan(Math.min(Math.abs(al), 1.2))) * .95, suck) * ge + cdSep + .5 * be * be + this.brk * .14 + (2 - dm.wingL - dm.wingR) * .02 + this.flp * .008;
     const L = qS * cl, D = qS * cd * (1 - .55 * this.ram), Y = qS * (-.95 * be + .16 * this.dr);
     let fF = -D * u / V + L * sa + T, fU = D * w / V + L * ca, fR = -D * v / V + Y;
     if (sp.vec) { fU -= T * Math.sin(this.tv) * .9; fR += T * this.tvy * .5; }
