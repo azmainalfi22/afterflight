@@ -182,6 +182,7 @@ export class Game {
     c.path = false; c.gLimit = 99; c.mode = S.direct ? 'stick' : 'aim'; c.pitch = S.pitch; c.roll = S.roll; c.yaw = S.yaw; c.burner = S.boost; c.brake = S.brake ? 1 : 0; c.override = S.brake && S.boost; this.trigger = S.fire;
     // The flight computer looks after speed: in a hard turn it lights the burner, and when slow it pulls no harder than the engines can hold.
     // Holding the brake hands all of it to the pilot: one very tight turn, paid for in speed.
+    if (this.walls && f.tas > 390) { c.burner = false; c.brake = 1; }
     if (!S.brake) { if (Math.abs(f.nz) > 3.2 && f.tas < 245 && c.throttle > .3) c.burner = true; if (!f.thin) { const ve = Math.sqrt(f.qbar * 1.633); if (ve < 235) c.gLimit = ve < 150 ? 3.2 : 3.2 + (ve - 150) * .062; } }
     this.blast = S.blaster ?? (this.lock < 1 && !!this.input.held?.missile);
     if (S.direct) this.aim.copy(f.fwd); else if (S.device === 'mouse') {
@@ -193,14 +194,15 @@ export class Game {
   // Ground collision avoidance, as real fighters have it. It stays silent while any escape is still open a moment later:
   // straight on, a pull, a break left or right. When the last one is about to close, it flies the best of them.
   guard(dt) {
-    const p = this.player, P = p.pos, v = p.vel, c = p.f.ctl; if (P.y > 3600) { this.saving = 0; return; } const FAR = 6.3, open = this.escape(0, 0) >= FAR;
+    const p = this.player, P = p.pos, v = p.vel, c = p.f.ctl; if (P.y > 3600) { this.saving = 0; return; } const FAR = 6.3 * clamp(p.f.tas / 270, 1, 1.9), open = this.escape(0, 0) >= FAR;
     if (!(this.saving > 0)) { if (open) return; for (let m = 1; m < 4; m++) if (this.escape(m, .9) >= FAR) return; let best = -1; for (let m = 1; m < 4; m++) { const t = this.escape(m, .5) + (m === 1 ? .4 : 0); if (t > best) { best = t; this.way = m; } } this.saving = 5; } else if (open && this.saving < 4.6) { this.saving = 0; return; } else if (this.way > 1 && this.escape(this.way, 0) < 2.5) this.way = 1;
     this.saving -= dt; const h = Math.hypot(v.x, v.z) || 1, X = v.x / h, Z = v.z / h; if (this.way === 1) c.aim.set(X, 1.4, Z); else { const s = this.way === 2 ? 1 : -1; c.aim.set(X * .15 + Z * s, .12, Z * .15 - X * s); } c.aim.normalize(); c.path = true; c.gLimit = 99; c.burner ||= p.f.tas < 240; this.aim.copy(this.way === 1 ? this.aim.set(X, Math.max(.05, v.y / h), Z).normalize() : p.fwd);
   }
-  // Seconds until a manoeuvre begun after `wait` meets the ground or a house; 6.3 means it is clear. 0 as now, 1 up, 2 left, 3 right.
+  // Seconds until a manoeuvre begun after `wait` meets the ground or a house; it looks 6.3 s ahead, further when fast, and that means clear. 0 as now, 1 up, 2 left, 3 right.
   escape(mode, wait) {
-    const p = this.player, f = p.f, v = p.vel, V = Math.max(60, f.tas), w = this.world, a = Math.min(f.gAvail * .9, 7.5) * 8.6; let x = p.pos.x, y = p.pos.y, z = p.pos.z, el = Math.asin(clamp(v.y / V, -1, 1)), hd = Math.atan2(v.x, -v.z); const h2 = v.x * v.x + v.z * v.z || 1, turn = (v.x * p.acc.z - v.z * p.acc.x) / h2, late = wait + (mode === 1 ? (1 - p.up.y) * .45 : 0), s = .3;
-    for (let t = s; t < 6.3; t += s) { if (mode === 0) { if (t < 3) hd += turn * s; if (t < 1) el += p.acc.y / V * s; } else if (t > late) { if (mode === 1) el = Math.min(1.25, el + (a - 9) / V * s); else { hd += (mode === 2 ? -1 : 1) * a / V * s; el += clamp(.05 - el, -a / V * s * .3, a / V * s * .3); } } const k = Math.cos(el) * V * s; x += Math.sin(hd) * k; z -= Math.cos(hd) * k; y += Math.sin(el) * V * s; if (y < w.roof(x, z) + 14) return t; } return 6.3;
+    const p = this.player, f = p.f, v = p.vel, V = Math.max(60, f.tas), w = this.world, a = Math.min(f.gAvail * .9, 6.7) * 8.6; let x = p.pos.x, y = p.pos.y, z = p.pos.z, el = Math.asin(clamp(v.y / V, -1, 1)), hd = Math.atan2(v.x, -v.z); const h2 = v.x * v.x + v.z * v.z || 1, turn = (v.x * p.acc.z - v.z * p.acc.x) / h2, late = wait + (mode === 1 ? (1 - p.up.y) * .65 : 0), q = clamp(V / 270, 1, 1.9);
+    for (let t = 0; t < 6.3 * q;) { const s = t < 2.4 ? .1 : .3 * q; t += s;     // fine steps close in, or a tower slips between two of them
+      if (mode === 0) { if (t < 3) hd += turn * s; if (t < 1) el += p.acc.y / V * s; } else if (t > late) { if (mode === 1) el = Math.min(1.25, el + (a - 9) / V * s); else { hd += (mode === 2 ? -1 : 1) * a / V * s; el += clamp(.05 - el, -a / V * s * .3, a / V * s * .3); } } const k = Math.cos(el) * V * s; x += Math.sin(hd) * k; z -= Math.cos(hd) * k; y += Math.sin(el) * V * s; if (y < w.roof(x, z) + 14) return t; } return 6.3 * q;
   }
   callGift() { if (!this.navy || this.over) { this.sound.play('uiback', { gain: .4 }); return; } this.navy = 0; this.campaign.navyStrike(); }
   // Hands off: hold a safe path while the film cameras have the picture.
@@ -213,7 +215,7 @@ export class Game {
   step(dt) {
     this.tick++; this.time += dt; const U = this.units, w = this.world, p = this.player, f = p.f;
     for (let i = 0; i < U.length; i++) { const u = U[i]; u.prev.copy(u.pos); u.lastHit += dt; }
-    if (p.alive) { f.agl = p.pos.y - this.floor; this.ahead = (this.ahead || 0) + (this.nova.on > 0 ? 2.1 : 1); v1.copy(p.pos); q1.copy(p.quat); while (this.ahead >= 1) { this.ahead -= 1; f.step(dt, this.env); } f.pPos.copy(v1); f.pQuat.copy(q1); this.guns(dt); if ((this.tick % 6) === 0) this.circling(dt); this.seek(dt * 6); this.bumpWorld(dt); }
+    if (p.alive) { f.agl = p.pos.y - this.floor; this.ahead = (this.ahead || 0) + (this.nova.on > 0 ? 2.1 : 1); v1.copy(p.pos); q1.copy(p.quat); while (this.ahead >= 1) { this.ahead -= 1; f.step(dt, this.env); } f.pPos.copy(v1); f.pQuat.copy(q1); this.guns(dt); if ((this.tick % 6) === 0) this.circling(dt); if ((this.tick % 30) === 3) this.lookAhead(); this.seek(dt * 6); this.bumpWorld(dt); }
     for (let i = 0; i < U.length; i++) {
       const u = U[i]; if (u.player || u.gone) continue; const b = u.brain;
       if (u.alive) { if (b?.think && (this.tick + u.id) % 6 === 0) b.think(dt * 6); if (u.f && u.alive) { u.f.agl = u.pos.y; u.f.step(dt, null); } b?.act?.(dt); if (!u.k.ship && !u.k.ground && !u.rock && !u.boss && (this.tick + u.id) % 5 === 0 && u.pos.y < 3000 && !u.brain?.dive && u.pos.y < w.roof(u.pos.x, u.pos.z) + 1.5 && u !== this.wingman) { u.hp = 0; u.alive = false; this.fx.explosion(u.pos, 1.2); this.onKill(u, null, 'crash', u.pos); u.gone = true; } }
@@ -247,7 +249,7 @@ export class Game {
   }
   // Turning hard round something slow that never comes onto the nose: every new pilot does it, and nobody works out why. Say so.
   circling(dt) {
-    const p = this.player; let near = null, d = 1500; for (const u of this.units) { if (u.team !== 1 || !u.alive || u.gone || u.f || u.k.small || u.rock) continue; const e = u.pos.distanceTo(p.pos); if (e < d) { d = e; near = u; } }
+    const p = this.player; let near = null, d = 1500; for (const u of this.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock) continue; const e = u.pos.distanceTo(p.pos) * (u.f ? 1.6 : u.k.small ? 2.2 : 1); if (e < d) { d = e; near = u; } }
     const on = near && Math.abs(p.f.nz) > 3 && v1.copy(near.pos).sub(p.pos).angleTo(p.fwd) > .8; this.ringT = Math.max(0, (this.ringT || 0) + (on ? dt : -dt * 1.5)); if (this.ringT > 6.5) { this.ringT = 0; this.extend = this.time + 3.6; this.chat('ring', 'HALE', ['You are circling it. Fly straight out for a few seconds, then turn back in.', 'Too close to turn onto it. Extend, then come around.'], 16); }
   }
   // The point of a unit worth aiming at: an open bay, a launcher, or simply its middle.
@@ -269,12 +271,15 @@ export class Game {
     }
   }
 
+  // Is there a mountain in the next nine kilometres of this heading? Then no dash: at twice the speed of sound nobody turns in time.
+  lookAhead() { const p = this.player, v = p.vel, h = Math.hypot(v.x, v.z) || 1, w = this.world; this.walls = false; for (let i = 1; i < 13; i++) { const d = i * 750; if (w.ground(p.pos.x + v.x / h * d, p.pos.z + v.z / h * d) > p.pos.y + v.y / h * d * .6 - 180) { this.walls = p.pos.y < 3600; return; } } }
+
   // --- things that only need doing once a frame ---------------------------------------------------------------------------------
   housekeeping(sdt, dt) {
     const p = this.player, f = p.f, s = this.stats, L = this.campaign.leg, env = this.env, W = this.world.mood?.wind || this.engine.wind; if (this.over !== 'win') { s.time += sdt; s.missionTime = (s.missionTime || 0) + sdt; } if (p.alive && p.pos.y - this.floor < 61 && !this.lap) { s.low += sdt; if (f.tas > 170) this.nova.give(sdt * .016); }
     for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (u.gone && u !== p) { this.vis.drop(u); if (u === this.selected) this.selected = null; this.units.splice(i, 1); } }
     if (this.comboT > 0 && (this.comboT -= sdt) <= 0) this.combo = 1; if (p.lastHit > 6 && p.alive) this.shield = Math.min(this.shieldMax, this.shield + sdt * this.shieldMax * (.09 + .025 * this.up.armour)); if (this.awayT > 0 && (this.awayT -= sdt) <= 0 && this.wingman) { this.wingman.gone = true; this.wingman = null; }
-    if (W) env.wind.set(W[0] * .5, 0, W[1] * .5); env.gust = L?.storm ? 5.5 : L?.id === 'fjord' ? 1.6 : .7; f.ram += ((this.dash && f.wetness > .5 && f.mach > .95 ? 1 : 0) - f.ram) * (1 - Math.exp(-sdt * .8)); this.engine.rumble = Math.max((this.engine.rumble || 0) * Math.exp(-dt * 14), f.buffet * .8 + f.ram * .22 + f.wetness * .06 + (this.lap ? 0 : env.gust * .03));
+    if (W) env.wind.set(W[0] * .5, 0, W[1] * .5); env.gust = L?.storm ? 5.5 : L?.id === 'fjord' ? 1.6 : .7; f.ram += ((this.dash && !this.walls && f.wetness > .5 && f.mach > .95 ? 1 : 0) - f.ram) * (1 - Math.exp(-sdt * .8)); this.engine.rumble = Math.max((this.engine.rumble || 0) * Math.exp(-dt * 14), f.buffet * .8 + f.ram * .22 + f.wetness * .06 + (this.lap ? 0 : env.gust * .03));
     if (p.alive && p.pos.y - this.floor < 16 && this.floor <= .2 && f.tas > 120 && (this.wake = (this.wake || 0) + sdt) > .05) { this.wake = 0; this.fx.splash(v1.set(p.pos.x - p.vel.x * .06, .3, p.pos.z - p.vel.z * .06), .55 + (16 - p.pos.y) * .05); }
     if (f.boom) { this.sound.play('sonic', { gain: .8 }); this.shakeBy(.5); this.fx.ring(p.pos, 26, 0xc8d8ff, .5); } for (const u of this.units) if (u.f && u.f.boom && u !== p) this.sfx('sonic', u.pos, .8);
     if (L?.storm && (this.bolt = (this.bolt ?? 4) - sdt) <= 0) { this.bolt = 2.4 + this.rnd() * 6; const a = this.rnd() * 6.28, r = 1500 + this.rnd() * 6500; v1.set(p.pos.x + Math.cos(a) * r, 1500 + this.rnd() * 900, p.pos.z + Math.sin(a) * r); v2.set(v1.x + (this.rnd() - .5) * 700, 0, v1.z + (this.rnd() - .5) * 700); v2.y = this.world.roof(v2.x, v2.z); this.fx.lightning(v1, v2, .7 + this.rnd() * .6); this.sfx('thunder', v2, 1.6); }
