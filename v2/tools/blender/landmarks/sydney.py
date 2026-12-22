@@ -96,8 +96,8 @@ def harbour_bridge(k):
         for i in m[::2]: k.flood([x[i], D[i] + 2, z * 1.05], (0, 1, 0), '#ffe2b8', .55, 60, 34, part='x')
         for i in range(2, n - 1): k.lamp([[x[i], yt[i] + 1.6, z]], '#fff0d0', .22, 18)
     br.along(k, x, D - 1.5, 24.5, 3.2, step=125)
-    for z in (-15, 15): br.along(k, x, (yb + yt) / 2, 1.6, 0, step=36, z=z); 
-    for b in k.collide[-28:]: b['hy'] = max(b['hy'], 9.)
+    for z in (-15, 15):                                                                          # each arch, two panels to a box, full depth of the truss
+        for i in range(0, n, 2): k.block([x[i + 1], (yb[i:i + 3].min() + yt[i:i + 3].max()) / 2, z], [18, (yt[i:i + 3].max() - yb[i:i + 3].min()) / 2, 1.6])
 
 # ---------------------------------------------------------------- Opera House
 def shell(k, foot, w, tip, back, y0=14., R=75., ribs=None, sides=(-1, 1), mouth=.13, glaze=8., out=6., low=2.6):
