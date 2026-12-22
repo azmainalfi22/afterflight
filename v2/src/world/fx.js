@@ -75,7 +75,7 @@ export class FX {
   }
   burst(pos, size, vel, wait) {
     const now = this.now + wait, R = 12 * Math.pow(size, .85), T = 2.5 * Math.pow(size, .32), k = this.k, { x, y, z } = pos, vx = vel.x, vy = vel.y, vz = vel.z, P = this.puffs, small = size < .5, sp = Math.pow(size, .35);
-    const F = this.glare(x, y, z, R * 2.4, now); if (F > .06) this.glows.add(now, GLOW.star, .10 + .03 * size, x, y, z, vx * .3, vy * .3, vz * .3, R * 1.6, R * 3.4, 1.3, 400 * F, 330 * F, 250 * F); this.glows.add(now, GLOW.soft, .26 * sp / (.4 + .6 * F), x, y, z, vx * .3, vy * .3, vz * .3, R * 3, R * 5, 2, 15 * (.15 + .85 * F), 7.5 * (.15 + .85 * F), 3 * (.15 + .85 * F));
+    const F = this.glare(x, y, z, R * 2.4, now), N = this.near(x, y, z, R * 3.4, .42); if (F > .06) this.glows.add(now, GLOW.star, .10 + .03 * size, x, y, z, vx * .3, vy * .3, vz * .3, R * 1.6 * N, R * 3.4 * N, 1.3, 400 * F, 330 * F, 250 * F); this.glows.add(now, GLOW.soft, .26 * sp / (.4 + .6 * F), x, y, z, vx * .3, vy * .3, vz * .3, R * 3 * N, R * 5 * N, 2, 15 * (.15 + .85 * F), 7.5 * (.15 + .85 * F), 3 * (.15 + .85 * F));
     if (!small) this.glows.add(now, GLOW.shock, .42 * Math.pow(size, .5), x, y, z, vx * .2, vy * .2, vz * .2, R * .8, R * 9.5, 1, .55, 0, 0);
     this.heat.add(now, .5 * Math.pow(size, .4), x, y, z, R * 8, small ? .012 : .03); if (!small) this.heat.add(now + .25, T * 1.3, x, y + R * .8, z, R * 2.6, .010, 1);
     const I = 110 * R * R; this.lamp.add(now, .3, x, y, z, I * 6 * F, I * 4.8 * F, I * 3.4 * F, R * 2.2, 16, .004); this.lamp.add(now, T * .7, x, y, z, I, I * .38, I * .09, R * 2.4, 2.2 / T, .03, .25);
@@ -100,7 +100,11 @@ export class FX {
     const c = this.engine.camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z, big = r / Math.sqrt(dx * dx + dy * dy + dz * dz + 1) > .22; if (!big) return this.reduceFlash ? .25 : 1; if (this.reduceFlash) return .05;
     const L = this.flashes; if (now - L[0] < 1 && now >= L[0]) return .05; L[0] = L[1]; L[1] = L[2]; L[2] = now; return 1;
   }
-  flash(pos, power = 1) { const { x, y, z } = pos, r = 5 * Math.sqrt(power), F = this.glare(x, y, z, r * 2, this.now), k = F * power; if (F > .06) this.glows.add(this.now, GLOW.star, .09, x, y, z, 0, 0, 0, r, r * 2.2, 1.2, 380 * F, 340 * F, 290 * F); this.glows.add(this.now, GLOW.soft, .25, x, y, z, 0, 0, 0, r * 3, r * 5, 2, 20 * F + 1, 15 * F + .8, 10 * F + .5); this.lamp.add(this.now, .25, x, y, z, 26000 * k, 22000 * k, 17000 * k, r * .5, 14, .004); }
+  // Close to the camera a flash may fill this much of the view and no more: r is its radius, k the share of the distance it may reach.
+  near(x, y, z, r, k) { const c = this.engine.camera.position; return Math.min(1, k * Math.hypot(x - c.x, y - c.y, z - c.z) / r); }
+  // A missile lights its motor beside the jet: a short yellow lick that lights the wing and blinds nobody.
+  ignite(pos, vel) { const { x, y, z } = pos, n = this.now; this.glows.add(n, GLOW.star, .07, x, y, z, vel.x, vel.y, vel.z, .4, 1.3, 1, 120, 84, 44); this.glows.add(n, GLOW.soft, .14, x, y, z, vel.x, vel.y, vel.z, .8, 1.7, 1.5, 9, 5, 2); this.lamp.add(n, .18, x, y, z, 1500, 950, 420, .8, 14, .004); }
+  flash(pos, power = 1) { const { x, y, z } = pos, r = 5 * Math.sqrt(power) * this.near(x, y, z, 11 * Math.sqrt(power), .4), F = this.glare(x, y, z, r * 2, this.now), k = F * power; if (F > .06) this.glows.add(this.now, GLOW.star, .09, x, y, z, 0, 0, 0, r, r * 2.2, 1.2, 380 * F, 340 * F, 290 * F); this.glows.add(this.now, GLOW.soft, .25, x, y, z, 0, 0, 0, r * 3, r * 5, 2, 20 * F + 1, 15 * F + .8, 10 * F + .5); this.lamp.add(this.now, .25, x, y, z, 26000 * k, 22000 * k, 17000 * k, r * .5, 14, .004); }
   sparks(pos, dr, n = 12) { for (let i = 0; i < n; i++) { dir(d); const v = rnd(12, 95), s = rnd(.2, .9); this.spark.add(this.now, rnd(.12, .7), pos.x, pos.y, pos.z, (dr.x + d.x * s) * v, (dr.y + d.y * s) * v, (dr.z + d.z * s) * v, rnd(.012, .035), rnd(1.5, 4), 9.8, .016, rnd(.9, 1.4), 120, 0, true); } this.glows.add(this.now, GLOW.star, .05, pos.x, pos.y, pos.z, 0, 0, 0, .5, 1.3, 1, 240, 190, 120); this.lamp.add(this.now, .1, pos.x, pos.y, pos.z, 420, 280, 130, .6, 20, .004); }
 
   // ---- smoke, dust, water ------------------------------------------------------------------------
