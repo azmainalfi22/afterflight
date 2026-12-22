@@ -106,6 +106,8 @@ function prepare(name, scene) {
     if (seen.has(m)) return; seen.add(m); if (HULLS[name] && m.map && !glass) plating(m, HULLS[name]);
     for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[k]) m[k].anisotropy = 8;
     if (m.emissiveMap || m.emissive?.getHex()) { m.userData.glow = m.emissiveIntensity; m.userData.day = m.userData.day ?? .35; lit.add(m); }
+    // The engine blacks out faint values in emissive maps, because compression noise times 60 shows on the enemy hulls. This map runs at 8, and its faint values are the floodlit fins.
+    if (m.name === 'sb3d_skin') { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb;\n#endif'); }; m.customProgramCacheKey = () => 'softglow'; }
     if (m.name.endsWith('_glass')) canopyGlass(m, name === 'cockpit' ? .12 : .8); if (m.name === 'cockpit_canopy') canopyGlass(m, 0, .35);
     if (name === 'cockpit' && m.userData.glow) m.userData.day = .3;
     if (m.name.endsWith('_decal')) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2; }
