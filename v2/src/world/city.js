@@ -3,14 +3,14 @@ import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from '../engine/glsl
 import { U } from '../engine/gpu.js';
 
 const VERT = COMMON + /* glsl */`
-in float aRun; in vec4 aTag; out vec3 vW, vL; flat out vec3 vN; flat out vec4 vT; out float vU;
+in float aRun; in vec4 aTag; centroid out vec3 vW, vL; flat out vec3 vN; flat out vec4 vT; centroid out float vU;
 void main(){
   vec4 w = modelMatrix * vec4(position, 1.); float st = floor(aTag.w / 256.), lo = aTag.w - st * 256.; bool roof = lo > 127.5; float a = aTag.z / 10430.;
   vN = roof ? vec3(0., 1., 0.) : vec3(cos(a), 0., sin(a)); vU = aRun * .1; vT = vec4(aTag.x * .1, aTag.y * .1, st, roof ? lo - 128. : lo); vL = w.xyz; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
 const FRAG = COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`
-in vec3 vW, vL; flat in vec3 vN; flat in vec4 vT; in float vU; out vec4 o; uniform sampler2D uNoise2D; uniform float uWet; uniform vec4 uTone;   // red roofs, brick, warmth, lit share
+centroid in vec3 vW, vL; flat in vec3 vN; flat in vec4 vT; centroid in float vU; out vec4 o; uniform sampler2D uNoise2D; uniform float uWet; uniform vec4 uTone;   // red roofs, brick, warmth, lit share
 float box(float x, float w, float px){ return smoothstep(w + px, w - px, abs(x)); }
 void main(){
   float st = vT.z, seed = vT.w, top = vT.x, foot = vT.y, y = vL.y - foot, H = top - foot, dist = length(uCamPos - vW); vec3 V = (uCamPos - vW) / dist, N = vN, alb, glow = vec3(0); float glass = 0., ao = 1., r1 = fract(seed * .7548), r2 = fract(seed * .5698), r3 = fract(seed * .3247 + .13);

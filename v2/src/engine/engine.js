@@ -48,7 +48,8 @@ export class Engine {
     this.pComp = new Pass(ATMO + AERIAL + RAY + /* glsl */`uniform sampler2D uScene, uDepth, uCloud, uCloudD, uRays; uniform vec2 uNF, uRes, uSun; uniform float uRayAmt, uRain, uMist; out vec4 o;
       void main(){ vec4 c = texture(uScene, vUv); float z = texture(uDepth, vUv).r; vec3 rv = rayAt(vUv); float k = length(rv) / length((uRay[0] + uRay[3]) * .5); float dist = z >= 1. ? 1e9 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)) * k; vec3 col = c.rgb;
         if (z < 1.){ vec4 a = aerial(vUv, dist * .001); col = col * a.a + a.rgb; }
-        vec4 cl = texture(uCloud, vUv); float cd = texture(uCloudD, vUv).r, m = z >= 1. ? 1. : smoothstep(cd * .55, cd * 1.05, dist); col = col * mix(1., cl.a, m) + cl.rgb * m;
+        vec4 cl = texture(uCloud, vUv); float cd = texture(uCloudD, vUv).r; if (dist < 1500.){ ivec2 n = textureSize(uCloudD, 0) - 1, q = ivec2(floor(vUv * vec2(n + 1) - .5)); for (int i = 0; i < 4; i++) cd = max(cd, texelFetch(uCloudD, clamp(q + ivec2(i & 1, i >> 1), ivec2(0), n), 0).r); }   // near things: never blend in a cloud that lies behind them
+        float m = z >= 1. ? 1. : smoothstep(cd * .55, cd * 1.05, dist); col = col * mix(1., cl.a, m) + cl.rgb * m;
         if (uMist > 0.){ float f = (1. - exp(-min(dist, 60000.) * uMist)); vec3 mc = (ambientSide() * .5 + ambientUp() * .5) / PI * .9; col = mix(col, mc, f); }
         vec3 sc = sunAtAlt(uCamPos.y); col += sc * texture(uRays, vUv).r * uRayAmt * .05;
         o = vec4(max(col, 0.), 1.); }`, { ...S, uScene: { value: null }, uRays: { value: null }, uSun: this.pRays.u.uSun, uRayAmt: { value: 0 }, uRain: { value: 0 }, uMist: { value: 0 } });

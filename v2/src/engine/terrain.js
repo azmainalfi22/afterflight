@@ -96,11 +96,11 @@ export class Terrain {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(900 * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.inst); this.geo = g;
     this.material = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) } },
-      vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; out vec3 vW; out vec2 vP; out float vH;
-        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * .62, aNode.w * .96, d);
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) }, uMorph: { value: .8 } },
+      vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; uniform float uMorph; centroid out vec3 vW; centroid out vec2 vP; centroid out float vH;   // centroid: an edge pixel must not read past the ridge line
+        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * uMorph, aNode.w * .985, d);
           xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K - position.y * cell * 1.5, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`in vec3 vW; in vec2 vP; in float vH; out vec4 o;
+      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`centroid in vec3 vW; centroid in vec2 vP; centroid in float vH; out vec4 o;
         void main(){
           vec3 rg = regionUV(vP); if (rg.z < 0.) discard; vec2 uv = rg.xy; if (uReg[int(rg.z)].z > .5){ o = vec4(cityGround(vW, vP, vH, uv), 1.); return; } vec4 nt = texture(uNormalTex, uv); vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); float ny = N.y;
           vec3 ax = texture(uAuxTex, uv).rgb; float dist = length(uCamPos - vW), nearF = exp(-dist / 5200.);
@@ -142,6 +142,7 @@ export class Terrain {
       if (k < 900) { a[k * 4] = x; a[k * 4 + 1] = z; a[k * 4 + 2] = s; a[k * 4 + 3] = s * 2 * detail; k++; }
     };
     const S = WORLD / 4; for (const g of this.reg) if (g) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) go(g.x + (i - 2) * S, g.z + (j - 2) * S, S);
+    this.material.uniforms.uMorph.value = Math.min(.95, (detail + 1.4143) / (2 * detail));   // a patch may only start to blend beyond its farthest finer neighbour
     this.geo.instanceCount = k; this.inst.needsUpdate = true; this.nodes = k;
   }
 
