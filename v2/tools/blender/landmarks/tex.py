@@ -18,7 +18,7 @@ def ashlar(seed=1, rows=10, cols=5, n=512, rough=1.):
     """Coursed blocks of stone, running bond, each block its own shade."""
     u, v = uv(n, n); r = np.floor(v * rows); x = u * cols + .5 * (r % 2) + .13 * np.sin(r * 2.4); c = np.floor(x) % cols; g = np.random.default_rng(seed); t = g.normal(0, 1, (rows, cols)); b = t[r.astype(int) % rows, c.astype(int)]; j = np.minimum(edge(x, .035), edge(v * rows, .07))
     f = noise(n, n, 10, 120, seed); s = noise(n, n, 1, 9, seed + 1); col = np.clip(.84 + .030 * b + .028 * f + .022 * s, .45, 1) * (.72 + .28 * j); warm = 1 + .012 * g.normal(0, 1, (rows, cols))[r.astype(int) % rows, c.astype(int)]
-    return dict(color=webp(np.dstack([col * warm, col, col / warm])), normal=webp(normal(j * 2.2 + f * .22 * rough + b * .2, 1.), 80), orm=webp(orm(np.clip(.86 + .05 * f - .1 * (1 - j), 0, 1)), 60))
+    return dict(color=webp(np.dstack([col * warm, col, col / warm]), 72), normal=webp(normal(j * 2.2 + f * .22 * rough + b * .2, 1.), 68), orm=webp(orm(np.clip(.86 + .05 * f - .1 * (1 - j), 0, 1)), 60))
 def concrete(seed=3, n=512, px=4, py=4, streak=1.):
     """Smooth concrete in formwork panels, with rain streaks."""
     u, v = uv(n, n); j = np.minimum(edge(u * px, .012), edge(v * py, .012)); f = noise(n, n, 14, 160, seed); s = noise(n, n, 1, 10, seed + 1); st = noise(n, n, 1, 60, seed + 2, 1, 7); g = np.random.default_rng(seed).normal(0, 1, (py, px))[(v * py).astype(int) % py, (u * px).astype(int) % px]
@@ -70,4 +70,4 @@ def screens(seed=51, c=256):
             for _ in range(3): x, y, r = g.uniform(.1, .9) * c, g.uniform(.1, .9) * c, g.uniform(.08, .28) * c; o = tuple(int(v) for v in (255 - a if g.random() < .5 else b)); (d.ellipse if g.random() < .6 else d.rectangle)([x - r, y - r, x + r, y + r], fill=o)
             for j in range(3): d.rectangle([c * .12, c * (.72 + j * .07), c * g.uniform(.45, .88), c * (.75 + j * .07)], fill=(255, 255, 255))
         S.paste(im, ((i % 4) * c, (i // 4) * c))
-    v = np.asarray(S, float) / 255; return dict(color=webp(v * .35, 70), glow=webp(v, 82), orm=webp(orm(np.full((16, 16), .35)), 50))
+    v = np.asarray(S, float) / 255; return dict(color=webp(np.full((8, 8), .1), 50), glow=webp(v, 80), orm=webp(orm(np.full((16, 16), .35)), 50))

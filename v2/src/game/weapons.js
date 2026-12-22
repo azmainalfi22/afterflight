@@ -60,7 +60,7 @@ export class Weapons {
     if (T.spread) { const r = T.spread * Math.sqrt(-2 * Math.log(1 - R() * .98)) * .8, a = R() * 6.2832; v1.set(-az, 0, ax); if (v1.lengthSq() < 1e-6) v1.set(1, 0, 0); v1.normalize(); v2.crossVectors(dir, v1); const c = Math.cos(a) * r, s = Math.sin(a) * r; ax += v1.x * c + v2.x * s; ay += v1.y * c + v2.y * s; az += v1.z * c + v2.z * s; }
     const S = T.speed; this.vx[i] = vel.x + ax * S; this.vy[i] = vel.y + ay * S; this.vz[i] = vel.z + az * S; this.x[i] = this.cx[i] = pos.x + this.vx[i] * back; this.y[i] = this.cy[i] = pos.y + this.vy[i] * back; this.z[i] = this.cz[i] = pos.z + this.vz[i] * back;
     this.life[i] = T.life; this.dmg[i] = T.damage * (unit.power ?? 1); this.drag[i] = T.drag; this.grow[i] = T.big ?? (unit.team === 0 && unit.player ? 1.1 : .35); this.fly[i] = T.straight ? 1 : 0; this.team[i] = unit.team; this.from[i] = unit; this.kind[i] = 'gun'; this.fresh[i] = 0;
-    this.tr[i] = traced ? this.h.fx.tracer(v3.set(this.x[i], this.y[i], this.z[i]), v4.set(this.vx[i], this.vy[i], this.vz[i]), unit.team === 0 ? 0 : 1) ?? -1 : -1; this.fresh[i] = 0;
+    this.tr[i] = traced ? this.h.fx.tracer(v3.set(this.x[i], this.y[i], this.z[i]), v4.set(this.vx[i], this.vy[i], this.vz[i]), unit.team === 0 ? 0 : 1, T.straight ? 0 : T.drag, T.straight ? 0 : G) ?? -1 : -1; this.fresh[i] = 0;
   }
   kill(i) { const n = --this.n; if (this.tr[i] >= 0) this.h.fx.killTracer(this.tr[i]); if (i !== n) { for (const a of [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.cx, this.cy, this.cz, this.life, this.dmg, this.drag, this.grow, this.fresh, this.fly, this.team, this.tr, this.from, this.kind]) a[i] = a[n]; } this.from[n] = null; }
   shells(dt) {
@@ -72,11 +72,11 @@ export class Weapons {
       for (let j = 0; j < U.length; j++) {
         const u = U[j]; if (u.team === team || u.gone || !u.alive && !u.falling) continue; const p = u.pos, q = u.prev, lim = u.radius + reach; if (Math.abs(x - p.x) > lim || Math.abs(y - p.y) > lim || Math.abs(z - p.z) > lim) continue;
         const k = u.strike(x0 - q.x, y0 - q.y, z0 - q.z, x - p.x, y - p.y, z - p.z, this.grow[i], HIT); if (k < 0) continue;
-        v5.set(p.x + (x0 - q.x) + ((x - p.x) - (x0 - q.x)) * HIT.t, p.y + (y0 - q.y) + ((y - p.y) - (y0 - q.y)) * HIT.t, p.z + (z0 - q.z) + ((z - p.z) - (z0 - q.z)) * HIT.t); this.damage(u, this.from[i], this.dmg[i], v5, 'gun', k); used = true; break;
+        v5.set(p.x + (x0 - q.x) + ((x - p.x) - (x0 - q.x)) * HIT.t, p.y + (y0 - q.y) + ((y - p.y) - (y0 - q.y)) * HIT.t, p.z + (z0 - q.z) + ((z - p.z) - (z0 - q.z)) * HIT.t); const sp = 1 / Math.sqrt(this.vx[i] ** 2 + this.vy[i] ** 2 + this.vz[i] ** 2); this.damage(u, this.from[i], this.dmg[i], v5, 'gun', u.soft(k, v5.x, v5.y, v5.z, this.vx[i] * sp, this.vy[i] * sp, this.vz[i] * sp)); used = true; break;
       }
       if (used) { this.kill(i); continue; }
       // tracers burn out after two seconds: long-lived bolts get a new one
-      if (this.life[i] > .05 && (this.fresh[i] += dt) > 2.1) { this.fresh[i] = 0; this.tr[i] = fx.tracer(v3.set(x, y, z), v4.set(this.vx[i], this.vy[i], this.vz[i]), team === 0 ? 0 : 1) ?? -1; }
+      if (this.life[i] > .05 && (this.fresh[i] += dt) > 2.1) { this.fresh[i] = 0; this.tr[i] = fx.tracer(v3.set(x, y, z), v4.set(this.vx[i], this.vy[i], this.vz[i]), team === 0 ? 0 : 1, this.fly[i] ? 0 : this.drag[i], this.fly[i] ? 0 : G) ?? -1; }
       if ((i & 3) === look && y < 3200) { const hit = w.hit(v1.set(this.cx[i], this.cy[i], this.cz[i]), v2.set(x, y, z), v3); this.cx[i] = x; this.cy[i] = y; this.cz[i] = z; if (hit) { if (this.sfx++ % 2 === 0) { if (hit === 'water') fx.splash(v3, .5); else if (hit === 'ground') fx.dust(v3, .5); else fx.sparks(v3, v4.set(-this.vx[i], -this.vy[i], -this.vz[i]).normalize(), 5); } this.kill(i); } }
       else if (y >= 3200) { this.cx[i] = x; this.cy[i] = y; this.cz[i] = z; }
     }
@@ -94,7 +94,7 @@ export class Weapons {
   lose(m, why) { if (!m.target) return; m.target.lockedBy = Math.max(0, m.target.lockedBy - 1); this.h.onDefeat?.(m, m.target, why); m.target = null; }
   burst(m, pos) {
     const T = m.T, fx = this.h.fx; fx.explosion(v5.copy(pos), .45, v4.copy(m.vel).multiplyScalar(.15)); this.h.sound?.('boom', pos, .8);
-    for (const u of this.units) { if (u.gone || u.team === m.team || !u.alive) continue; const d = this.gap(u, pos); if (d > T.blast) continue; const k = 1 - .75 * smooth(2.5, T.blast, d); let part = 0, best = 1e9; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i]; if (!p.on) continue; const q = u.point(p.x, p.y, p.z, v1).distanceToSquared(pos); if (q < best) { best = q; part = i; } } this.damage(u, m.from, T.damage * k * m.power, v5.copy(pos), 'missile', part); }
+    for (const u of this.units) { if (u.gone || u.team === m.team || !u.alive) continue; const d = this.gap(u, pos); if (d > T.blast) continue; const k = 1 - .75 * smooth(2.5, T.blast, d); let part = 0, best = 1e9; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i]; if (!p.on) continue; const q = u.point(p.x, p.y, p.z, v1).distanceToSquared(pos) * (p.immune || p.dead ? 9 : i && !u.f ? .25 : 1); if (q < best) { best = q; part = i; } } this.damage(u, m.from, T.damage * k * m.power, v5.copy(pos), 'missile', part); }
     this.drop(m);
   }
   // Distance from a point to the nearest hit volume.
@@ -106,7 +106,7 @@ export class Weapons {
     // --- seeker
     const t = m.decoy || m.target; let ax = 0, ay = 0, az = 0;
     if (t) {
-      const tp = t.pos, tv = t.vel, rx = tp.x - p.x, ry = tp.y - p.y, rz = tp.z - p.z, r = Math.sqrt(rx * rx + ry * ry + rz * rz), off = Math.acos(clamp((rx * m.dir.x + ry * m.dir.y + rz * m.dir.z) / r, -1, 1)); m.dist = r;
+      const tp = !m.decoy && this.h.weak && !t.f && t.parts?.length > 3 ? this.h.weak(t, v2) : t.pos, tv = t.vel, rx = tp.x - p.x, ry = tp.y - p.y, rz = tp.z - p.z, r = Math.sqrt(rx * rx + ry * ry + rz * rz), off = Math.acos(clamp((rx * m.dir.x + ry * m.dir.y + rz * m.dir.z) / r, -1, 1)); m.dist = r;
       if (m.decoy ? !t.on : t.gone || !t.alive && !t.falling) { m.decoy = null; if (m.target) { m.back = (m.back ?? 0); const q = m.target.pos.clone().sub(p); if (q.angleTo(m.dir) > .16 || this.rnd() > .3) this.lose(m, 'flare'); } }
       else {
         if (m.age > .5 && off > T.gimbal) { m.decoy ? m.decoy = null : this.lose(m, 'turn'); }

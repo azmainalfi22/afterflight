@@ -4,6 +4,7 @@ import numpy as np, shapely
 from kit import cuts, frame, lerp, lin, rot, smooth, unit
 from common import run
 from liberty import liberty
+from eastriver import world_trade, rivers
 import bridge as br, tex as T
 
 LIME, BRICK, STEEL = '#d2c8b4', '#c9c6be', '#d7dcde'
@@ -44,7 +45,7 @@ def chrysler(k):
     x, z = k.site.at(40.75162, -73.97548); g = k.site.h(x, z) - .6; DARK = '#8d8b88'
     with k.at((x, g, z), frame(GRID)), k.named('chrysler'):
         k.site_(0, 0, 40)
-        for hx, hz, a, b, st in ((30, 26, -4, 18, 12), (28, 24.5, 18, 62, 14), (24, 22, 62, 78, 12), (20.5, 20, 78, 96, 12), (17.6, 17.6, 96, 226, 13), (16.4, 16.4, 226, 236, 6)): k.prism('chrysler', bays(hx, hz, hx * .52, .9, hz * .52, -.9) if a >= 96 and b < 230 else bays(hx, hz), a, b, step=st, col=BRICK, topmat='concrete', topcol='#85827c')
+        for hx, hz, a, b, st in ((30, 26, -4, 18, 12), (28, 24.5, 18, 62, 14), (24, 22, 62, 78, 12), (20.5, 20, 78, 96, 12), (17.6, 17.6, 96, 226, 13), (16.4, 16.4, 226, 236, 6)): k.prism('empire', bays(hx, hz, hx * .52, .9, hz * .52, -.9) if a >= 96 and b < 230 else bays(hx, hz), a, b, step=st, col=BRICK, topmat='concrete', topcol='#85827c')
         for y, h in ((96, 17.8), (112, 17.75), (222, 17.8)): k.prism('paint', bays(h, h, h * .52, .95, h * .52, -.95), y, y + 1.5, col=DARK, topcol=DARK)
         for a in (-1, 1):
             for b in (-1, 1):                                                          # radiator caps at the 31st floor, eagles at the 61st
@@ -96,23 +97,26 @@ def times_square(k):
                 if top - y - hgt < 4: hgt = top - y
                 while j < m: q = min(m - j, int(g.integers(1, 3))); i0, i1 = j / m, (j + q) / m; (g.random() < .92) and screen(*((s + (e - s) * v) for v in ((1 - i0 - .012), (1 - i1 + .012))), y, y + hgt, n); j += q
                 y += hgt + g.choice([.6, .8, 2.5])
-    k.add('ads', V, np.arange(len(V)).reshape(-1, 4), uv=np.array(U)); c, s, ax = zip(*box); k.boxes('paint', c, s, np.array(ax), '#22252a')
+    k.add('ads', V, np.arange(len(V)).reshape(-1, 4), uv=np.array(U)); c, s, ax = zip(*box); c, s, ax = np.array(c), np.array(s), np.array(ax); k.strut(c - ax[:, :, 1] * s[:, 1:2] / 2, c + ax[:, :, 1] * s[:, 1:2] / 2, s[:, 0], s[:, 2], ax[:, :, 2], '#22252a')
     x, z = 291., -2926.; t = max((hi for lo, hi, p in N if p.distance(shapely.Point(x, z)) < 12), default=110.)                                              # the New Year ball on its mast
     k.strut([[x, t - 2, z]], [[x, t + 36, z]], .7, .7, (1, 0, 0), '#d8dcde'); q = np.linspace(-math.pi / 2, math.pi / 2, 9)
     with k.at((x, t + 27, z)): k.lathe('glowbar', [(max(.05, 2.6 * math.cos(v)), 2.6 * math.sin(v)) for v in q], 16, col='#ffffff', uvr=2.6); k.lamp([[0, 0, 0]], '#fff2ff', 2.4, 26)
     x, z = 447., -3236.
     with k.at((x, k.site.h(x, z), z), frame(26)):                                         # the red glass steps
-        for i in range(9): k.box('steps', (-8 + i * 1.3, -1, -6), (-6.7 + i * 1.3, 1 + i * .62, 6), col='#ff3020', faces='xYzZ')
+        for i in range(9): k.box('glowbar', (-8 + i * 1.3, -1, -6), (-6.7 + i * 1.3, 1 + i * .62, 6), col=(.22, .012, .006), faces='xYzZ')
         for s_ in range(-5, 6, 2): k.lamp([[s_, 1.2, 7.5]], '#ff5a3c', .3, 24)
     print('   times square:', cell, 'screens'); return cell
 
 def build(k):
-    k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('chrysler', (8.8, 14.4), tex='chrysler', facade=[4, 4, .34, .6], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0); k.mat('steps', (3, 3), tex='glowbar', facade=[1, 1, 1, 2], lum=1.2)
-    k.mat('patina', (12, 12), tex='patina', bump=.8, grime=.7); k.mat('flame', metal=1, rough=.3, grime=0)
-    empire(k); chrysler(k); times_square(k); liberty(k)
+    k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0)
+    k.mat('wtc', (12, 16), tex='wtc', facade=[8, 4, .32, .15], lum=1., bump=.4)
+    k.mat('patina', (12, 12), tex='patina', bump=.8, grime=.7)
+    empire(k); chrysler(k); times_square(k); liberty(k); world_trade(k); rivers(k)
 def glowbar(): u, v = T.uv(64, 64); f = np.clip(np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) / .05, 0, 1); return dict(color=T.webp(T.rgb(.35 + .5 * f)), glow=T.webp(T.rgb(.25 + .75 * f)))
-TEX = dict(patina=T.patina, ads=T.screens, glowbar=glowbar, empire=lambda: T.facade(.62, .52, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#6d6f70', sp_h=.1, rough=(.8, .1), metal=(0, .4), seed=61, depth=3), chrysler=lambda: T.facade(.52, .56, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#8b8a88', sp_h=.08, rough=(.75, .1), metal=(0, .4), seed=62, depth=3))
-L_ = (-4597.5, 4.6, 4534.9); E_, C_, Q_ = (366, 14, -2053), (1225, 13, -2407), (365, 15, -3080); near = lambda c, *d: tuple(a + b for a, b in zip(c, d))
-la = lambda *p: tuple(np.array(L_) + frame(149) @ np.array(p, float))
-SHOTS = dict(liberty=dict(eye=la(150, 30, 60), look=la(0, 46, 0), fov=44, ground=(-4597, 4535, 260), sun=(40, 190)), lady=dict(eye=la(54, 62, -10), look=la(0, 71, 1), fov=56, sun=(40, 190)), face=dict(eye=la(15, 82, -6), look=la(0, 80.5, 0), fov=44, sun=(40, 190)), back=dict(eye=la(-46, 75, 36), look=la(0, 69, 0), fov=54, sun=(40, 330)), empire=dict(eye=near(E_, 260, 150, 330), look=near(E_, 0, 200, 0), fov=70, ground=(366, -2053, 400), sun=(35, 140)), mast=dict(eye=near(E_, 90, 350, 110), look=near(E_, 0, 345, 0), fov=56, sun=(35, 140)), chrysler=dict(eye=near(C_, 150, 170, 190), look=near(C_, 0, 165, 0), fov=74, ground=(1225, -2407, 300), sun=(35, 140)), crown=dict(eye=near(C_, 46, 262, 62), look=near(C_, 0, 266, 0), fov=52, sun=(35, 140)), square=dict(eye=(300, 40, -2965), look=(420, 45, -3200), fov=70, ground=(366, -3080, 300), sun=(45, 200)))
+TEX = dict(wtc=lambda: T.facade(.96, .90, '#aab6bd', (.09, .14, .17), 8, 4, rough=(.35, .05), metal=(.6, .8), seed=63, depth=1.), patina=T.patina, ads=T.screens, glowbar=glowbar, empire=lambda: T.facade(.62, .52, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#6d6f70', sp_h=.1, rough=(.8, .1), metal=(0, .4), seed=61, depth=3))
+near = lambda c, *d: tuple(a + b for a, b in zip(c, d))
+L_ = (-4597.5, 4.6, 4534.9); E_, C_, Q_ = (366, 14, -2053), (1225, 13, -2407), (365, 15, -3080); la = lambda *p: tuple(np.array(L_) + frame(149) @ np.array(p, float))
+def riv(A, b, t): return lambda *p: tuple(np.array([A[0], 0, A[1]]) + frame(b) @ (np.array(p, float) + [t, 0, 0]))
+BK, MN, WB, WT = riv((-1132, 2080), 136.3, 865), riv((-367, 1786), 157., 844), riv((953, 1607), 111.8, 596), (-1972, 4, 1921)
+SHOTS = dict(wtc=dict(eye=near(WT, 330, 190, 380), look=near(WT, 0, 265, 0), fov=68, ground=(-1972, 1921, 300), sun=(35, 140)), brooklyn=dict(eye=BK(-60, 34, 190), look=BK(-190, 48, 0), fov=62, ground=(-600, 2660, 700), sun=(35, 230)), bkwalk=dict(eye=BK(-120, 49, 0), look=BK(-243, 60, 0), fov=66, sun=(45, 60)), bkend=dict(eye=BK(-560, 70, 150), look=BK(-520, 15, 0), fov=62, ground=(-900, 2300, 500), sun=(35, 230)), manhattan=dict(eye=MN(60, 40, 260), look=MN(180, 48, 0), fov=62, ground=(-60, 2500, 700), sun=(35, 240)), williamsburg=dict(eye=WB(60, 50, 280), look=WB(200, 48, 0), fov=62, ground=(1500, 1800, 800), sun=(35, 200)), liberty=dict(eye=la(150, 30, 60), look=la(0, 46, 0), fov=44, ground=(-4597, 4535, 260), sun=(40, 190)), lady=dict(eye=la(54, 62, -10), look=la(0, 71, 1), fov=56, sun=(40, 190)), face=dict(eye=la(15, 82, -6), look=la(0, 80.5, 0), fov=44, sun=(40, 190)), back=dict(eye=la(-46, 75, 36), look=la(0, 69, 0), fov=54, sun=(40, 330)), empire=dict(eye=near(E_, 260, 150, 330), look=near(E_, 0, 200, 0), fov=70, ground=(366, -2053, 400), sun=(35, 140)), mast=dict(eye=near(E_, 90, 350, 110), look=near(E_, 0, 345, 0), fov=56, sun=(35, 140)), chrysler=dict(eye=near(C_, 150, 170, 190), look=near(C_, 0, 165, 0), fov=74, ground=(1225, -2407, 300), sun=(35, 140)), crown=dict(eye=near(C_, 46, 262, 62), look=near(C_, 0, 266, 0), fov=52, sun=(35, 140)), square=dict(eye=(300, 40, -2965), look=(420, 45, -3200), fov=70, ground=(366, -3080, 300), sun=(45, 200)))
 if __name__ == '__main__': run('newyork', build, SHOTS, TEX)

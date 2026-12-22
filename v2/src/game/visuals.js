@@ -1,8 +1,8 @@
 // Puts models, exhaust, vapour and smoke on the units the simulation moves.
-import { Vector3, Quaternion, Euler, Object3D, Group, Mesh, Matrix4, InstancedMesh, TorusGeometry, CylinderGeometry, IcosahedronGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, Color, DynamicDrawUsage } from 'three';
+import { Vector3, Quaternion, Euler, Object3D, Group, Mesh, Matrix4, InstancedMesh, TorusGeometry, CylinderGeometry, IcosahedronGeometry, BoxGeometry, PlaneGeometry, DataTexture, MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, Color, DynamicDrawUsage } from 'three';
 import * as MODELS from './models.js';
 
-const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), m2 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color();
+const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), m2 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color(), clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { sb3d: .46, viper: .5, anvil: .62, missile: .11 };
 const { setSurfaces, setHeat, setNight } = MODELS;
 const MOVING = ['aileron_l', 'aileron_r', 'elevon_l', 'elevon_r', 'rudder_l', 'rudder_r', 'flap_l', 'flap_r', 'airbrake', 'vane_l', 'vane_r'];
@@ -46,7 +46,7 @@ export class Visuals {
   drop(u) { const l = this.used.get(u); if (!l) return; l.rest(); this.used.delete(u); (this.shelf[l.kind] ||= []).push(l); u.look = null; }
   clear() { for (const u of [...this.used.keys()]) this.drop(u); if (this.gates) this.gates.count = 0; }
   // Back to the menu: nothing of the fight may stay in the sky behind it.
-  hideAll() { this.clear(); for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const m of this.bolt || []) { m.count = 0; m.visible = false; } for (const c of this.g.nova.cores) this.coreOff(c); }
+  hideAll() { this.clear(); if (this.far) this.far.visible = this.far.glow.visible = false; for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const m of this.bolt || []) { m.count = 0; m.visible = false; } for (const c of this.g.nova.cores) this.coreOff(c); }
 
   update(a, dt) {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
@@ -67,7 +67,7 @@ export class Visuals {
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
-    S.near.end(); S.far?.end(); this.bolts(B, a); this.coreLights(dt); this.stepGates(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
+    S.near.end(); S.far?.end(); this.omen(dt); this.bolts(B, a); this.coreLights(dt); this.stepGates(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
   }
   herd() { const g = this.g, M = g.models, mk = n => { try { return M.make(n); } catch { return null; } }; const near = new Flock(mk('wasp') || stand('wasp'), 128).into(g.engine.scene), far = mk('wasp_lod'); return { near, far: far && M.has && far.children.length && !/Cone/.test(far.children[0].geometry?.type || '') ? new Flock(far, 128).into(g.engine.scene) : null }; }
   boltMesh() { const mk = (r, l, c) => { const m = new InstancedMesh(new CylinderGeometry(r, r * .4, l, 6, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: new Color().setRGB(...c), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), 160); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.count = 0; this.g.engine.fx.add(m); return m; }; return [mk(.42, 30, [2.5, 16, 34]), mk(.15, 22, [60, 90, 120])]; }
@@ -78,12 +78,23 @@ export class Visuals {
   coreLights(dt) { for (const c of this.g.nova.cores) if (c.obj) { c.obj.position.copy(c.pos); c.obj.rotation.set(c.t * 1.3, c.t * 2.1, 0); c.obj.scale.setScalar(1 + .15 * Math.sin(c.t * 6)); } }
   fortress(u, l, puff, dt) {
     const g = this.g, B = u.brain, P = l.parts; if (P.shield) { P.shield.visible = B.shield > 0; } for (const p of u.parts) { const n = P[p.name]; if (!n) continue; if (p.dead && n.visible && p.name[0] === 't') n.visible = false; else if (!p.dead && !n.visible) n.visible = true; if (p.dead && puff && g.rnd() < .35) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.8), 6); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.8), 6, .8); } }
+    // open bays burn like furnaces, so they can be found from two kilometres
+    if (B.phase === 1 && B.open >= 0 && puff) for (const b of B.bays) if (!b.dead) g.fx.flash(u.point(b.x, b.y - 6, b.z, v1), 22);
     if (P.core && B.phase === 2) { const k = 1 + .06 * Math.sin(g.time * (B.mode === 'wind' ? 30 : 8)) + B.glow * .1; P.core.scale.setScalar(k); if (puff && B.glow > .3) { const c = B.core; g.fx.flash(u.point(c.x, c.y, c.z, v1), 30 * B.glow); } }
   }
   carrier(u, l, puff) { const g = this.g, B = u.brain, P = l.parts; for (let i = 0; i < u.parts.length; i++) { const p = u.parts[i], n = P[p.name]; if (i && p.dead && puff && g.rnd() < .5) { u.point(p.x, p.y, p.z, v1); if (g.fx.flame) g.fx.flame(v1, v2.copy(u.vel).multiplyScalar(.6), 5); else g.fx.smoke(v1, v2.copy(u.vel).multiplyScalar(.6), 5, .8); } if (!n || p.name[0] !== 'b') continue; const open = B.open >= 0 && B.bays[B.open] === p && u.alive; n.traverse(o => { if (o.isMesh && o.material.emissive) { if (!o.userData.own) { o.userData.own = true; o.material = o.material.clone(); o.material.emissive.set(0xff7a20); } o.material.emissiveIntensity = open ? 14 + 6 * Math.sin(g.time * 9) : .05; } }); } }
   missile(m) { m.obj = this.take('missile'); m.obj.obj.position.copy(m.pos); }
   missileEnd(m) { if (m.obj) { m.obj.rest(); this.shelf.missile.push(m.obj); m.obj = null; } }
   meteor(u) { const l = this.used.get(u) || this.take('meteor'); this.used.set(u, l); u.look = l; l.obj.scale.setScalar(u.scale || 1); l.rock = this.g.fx.meteor?.(u.pos, u.vel, .5 * (u.scale || 1), 12) || null; }
+
+  // The fortress far off in the sky of every mission. It keeps its place among the clouds however far you fly, so it always seems out of reach.
+  omen(dt) {
+    const g = this.g, at = g.playing && !g.boss ? g.campaign.omen : null; let o = this.far; if (!at) { if (o) o.visible = o.glow.visible = false; return; }
+    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; const s = o.userData.size || { x: 190 }; o.wide = s.x; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); const n = 64, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const r = Math.hypot(i % n - 31.5, (i / n | 0) - 31.5) / 32, k = Math.max(0, 1 - r); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255 * k * k * k; d[i * 4 + 3] = 255; } const t = new DataTexture(d, n, n); t.magFilter = t.minFilter = 1006; t.needsUpdate = true; o.glow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: t, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, fog: false })); o.glow.frustumCulled = false; g.engine.scene.add(o); g.engine.fx.add(o.glow); this.beatFar = 0; }
+    const c = g.engine.camera.position, R = 9000, w = g.wp; if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
+    o.visible = o.glow.visible = true; o.position.copy(c).addScaledVector(v1, R); const size = 2 * R * Math.tan(at[2] / 114.6) * (g.campaign.leg.climb ? .8 + 1.2 * clamp01((c.y - 2000) / 19000) : 1); o.scale.setScalar(size / o.wide); o.rotation.set(.12, Math.atan2(-v1.x, -v1.z) + 2.5, 0);
+    this.beatFar += dt; const k = (at[2] - 1) / 5, p = .55 + .45 * Math.sin(this.beatFar * 1.1) ** 2; o.glow.position.copy(c).addScaledVector(v1, R - size * .7); o.glow.scale.setScalar(size * (.5 + .5 * k)); o.glow.quaternion.copy(g.engine.camera.quaternion); o.glow.material.color.setRGB((3 + 14 * k) * p, (.5 + 1.4 * k) * p, (.25 + .5 * k) * p);
+  }
 
   // Navigation gates: thin rings of light that only the pilot's helmet can see.
   stepGates(dt) {
