@@ -50,6 +50,7 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
 
 export class Terrain {
   constructor(renderer, scene) {
+    this.clear = { value: Array.from({ length: 8 }, () => new THREE.Vector3()) };
     this.r = renderer; this.scene = scene; this.reg = [null, null];
     this.heightRT = rt(HN * 2, HN, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.normal = rt(HN * 2, HN, { type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8 });
@@ -157,9 +158,9 @@ export class Terrain {
       // The grid is cut into blocks of ten by ten; only blocks in view are sent to the GPU.
       const B = 10, all = [], cell = new THREE.InstancedBufferAttribute(new Float32Array(n * n * 2), 2); cell.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aCell', cell);
       for (let y = 0; y < n; y += B) for (let x = 0; x < n; x += B) { const c = new Float32Array(B * B * 2); for (let i = 0; i < B * B; i++) { c[i * 2] = x + i % B - n / 2; c[i * 2 + 1] = y + (i / B | 0) - n / 2; } all.push({ c, x: x + B / 2 - n / 2, z: y + B / 2 - n / 2 }); }
-      const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uGrid: { value: new THREE.Vector4(n, step, r0, r1) } },
-        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`in vec3 aRound; in vec2 aCell; uniform vec4 uGrid; out vec3 vN, vW; out float vR, vY; void main(){ vec2 c = floor(uCamPos.xz / uGrid.y) + aCell; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
-          gl_Position = vec4(2., 2., 2., 1.); vN = vec3(0); vW = vec3(0); vR = 0.; vY = 0.; if (d < uGrid.z || d > uGrid.w) return;
+      const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uClear: this.clear, uGrid: { value: new THREE.Vector4(n, step, r0, r1) } },
+        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`in vec3 aRound; in vec2 aCell; uniform vec4 uGrid; uniform vec3 uClear[8]; out vec3 vN, vW; out float vR, vY; void main(){ vec2 c = floor(uCamPos.xz / uGrid.y) + aCell; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
+          gl_Position = vec4(2., 2., 2., 1.); vN = vec3(0); vW = vec3(0); vR = 0.; vY = 0.; if (d < uGrid.z || d > uGrid.w) return; for (int i = 0; i < 8; i++) if (distance(xz, uClear[i].xy) < uClear[i].z) return;
           float h = heightAt(xz); if (h < 5.) return; vec4 nt = textureLod(uNormalTex, regionUV(xz).xy, 0.); float ny = sqrt(max(0., 1. - pow(nt.x * 2. - 1., 2.) - pow(nt.y * 2. - 1., 2.))); float f = forestAt(xz, h, ny), r = hash12(mod(c, 4096.) + 7.3); if (f < r * .9 + .06) return;
           vec3 rg = regionUV(xz); float town = rg.z >= 0. ? uReg[int(rg.z)].z : 0., q = hash12(mod(c, 4096.) + 3.1), s = mix(13. + 15. * q * q + 6. * f, 6.5 + 5. * q, town) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * (1. - smoothstep(3000., 3800., uCamPos.y - h)) * sqrt(uGrid.y / 13.); float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = mix(position, aRound, town); p.xz = R * p.xz * (.85 + .4 * r); vec3 w = vec3(xz.x, h - .6, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
           vN = normalize(vec3(p.x, .28 + (p.y - .5) * town, p.z) + 1e-4); vW = w; vR = hash12(mod(c, 4096.) + 1.7) + town * 2.; vY = mix(position.y, smoothstep(.0, .28, length(position.xz)) * .75 + position.y * .25, .5); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
@@ -181,5 +182,7 @@ export class Terrain {
       m.geometry.instanceCount = k / 2; if (k) { cell.clearUpdateRanges(); cell.addUpdateRange(0, k); cell.needsUpdate = true; }
     }
   }
+  // Circles (world metres) where a stadium or a monument stands and no tree may grow.
+  clearings(list) { this.clear.value.forEach((v, i) => { const c = list[i]; c ? v.set(c.x, c.z, c.r) : v.set(0, 0, 0); }); }
   setTrees(level = 2) { this.level = level; if (!this.trees) return; this.trees[0].visible = level > 0; this.trees[1].visible = level > 1; }
 }

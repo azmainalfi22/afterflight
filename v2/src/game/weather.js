@@ -11,7 +11,7 @@ export const WEATHER = {
   // The Spine, storm clearing over snow
   clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1700, 5400, .49, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .3, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
   // San Francisco, golden hour, fog through the Gate
-  sanfrancisco: { sunEl: 7, sunAz: 262, haze: 1.2, hazeH: .9, cloud: [70, 330, .0, .05], cloudShape: [15000, 2300, 420, .55], fog: [41600, -2300, .15, 1], cirrus: .85, sea: 7, wind: [7, 1], snow: 2400, look: { exposure: 1.4, sat: 1.26, contrast: 1.2, rays: 1 } },
+  sanfrancisco: { sunEl: 7, sunAz: 262, haze: 1.2, hazeH: .9, cloud: [85, 200, .0, .05], cloudShape: [15000, 2300, 420, .55], fog: [41600, -2300, .15, 1], cirrus: .85, sea: 7, wind: [7, 1], snow: 2400, look: { exposure: 1.4, sat: 1.26, contrast: 1.2, rays: 1 } },
   // The Spine, dusk
   dusk: { sunEl: .6, sunAz: 285, haze: 1.7, hazeH: 1.3, cloud: [2700, 4300, .50, .032], cloudShape: [40000, 6800, 900, .3], cirrus: .75, sea: 7, wind: [6, 6], snow: 1050, night: .4, look: { exposure: 1.0, sat: 1.25, contrast: 1.22, rays: 1.1 } },
   // New York, last blue of the evening
