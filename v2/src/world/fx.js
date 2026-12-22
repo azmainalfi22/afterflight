@@ -135,6 +135,7 @@ export class FX {
   bolt(from, to, colour = 0x3f8cff) { C.set(colour); d.subVectors(to, from); const l = d.length() || 1, v = 2400, k = 330 / Math.max(C.r, C.g, C.b, .01); d.multiplyScalar(v / l); return this.shots.add(this.now, Math.min(2.2, l / v), from.x, from.y, from.z, d.x, d.y, d.z, .16, 0, 0, .014, C.r * k, C.g * k, C.b * k, 2); }
   // The charged shot: a rod of light through everything between a and b, hoops of shocked air, and an afterglow that unravels.
   lance(a, b, power = 1) {
+    power = Math.max(.15, power);
     const n = this.now, w = 1.1 * Math.sqrt(power), L = a.distanceTo(b), F = this.reduceFlash ? .35 : 1; e.subVectors(b, a).normalize(); this.lines.add(n, 1.15, a.x, a.y, a.z, b.x, b.y, b.z, w, 70 * F, 150 * F, 340 * F, 2);
     for (let i = 0; i < 7; i++) { const k = 55 + i * i * 22; if (k > L) break; q.copy(a).addScaledVector(e, k); this.glows.add(n + i * .012, GLOW.hoop, .38 + i * .03, q.x, q.y, q.z, 0, 0, 0, w, w * (4.5 + i), 1.8, 8, 19, 42, Math.random(), e.x, e.y, e.z); }
     this.heat.add(n, .6, b.x, b.y, b.z, 60 * w, .03); const g = this.glare(a.x, a.y, a.z, 9 * w, n) * F; this.glows.add(n, GLOW.star, .10, a.x, a.y, a.z, this.camVel.x, this.camVel.y, this.camVel.z, 2.2 * w, 4.5 * w, 1.4, 150 * g, 210 * g, 380 * g); this.glows.add(n, GLOW.star, .22, b.x, b.y, b.z, 0, 0, 0, 9 * w, 20 * w, 1.6, 130 * F, 200 * F, 380 * F); this.glows.add(n, GLOW.hoop, .45, b.x, b.y, b.z, 0, 0, 0, w, 26 * w, 1.4, 20, 44, 95, Math.random(), e.x, e.y, e.z);
@@ -150,6 +151,8 @@ export class FX {
     } return n * step;
   }
   killTracer(i) { this.shots.kill(i); }
+  // For shots that turn: call each frame with where the shot is now and how it moves.
+  steerTracer(i, pos, vel) { this.shots.steer(i, this.now, pos, vel); }
   muzzle(pos, dr, vel, kind = 0) {
     const c = this.engine.camera.position, v = vel || (pos.distanceToSquared(c) < 2500 ? this.camVel : ZERO), { x, y, z } = pos, n = this.now, s = rnd(.8, 1.25) * (this.reduceFlash ? .6 : 1), m = this.reduceFlash ? .2 : 1;
     if (kind === 2 || kind === 'nova') { this.glows.add(n, GLOW.muzzle, .045, x, y, z, v.x, v.y, v.z, 1.1 * s, 1.8 * s, .8, 30 * m, 75 * m, 170 * m, Math.random(), dr.x, dr.y, dr.z); this.lamp.add(n, .06, x, y, z, 90, 210, 460, .5, 18, .002); return; }

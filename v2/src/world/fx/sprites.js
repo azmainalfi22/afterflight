@@ -30,6 +30,8 @@ export class Streaks {
   constructor(shared, scene, n, order = 40) { this.geo = strip(1); this.ring = new Ring(this.geo, n, 4); this.mesh = mesh(this.geo, material(shared, STREAK_V, STREAK_F), order); scene.add(this.mesh); }
   add(now, life, px, py, pz, vx, vy, vz, width, drag, grav, shutter, r, g, b, glow) { const R = this.ring, k = R.add(now + life), a = R.a; a[k] = px; a[k + 1] = py; a[k + 2] = pz; a[k + 3] = now; a[k + 4] = vx; a[k + 5] = vy; a[k + 6] = vz; a[k + 7] = life; a[k + 8] = width; a[k + 9] = drag; a[k + 10] = grav; a[k + 11] = shutter; a[k + 12] = r; a[k + 13] = g; a[k + 14] = b; a[k + 15] = +glow; return k / R.w; }
   kill(i) { if (i < 0 || i >= this.ring.n) return; this.ring.a[i * this.ring.w + 7] = 1e-6; this.ring.touch(i); }
+  // Restart the streak's path from here without changing when it dies. The tail reaches back along the new direction at once.
+  steer(i, now, p, v) { const R = this.ring; if (i < 0 || i >= R.n) return; const a = R.a, k = i * R.w, left = R.end[i] - now; if (left <= 0 || a[k + 7] < 1e-5) return; const sh = Math.min(a[k + 11], .03); a[k] = p.x - v.x * sh; a[k + 1] = p.y - v.y * sh; a[k + 2] = p.z - v.z * sh; a[k + 3] = now - sh; a[k + 4] = v.x; a[k + 5] = v.y; a[k + 6] = v.z; a[k + 7] = left + sh; R.touch(i); }
   flush(now) { this.mesh.visible = this.ring.flush(now); }
   clear() { this.ring.clear(); }
 }
