@@ -107,11 +107,29 @@ def times_square(k):
         for s_ in range(-5, 6, 2): k.lamp([[s_, 1.2, 7.5]], '#ff5a3c', .3, 24)
     k.point('timessquare', (365, 60, -3080)); print('   times square:', cell, 'screens'); return cell
 
+def spires(k):
+    """Masts and lit tops for midtown towers that the map carries as plain boxes. Heights above the sea, starting inside the map's roofs."""
+    R = rot(-math.radians(GRID - 90)); red = lambda p, r=.6, b=.3: k.lamp([p], '#ff2616', r, 180, b, .5)
+    def lattice(x, z, y0, y1, r0, r1, n, col, w=.34):
+        y = cuts(y0, y1, n); r = lambda v: lerp(r0, r1, (v - y0) / (y1 - y0)); c = [np.array([a, 0, b]) @ R.T for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; o = np.array([x, 0, z])
+        for i in range(4):
+            p, q = [np.stack([o + d * r(v) + [0, v, 0] for v in y]) for d in (c[i], c[(i + 1) % 4])]; k.strut(p[:-1], p[1:], w * 1.4, w * 1.4, (1, 0, 0), col); k.strut(p[1:], q[1:], w, w, (0, 1, 0), col); e = np.arange(n) % 2 == 0; k.strut(np.where(e[:, None], p[:-1], q[:-1]), np.where(e[:, None], q[1:], p[1:]), w, w, (0, 1, 0), col)
+    with k.named('spires'):
+        for (x, z), prof, col in (((438, -2842), [(2.6, 272), (2.2, 300), (1.5, 330), (.8, 360), (.12, 384)], '#dfe7ec'), ((973, -2559), [(3.4, 412), (2.4, 420), (1.2, 434), (.12, 446)], '#e2e6e8'), ((-9, -2903), [(1.7, 242), (1.3, 280), (.7, 312), (.12, 331)], '#d8dcde')):
+            with k.at((x, 0, z)): k.lathe('paint', prof, 8, col=col)
+            red([x, prof[-1][1] + .6, z], .7, (x % 7) / 7 + .01); lattice(x, z, prof[0][1], prof[-2][1], prof[0][0] * 1.9, prof[-2][0] * 1.4, 12, col, .26)
+            for a in range(3): d = np.array([math.cos(a * 2.1), 0, math.sin(a * 2.1)]); k.flood(np.array([x, prof[0][1] + 3, z]) + d * 17, [-d[0] * .30, 1, -d[2] * .30], '#b8d4ff', 3.2, 26, 45)
+        lattice(360, -2891, 260, 330, 4.2, 1.6, 14, '#c9cdd0', .4); lattice(360, -2891, 330, 358, .9, .5, 7, '#c9cdd0', .3); red([360, 359, -2891], .7, .62); red([360, 331, -2889], .5, .62)
+        for i in range(4):                                                             # the four lit frames round the foot of the 4 Times Square mast
+            with k.at((360, 262, -2891), R @ rot(i * math.pi / 2)): k.box('glowbar', (15.8, 1, -8), (16.4, 13, 8), col=[(.25, .55, 1.), (.9, .3, 1.), (1., .35, .25), (.3, 1., .8)][i], faces='xXzZ'); k.strut([[8, 0, -7], [8, 0, 7]], [[15.8, 7, -7], [15.8, 7, 7]], .4, .4, (0, 1, 0), '#8c9296')
+        with k.at((973, 0, -2559), R):
+            for q in range(4):
+                with k.at((0, 0, 0), rot(q * math.pi / 2)): [k.box('glowbar', (11.7, 386 + abs(j) * 4, j * 5.2 - .22), (12.1, 414, j * 5.2 + .22), col=(.20, .25, .34), faces='XzZ') for j in range(-2, 3)]                       # fins of light at the top of One Vanderbilt
 def build(k):
     k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0)
     k.mat('wtc', (12, 16), tex='wtc', facade=[8, 4, .32, .15], lum=1., bump=.4)
     k.mat('patina', (12, 12), tex='patina', bump=.8, grime=.7)
-    empire(k); chrysler(k); times_square(k); liberty(k); world_trade(k); rivers(k)
+    empire(k); chrysler(k); times_square(k); spires(k); liberty(k); world_trade(k); rivers(k)
 def glowbar(): u, v = T.uv(64, 64); f = np.clip(np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) / .05, 0, 1); return dict(color=T.webp(T.rgb(.35 + .5 * f)), glow=T.webp(T.rgb(.25 + .75 * f)))
 TEX = dict(wtc=lambda: T.facade(.96, .90, '#aab6bd', (.09, .14, .17), 8, 4, rough=(.35, .05), metal=(.6, .8), seed=63, depth=1.), patina=T.patina, ads=T.screens, glowbar=glowbar, empire=lambda: T.facade(.62, .52, '#ffffff', (.05, .06, .07), 4, 4, spandrel='#6d6f70', sp_h=.1, rough=(.8, .1), metal=(0, .4), seed=61, depth=3))
 near = lambda c, *d: tuple(a + b for a, b in zip(c, d))
