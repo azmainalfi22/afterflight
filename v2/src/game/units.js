@@ -2,7 +2,7 @@
 import { Vector3, Quaternion } from 'three';
 import { Flight } from './flight.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, P0 = new Vector3();
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, P0 = new Vector3(), SHELL = /^(hull|wings|ring|spire)/;
 
 // Hit volumes in body axes (nose -Z), metres: [name, x, y, z, half x, half y, half z, share of damage taken, own strength]
 const JET = (l, s, h) => [['body', 0, 0, -.05 * l, .055 * l, .05 * l, .40 * l, 1, 1], ['nose', 0, 0, -.42 * l, .035 * l, .035 * l, .10 * l, 1.5, .3], ['wing_l', -.29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['wing_r', .29 * s, 0, .12 * l, .21 * s, h * .12, .15 * l, .7, .4], ['engine', 0, 0, .40 * l, .08 * l, .05 * l, .12 * l, 1.4, .35], ['tail', 0, h * .3, .36 * l, .16 * s, h * .34, .10 * l, .8, .35]];
@@ -11,12 +11,13 @@ export const KINDS = {
   viper: { spec: 'viper', name: 'Viper', hp: 90, radius: 9, parts: JET(15.5, 10.4, 4), heat: 1, rcs: .6, score: 100 },
   ace: { spec: 'ace', name: 'Wraith', hp: 150, radius: 9, parts: JET(15.5, 10.4, 4), heat: .85, rcs: .4, score: 300 },
   wasp: { small: true, name: 'Wasp', hp: 20, radius: 3.6, parts: [['body', 0, 0, 0, 2.3, 1, 2.3, 1, 1]], heat: .6, rcs: .2, score: 30 },
-  anvil: { spec: 'anvil', name: 'Anvil', hp: 820, radius: 30, parts: [['body', 0, 0, 0, 3.4, 3, 17, 1, 1], ['wing_l', -14, 0, 3, 10.5, 1.1, 5, .7, .3], ['wing_r', 14, 0, 3, 10.5, 1.1, 5, .7, .3], ['engine_1', -13, -1.6, 1, 1.7, 1.5, 4, 1.5, .14], ['engine_2', -7, -1.6, -1, 1.7, 1.5, 4, 1.5, .14], ['engine_3', 7, -1.6, -1, 1.7, 1.5, 4, 1.5, .14], ['engine_4', 13, -1.6, 1, 1.7, 1.5, 4, 1.5, .14], ['tail', 0, 3.5, 15, 7, 3.6, 3, .8, .3]], heat: 2.4, rcs: 6, score: 500 },
-  hive: { name: 'Hive', hp: 5200, radius: 78, big: true, parts: [['hull', 0, 0, 0, 24, 9, 58, .22, 1], ['bay_1', -15, -7, -22, 9, 7, 12, 1, .062], ['bay_2', 15, -7, 2, 9, 7, 12, 1, .062], ['bay_3', -15, -7, 26, 9, 7, 12, 1, .062], ['engine_1', -26, 1, 46, 5, 5, 10, 1.2, .045], ['engine_2', 26, 1, 46, 5, 5, 10, 1.2, .045], ['engine_3', -11, 4, 58, 5, 5, 9, 1.2, .045], ['engine_4', 11, 4, 58, 5, 5, 9, 1.2, .045]], heat: 3, rcs: 40, score: 1500 },
-  destroyer: { name: 'Destroyer', hp: 5200, radius: 80, ship: true, parts: [['hull', 0, 1, 0, 9.5, 7, 76, .3, 1], ['bridge', 0, 15, -12, 7.5, 9, 13, .6, .12], ['radar', 0, 29, -8, 4, 6, 5, 1, .03], ['launcher_1', 0, 8.5, -40, 6, 2.5, 7, 1, .05], ['launcher_2', 0, 9, 30, 6, 3, 8, 1, .05], ['ciws_1', 0, 12, -28, 2.5, 3, 2.5, 1, .022], ['ciws_2', 0, 14, 20, 2.5, 3, 2.5, 1, .022], ['railgun', 0, 14, -52, 5, 4, 16, .3, 1], ['reactor', 0, 13, 8, 7, 6, 9, 1, .22]], heat: 1.6, rcs: 20, score: 900 },
+  anvil: { spec: 'anvil', name: 'Anvil', hp: 820, radius: 30, parts: [['body', 0, 0, -1, 4, 3, 15, 1, 1], ['wing_l', -14, 0, 3, 10.5, 1.1, 6, .7, .3], ['wing_r', 14, 0, 3, 10.5, 1.1, 6, .7, .3], ['engine_1', -13, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_2', -7, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_3', 7, .4, 4, 2, 1.6, 5, 1.5, .14], ['engine_4', 13, .4, 4, 2, 1.6, 5, 1.5, .14], ['tail', 0, 3, 14, 6, 2.6, 3.4, .8, .3]], heat: 2.4, rcs: 6, score: 500 },
+  hive: { name: 'Hive', hp: 5200, radius: 84, big: true, parts: [['hull', 0, 4, -3, 24, 11, 60, .22, 1], ['wings', 0, 1, -8, 34, 5, 28, .22, 1], ['bay_1', 25, 1.6, -27, 7, 6, 8, 1, .062], ['bay_2', -25, 1.6, -27, 7, 6, 8, 1, .062], ['bay_3', 30, 1.2, -9.5, 7, 6, 8, 1, .062], ['bay_4', -30, 1.2, -9.5, 7, 6, 8, 1, .062], ['bay_5', 31, 1, 9, 7, 6, 8, 1, .062], ['bay_6', -31, 1, 9, 7, 6, 8, 1, .062], ['engine_1', 7.2, .7, 60, 5, 5, 8, 1.2, .045], ['engine_2', -7.2, .7, 60, 5, 5, 8, 1.2, .045], ['engine_3', 17.5, .7, 60, 5, 5, 8, 1.2, .045], ['engine_4', -17.5, .7, 60, 5, 5, 8, 1.2, .045]], heat: 3, rcs: 40, score: 1500 },
+  destroyer: { name: 'Destroyer', hp: 5200, radius: 86, ship: true, parts: [['hull', 0, 1, 0, 9.5, 7, 76, .3, 1], ['bridge', 0, 17, -8, 7.5, 12, 13, .6, .12], ['radar', 0, 34, -8.5, 4.5, 3, 3, 1, .03], ['launcher_1', 0, 9, -40, 6, 2.5, 7, 1, .05], ['launcher_2', 0, 8.6, 30, 6, 2.5, 8, 1, .05], ['ciws_1', 0, 11, -29, 2.5, 3, 3, 1, .022], ['ciws_2', 0, 13.8, 19, 2.5, 3, 3, 1, .022], ['railgun', 0, 11, -66, 5, 3.5, 19, .3, 1], ['reactor', 0, 13, 47, 7, 6, 9, 1, .22]], heat: 1.6, rcs: 20, score: 900 },
   bomb: { name: 'City-breaker', hp: 46, radius: 7, parts: [['body', 0, 0, 0, 3, 3, 5, 1, 1]], heat: .8, rcs: 1, score: 400 },
-  siphon: { name: 'Siphon', hp: 1e7, radius: 120, big: true, parts: [['ring', 0, 0, 0, 95, 9, 95, 0, 1], ['heart', 0, -26, 0, 17, 17, 17, 1, 1]], heat: 3, rcs: 40, score: 2500 },
-  anchor: { name: 'Anchor', hp: 640, radius: 17, big: true, parts: [['body', 0, 0, 0, 11, 14, 11, 1, 1]], heat: 1, rcs: 4, score: 500 },
+  // the ring is four sides with air between them, so a brave pilot can fly through it
+  siphon: { name: 'Siphon', hp: 1e7, radius: 190, big: true, parts: [['ring', 0, 4, -96, 72, 12, 9, 0, 1], ['ring_2', 0, 4, 96, 72, 12, 9, 0, 1], ['ring_3', -96, 4, 0, 9, 12, 72, 0, 1], ['ring_4', 96, 4, 0, 9, 12, 72, 0, 1], ['spire', 0, 85, 0, 13, 62, 13, 0, 1], ['heart', 0, 0, 0, 17, 20, 17, 1, 1]], heat: 3, rcs: 40, score: 2500 },
+  anchor: { name: 'Anchor', hp: 640, radius: 38, big: true, parts: [['body', 0, 0, 0, 9, 34, 11, 1, 1]], heat: 1, rcs: 4, score: 500 },
   sam: { name: 'Launcher', hp: 70, radius: 7, ground: true, parts: [['body', 0, 2, 0, 3, 2.6, 5, 1, 1]], heat: .5, rcs: 2, score: 200 },
   jammer: { name: 'Jammer', hp: 420, radius: 26, ship: true, parts: [['mast', 0, 14, 0, 5, 16, 5, 1.2, 1], ['base', 0, 0, 0, 12, 5, 12, .6, 1]], heat: .8, rcs: 9, score: 1200 },
   meteor: { name: 'Meteor', hp: 60, radius: 14, rock: true, parts: [['body', 0, 0, 0, 10, 10, 10, 1, 1]], heat: 0, rcs: 1, score: 50 },
@@ -54,8 +55,8 @@ export class Unit {
   // A shot at the glowing part counts, even when armour is what it touches first: follow the line a little way in and
   // take the open part it was meant for. (x, y, z) is the hit in the world, (dx, dy, dz) the unit direction of flight.
   soft(i, x, y, z, dx, dy, dz, grow = 6) {
-    if (this.f || this.parts.length < 4 || i > 0 && !this.parts[i].immune && this.parts[i].name !== 'wings') return i; const q = this.pos; let best = 1e9, at = i;
-    for (let k = 1; k < this.parts.length; k++) { const p = this.parts[k]; if (!p.on || p.immune || p.dead || p.name === 'wings') continue; this.point(p.x, p.y, p.z, P0); const ox = P0.x - x, oy = P0.y - y, oz = P0.z - z, t = ox * dx + oy * dy + oz * dz; if (t < -30 || t > 130) continue; const off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - t * t)) - Math.max(p.hx, p.hz) - grow; if (off < 0 && off < best) { best = off; at = k; } } return at;
+    if (this.f || this.parts.length < 4 || i > 0 && !this.parts[i].immune && !SHELL.test(this.parts[i].name)) return i; const q = this.pos; let best = 1e9, at = i;
+    for (let k = 1; k < this.parts.length; k++) { const p = this.parts[k]; if (!p.on || p.immune || p.dead || SHELL.test(p.name)) continue; this.point(p.x, p.y, p.z, P0); const ox = P0.x - x, oy = P0.y - y, oz = P0.z - z, t = ox * dx + oy * dy + oz * dz; if (t < -30 || t > 130) continue; const off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - t * t)) - Math.max(p.hx, p.hz) - grow; if (off < 0 && off < best) { best = off; at = k; } } return at;
   }
   // World position of a point given in body axes.
   point(x, y, z, out) { const p = this.pos, r = this.right, u = this.up, f = this.fwd; return out.set(p.x + r.x * x + u.x * y - f.x * z, p.y + r.y * x + u.y * y - f.y * z, p.z + r.z * x + u.z * y - f.z * z); }

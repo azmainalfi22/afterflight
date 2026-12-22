@@ -253,7 +253,7 @@ export class Game {
     const on = near && Math.abs(p.f.nz) > 3 && v1.copy(near.pos).sub(p.pos).angleTo(p.fwd) > .8; this.ringT = Math.max(0, (this.ringT || 0) + (on ? dt : -dt * 1.5)); if (this.ringT > 6.5) { this.ringT = 0; this.extend = this.time + 3.6; this.chat('ring', 'HALE', ['You are circling it. Fly straight out for a few seconds, then turn back in.', 'Too close to turn onto it. Extend, then come around.'], 16); }
   }
   // The point of a unit worth aiming at: an open bay, a launcher, or simply its middle.
-  weakOf(u, out) { out.copy(u.pos); if (u.k.small || u.f || u.parts.length < 3) return out; const p = this.player.pos; let best = 1e18; for (const q of u.parts) { if (q.immune || q.dead || q.name === 'hull' || q.name === 'wings') continue; u.point(q.x, q.y, q.z, v2); let d = v2.distanceToSquared(p) + 1; if (q.name[0] === 'b' && (u.kind === 'hive' || u.boss) || q.name === 'reactor' || q.name === 'core' || q.name === 'heart') d *= .02; if (d < best) { best = d; out.copy(v2); } } return out; }
+  weakOf(u, out) { out.copy(u.pos); if (u.k.small || u.f || u.parts.length < 3) return out; const p = this.player.pos; let best = 1e18; for (const q of u.parts) { if (q.immune || q.dead || /^(hull|wings|ring|spire)/.test(q.name)) continue; u.point(q.x, q.y, q.z, v2); let d = v2.distanceToSquared(p) + 1; if (q.name[0] === 'b' && (u.kind === 'hive' || u.boss) || q.name === 'reactor' || q.name === 'core' || q.name === 'heart') d *= .02; if (d < best) { best = d; out.copy(v2); } } return out; }
 
   // Ground, water, buildings, bridges. A flat touch on the sea is a fright, not the end.
   bumpWorld(dt) {
