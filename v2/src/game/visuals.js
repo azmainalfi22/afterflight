@@ -10,6 +10,9 @@ const MOVING = ['aileron_l', 'aileron_r', 'elevon_l', 'elevon_r', 'rudder_l', 'r
 // Simple shapes with the right part names, for models that are not there yet.
 const box = (g, n, x, y, z, w, h, d, c, e = 0) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial({ color: c, roughness: .55, metalness: .5, emissive: e ? 0xff7a20 : 0, emissiveIntensity: e })); m.position.set(x, y, z); if (n) { const o = new Group(); o.name = n; o.position.set(x, y, z); m.position.set(0, 0, 0); o.add(m); g.userData.parts[n] = o; g.add(o); } else g.add(m); return m; };
 const STAND = {
+  siphon(g) { const r = new Mesh(new TorusGeometry(88, 7, 10, 60).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x2a2f36, metalness: .7, roughness: .4 })); g.add(r); const o = new Group(); o.name = 'ring'; g.userData.parts.ring = o; g.add(o); for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(5, 5, 80), r.material); m.position.set(Math.sin(i * 1.047) * 46, -8, Math.cos(i * 1.047) * 46); m.rotation.y = i * 1.047; g.add(m); } const h = new Group(); h.name = 'heart'; h.position.y = -26; h.add(new Mesh(new IcosahedronGeometry(15, 1), new MeshStandardMaterial({ color: 0x201810, emissive: 0xffa030, emissiveIntensity: 9 }))); g.userData.parts.heart = h; g.add(h); },
+  anchor(g) { box(g, '', 0, 0, 0, 9, 22, 9, 0x30363c); box(g, '', 0, 0, 0, 22, 4, 22, 0x262b30); box(g, 'lamp', 0, 12, 0, 6, 3, 6, 0x201810, 12); },
+  bomb(g) { box(g, '', 0, 0, 0, 2.6, 2.6, 8, 0x3a3f44); box(g, '', 0, 0, 4, 5, .4, 2, 0x50565c); box(g, 'lamp', 0, 1.6, 0, .8, .8, .8, 0x401008, 30); },
   hive(g) { box(g, '', 0, 0, 0, 44, 15, 104, 0x3a4046); box(g, '', 0, 8, -8, 20, 7, 62, 0x2c3136); box(g, '', 0, 0, 38, 92, 4, 30, 0x343a40); for (const [n, x, z] of [['bay_1', -15, -22], ['bay_2', 15, 2], ['bay_3', -15, 26]]) box(g, n, x, -7.6, z, 15, 3, 22, 0x101214, .1); for (const [n, x, y, z] of [['engine_1', -26, 1, 48], ['engine_2', 26, 1, 48], ['engine_3', -11, 4, 58], ['engine_4', 11, 4, 58]]) box(g, n, x, y, z, 9, 9, 16, 0x1c2024, 6); },
 };
 function stand(name) { const g = new Group(); g.name = name; g.userData.parts = {}; (STAND[name] || (q => box(q, '', 0, 0, 0, 6, 2, 9, 0x50565c)))(g); return g; }
@@ -42,6 +45,8 @@ export class Visuals {
   take(kind) { const S = this.shelf[kind] ||= []; let l = S.pop(); if (!l) { l = new Look(this.g, kind); this.g.engine.scene.add(l.obj); } l.obj.visible = true; return l; }
   drop(u) { const l = this.used.get(u); if (!l) return; l.rest(); this.used.delete(u); (this.shelf[l.kind] ||= []).push(l); u.look = null; }
   clear() { for (const u of [...this.used.keys()]) this.drop(u); if (this.gates) this.gates.count = 0; }
+  // Back to the menu: nothing of the fight may stay in the sky behind it.
+  hideAll() { this.clear(); for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const m of this.bolt || []) { m.count = 0; m.visible = false; } for (const c of this.g.nova.cores) this.coreOff(c); }
 
   update(a, dt) {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
@@ -57,6 +62,7 @@ export class Visuals {
       }
       const hurt = !u.alive || u.burn || u.hp < u.max * .4 && u.team === 1; if (f && hurt && near) { if (!l.smoke) l.smoke = fx.trail('damage'); l.smoke.push(v1.copy(u.fwd).multiplyScalar(-u.radius * .55).add(o.position), u.alive ? .45 + .4 * (1 - u.hp / u.max) : 1); if (!u.alive || u.hp < u.max * .2) { if (!l.fire) l.fire = fx.trail('fire'); l.fire.push(v1, 1); } } else if (l.smoke && !hurt) { l.smoke.end(); l.smoke = null; }
       if (u.k.ship && puff && near) { if (!u.alive || u.hp < u.max * .5) { const p = u.parts[1 + (g.tick >> 3) % (u.parts.length - 1)]; if (p.dead || !u.alive) { u.point(p.x, p.y, p.z, v1); if (fx.flame && g.rnd() < .5) fx.flame(v1, v2.set(2, 5, 1), 4); else fx.smoke(v1, v2.set(3, 7, 1), 7, .9); } } }
+      if (puff && near && u.alive) { const w = u.k.ship ? u.hot && u.part('reactor') : u.kind === 'siphon' ? u.part('heart') : null; if (w && !w.immune && !w.dead) fx.flash(u.point(w.x, w.y, w.z, v1), u.k.ship ? 14 : 40); }
       if (u.boss) this.fortress(u, l, puff, dt); else if (u.kind === 'hive') this.carrier(u, l, puff);
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
