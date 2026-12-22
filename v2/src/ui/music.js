@@ -6,7 +6,7 @@ const step = (deg, sharp) => { const o = Math.floor(deg / 7), k = ((deg % 7) + 7
 // Chords: degree of the bass, notes for the strings.
 const C = {
   Dm: [0, [50, 57, 62, 65]], Dm9: [0, [50, 57, 64, 65, 69]], Bb: [5, [46, 53, 62, 65]], Bbj: [5, [46, 57, 62, 65, 69]], F: [2, [53, 57, 60, 65]], Fa: [4, [45, 53, 60, 65, 69]], C: [6, [48, 55, 60, 64]], Cs: [6, [48, 55, 62, 64, 67]], Gm: [3, [43, 55, 58, 62]], Gm9: [3, [43, 50, 58, 65, 69]], As: [4, [45, 52, 62, 64]], A: [4, [45, 52, 61, 64], true],
-  Eb: [0, [51, 58, 63, 67]], D: [0, [50, 57, 62, 66]], Dj: [0, [50, 57, 64, 66, 69]], G: [3, [43, 55, 59, 62, 66]], Aj: [4, [45, 52, 61, 64, 69]], Bm: [5, [47, 54, 62, 66]],
+  Eb: [0, [51, 58, 63, 67]], Edim: [0, [52, 58, 64, 67]], Cc: [6, [48, 55, 64, 67]], D: [0, [50, 57, 62, 66]], Dj: [0, [50, 57, 64, 66, 69]], G: [3, [43, 55, 59, 62, 66]], Aj: [4, [45, 52, 61, 64, 69]], Bm: [5, [47, 54, 62, 66]],
 };
 // The theme, eight bars: [sixteenth, note, length].
 const THEME = [[0, 62, 6], [6, 64, 2], [8, 65, 6], [14, 69, 2], [16, 70, 6], [22, 69, 2], [24, 65, 8], [32, 67, 6], [38, 65, 2], [40, 60, 6], [46, 65, 2], [48, 67, 12], [60, 64, 4], [64, 62, 6], [70, 64, 2], [72, 65, 6], [78, 69, 2], [80, 74, 8], [88, 72, 4], [92, 70, 4], [96, 69, 6], [102, 67, 2], [104, 70, 8], [112, 69, 8], [120, 64, 4], [124, 61, 4]];
@@ -14,28 +14,35 @@ const MAJOR = [[0, 62, 6], [6, 64, 2], [8, 66, 6], [14, 69, 2], [16, 71, 6], [22
 const STATES = {
   off: { prog: [C.Dm], mix: {} },
   menu: { prog: [C.Dm9, C.Dm9, C.Bbj, C.Bbj, C.Fa, C.Fa, C.Cs, C.Cs, C.Dm9, C.Dm9, C.Bbj, C.Bbj, C.Gm9, C.Gm9, C.As, C.A], mix: { pad: .72, piano: 1.1, low: .3 } },
-  cruise: { prog: [C.Dm, C.Bb, C.F, C.C, C.Dm, C.Bb, C.Gm, C.A], mix: { pad: .68, pulse: .85, horn: .75, low: .4, drum: .34, piano: .6 } },
+  cruise: { prog: [C.Dm, C.Bb, C.F, C.C, C.Dm, C.Bb, C.Gm, C.A], mix: { pad: .82, pulse: 1.05, horn: .92, low: .48, drum: .4, piano: .75 } },
   combat: { prog: [C.Dm, C.Dm, C.Bb, C.C, C.Dm, C.Dm, C.Gm, C.A], mix: { pad: .42, ost: 1, bass: .26, drum: .40, brass: .55, tick: .55, horn: .62 } },
   boss: { prog: [C.Dm, C.Eb, C.Dm, C.Eb, C.Bb, C.Gm, C.Eb, C.A], mix: { pad: .34, ost: .85, bass: .28, drum: .42, brass: .52, tick: .45, choir: .72, braam: .5 } },
+  // A clock you can hear, and harmony that climbs a half step at a time.
+  threat: { prog: [C.Dm, C.Dm, C.Eb, C.Eb, C.Edim, C.Edim, C.A, C.A], mix: { pad: .7, pulse: 1.2, low: .6, drum: .44, clock: 1.1, brass: .4, tick: .36 } },
+  // Eight seconds outside time: flat six, flat seven, home in major.
+  nova: { prog: [C.Bb, C.Cc, C.D, C.D], mix: { pad: .5, choir: .95, horn: .8, drum: .34, low: .4 } },
+  finale: { prog: [C.Dm, C.Bb, C.F, C.C, C.Dm, C.Bb, C.Gm, C.A], mix: { pad: .4, ost: .8, bass: .26, drum: .44, brass: .5, tick: .4, choir: .7, horn: .85, braam: .3 } },
+  saved: { prog: [C.Dj, C.Dj, C.G, C.G, C.Bm, C.Bm, C.Aj, C.Aj], mix: { pad: .95, piano: 1.3, horn: .62, low: .42 } },
   win: { prog: [C.D, C.G, C.Aj, C.D, C.Dj, C.Dj, C.G, C.G, C.Dj, C.Dj, C.Aj, C.Aj], mix: { pad: .62, horn: .8, drum: .4, brass: .5, low: .35, piano: .7 } },
 };
-const LAYERS = ['pad', 'piano', 'low', 'pulse', 'horn', 'drum', 'ost', 'bass', 'brass', 'tick', 'choir', 'braam'];
-const SEND = { bass: 0, tick: .12, ost: .4, drum: .45, braam: .6, pulse: .7 };                // low and fast things stay dry, or they turn to mud
+const SOFT = new Set(['menu', 'saved']), HARD = new Set(['combat', 'boss', 'finale']);
+const LAYERS = ['pad', 'piano', 'low', 'pulse', 'horn', 'drum', 'ost', 'bass', 'brass', 'tick', 'choir', 'braam', 'clock'];
+const SEND = { bass: 0, clock: .25, tick: .12, ost: .4, drum: .45, braam: .6, pulse: .7 };                // low and fast things stay dry, or they turn to mud
 const OST = [0, 0, 7, 0, 4, 0, 0, 6, 0, 0, 7, 0, 4, 5, 4, 2], ACC = [1, .45, .8, .45, .9, .45, .5, .8, .95, .45, .8, .45, .9, .6, .75, .6];
 const T1 = [1, 0, 0, .5, 0, 0, .8, 0, 0, 0, .9, 0, .5, 0, 0, .6], T2 = [1, 0, .4, 0, 0, .5, .8, 0, 0, .4, .9, 0, .6, 0, .7, .8];
 
 export class Score {
   constructor(snd) { this.s = snd; this.state = 'off'; this.want = 'off'; this.bar = 0; this.next = 0; this.gains = {}; for (const l of LAYERS) { const g = this.gains[l] = snd.ctx.createGain(); g.gain.value = 0; g.connect(snd.musicIn); const w = snd.ctx.createGain(); w.gain.value = SEND[l] ?? 1; g.connect(w).connect(snd.hallIn); } this.seed = 1; }
   rnd() { this.seed = this.seed * 16807 % 2147483647; return this.seed / 2147483647; }
-  set(state) { if (!STATES[state] || state === this.want) return; this.want = state; if (state === 'win' || state === 'off' || this.state === 'off') { this.now = true; } }
+  set(state) { if (!STATES[state] || state === this.want) return; this.want = state; if (state === 'win' || state === 'off' || state === 'nova' || this.state === 'off') this.now = true; }
   // Write notes up to time t. Called a few times a second, looks one bar ahead at most.
   fill(t) {
-    const c = this.s.ctx, now = c.currentTime; if (this.now) { this.now = false; this.hush(now); this.next = now + (this.state === 'off' ? .12 : .3); this.begin(this.next); } if (this.next < now) this.next = now + .05;
+    const c = this.s.ctx, now = c.currentTime; if (this.now) { this.now = false; this.hush(now); this.next = now + (this.want === 'nova' ? .58 : this.state === 'off' ? .12 : .3); this.begin(this.next); } if (this.next < now) this.next = now + .05;
     while (this.next < t) { if (this.want !== this.state) this.begin(this.next); if (this.state !== 'off') this.write(this.next); this.next += BAR; this.bar++; }
   }
   hush(at) { for (const l of LAYERS) { const g = this.gains[l].gain; g.cancelScheduledValues(at); g.setTargetAtTime(0, at, .12); } }
   begin(at) {
-    const from = this.state; this.state = this.want; const m = STATES[this.state].mix, up = this.state === 'combat' || this.state === 'boss'; this.bar = 0; for (const l of LAYERS) { const g = this.gains[l].gain, v = m[l] || 0; g.setTargetAtTime(v, at + (v ? 0 : .02), v ? (up ? .05 : .5) : from === 'boss' || from === 'combat' ? .9 : .5); }
+    const from = this.state; this.state = this.want; const m = STATES[this.state].mix, up = HARD.has(this.state); this.bar = 0; for (const l of LAYERS) { const g = this.gains[l].gain, v = m[l] || 0; g.setTargetAtTime(v, at + (v ? 0 : .02), v ? (up ? .05 : .5) : HARD.has(from) ? .9 : .5); }
     if (up && from !== 'off') { this.hit('crash', at, .5); this.hit('taiko', at, 1); this.hit('taiko2', at, .8); }
   }
   hit(n, at, g, rate = 1, l = 'drum') { this.s.note(n, at, g, rate, this.gains[l]); }
@@ -43,29 +50,33 @@ export class Score {
   n(inst, m, at, g, len, l, att = .01, rel = .15) { this.s.sample(inst, m, at, g, len, this.gains[l], att, rel); }
 
   write(at) {
-    const S = STATES[this.state], b = this.bar, i = b % S.prog.length, [deg, notes, sharp] = S.prog[i], mix = S.mix, st = this.state, same = S.prog[(i + 1) % S.prog.length] === S.prog[i], held = i > 0 && S.prog[i - 1] === S.prog[i], t = k => at + k * S16, swing = () => (this.rnd() - .5) * .008, eight = b % 8;
-    if (mix.pad && !held) { const len = BAR * (same ? 2 : 1); notes.forEach((m, k) => this.n('strings', m, at + k * .012, (k ? .30 : .36) * (st === 'combat' || st === 'boss' ? .9 : 1), len, 'pad', st === 'menu' ? .9 : st === 'cruise' || st === 'win' ? .35 : .12, st === 'menu' ? 1.4 : .6)); if (st === 'boss') notes.slice(1).forEach(m => this.n('strings', m + 12, at, .12, len, 'pad', .3, .5)); }
+    const S = STATES[this.state], b = this.bar, i = b % S.prog.length, [deg, notes, sharp] = S.prog[i], mix = S.mix, st = this.state, hard = HARD.has(st), same = S.prog[(i + 1) % S.prog.length] === S.prog[i], held = i > 0 && S.prog[i - 1] === S.prog[i], t = k => at + k * S16, swing = () => (this.rnd() - .5) * .008, eight = b % 8;
+    if (mix.pad && !held) { const len = BAR * (same ? 2 : 1); notes.forEach((m, k) => this.n('strings', m, at + k * .012, (k ? .30 : .36) * (hard ? .9 : 1), len, 'pad', SOFT.has(st) ? .8 : st === 'cruise' || st === 'win' ? .35 : .12, SOFT.has(st) ? 1.4 : .6)); if (st === 'boss' || st === 'finale' || st === 'nova') notes.slice(1).forEach(m => this.n('strings', m + 12, at, .12, len, 'pad', .3, .5)); }
     if (mix.low && !held) this.n('strings', step(deg, sharp) + (step(deg) > 45 ? -12 : 0), at, .42, BAR * (same ? 2 : 1), 'low', .5, .9);
     if (mix.piano) {
       if (st === 'menu') { const h = b % 32; if (h >= 2) for (const [k, m, l] of THEME) { const q = k * 2 + 32, a = q - h * 16; if (h < 18 && a >= 0 && a < 16) this.n('piano', m + 12 > 76 ? m : m + (h > 9 ? 12 : 0), t(a) + swing(), .5 + this.rnd() * .12, 2, 'piano'); } if (b % 2 === 0) { this.n('piano', notes[0], at, .30, 3, 'piano'); this.n('piano', notes[1], t(6) + swing(), .2, 3, 'piano'); this.n('piano', notes[notes.length - 1], t(12) + swing(), .17, 3, 'piano'); } }
       else if (st === 'cruise') { if (eight % 2) for (const k of [2, 5, 10, 13]) this.n('piano', notes[(k + b) % notes.length] + 12, t(k) + swing(), .2 + this.rnd() * .1, 2, 'piano'); }
-      else if (b >= 4 && b % 2 === 0) [0, 3, 6, 9, 12].forEach((k, j) => this.n('piano', notes[j % notes.length] + (j > 3 ? 12 : 0), t(k), .34 - j * .03, 3, 'piano'));
+      else if ((b >= 4 || st === 'saved') && b % 2 === 0) [0, 3, 6, 9, 12].forEach((k, j) => this.n('piano', notes[j % notes.length] + (j > 3 ? 12 : 0), t(k), .34 - j * .03, 3, 'piano'));
     }
-    if (mix.pulse) for (let k = 0; k < 16; k += 2) { const d = [0, 4, 7, 4, 9, 7, 4, 7][k / 2]; this.n('spic', step(deg + d, sharp) + (deg > 4 ? 0 : 12), t(k) + swing(), (.30 + .16 * (k % 8 === 0)) * (.8 + .3 * Math.sin(b * .8)), 1, 'pulse'); }
-    if (mix.ost) for (let k = 0; k < 16; k++) { const m = step(deg + OST[k], sharp) + (deg > 4 ? 0 : 12); this.n('spic', m, t(k) + swing(), ACC[k] * .5, 1, 'ost'); if (st === 'boss' && k % 2 === 0) this.n('spic', m - 12, t(k), ACC[k] * .5, 1, 'ost'); }
-    if (mix.bass) for (const k of st === 'boss' ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 8, 11, 14]) this.n('bass', step(deg, sharp) - 12, t(k), k ? .42 : .6, 1, 'bass');
+    if (mix.pulse && st !== 'threat') for (let k = 0; k < 16; k += 2) { const d = [0, 4, 7, 4, 9, 7, 4, 7][k / 2]; this.n('spic', step(deg + d, sharp) + (deg > 4 ? 0 : 12), t(k) + swing(), (.30 + .16 * (k % 8 === 0)) * (.8 + .3 * Math.sin(b * .8)), 1, 'pulse'); }
+    if (mix.pulse && st === 'threat') for (let k = 0; k < 16; k++) this.n('spic', (k % 8 === 6 ? 51 : 50) - (k % 4 ? 0 : 12), t(k), (k % 4 === 0 ? .5 : .2) * (.7 + .3 * eight / 7), 1, 'pulse');
+    if (mix.clock) for (let k = 0; k < 16; k += 4) { this.hit('metal', t(k), k ? .16 : .26, k % 8 ? 1.5 : 1.8, 'clock'); this.hit('rim', t(k), .34, k % 8 ? 1.5 : 1.8, 'clock'); }
+    if (mix.ost) for (let k = 0; k < 16; k++) { const m = step(deg + OST[k], sharp) + (deg > 4 ? 0 : 12); this.n('spic', m, t(k) + swing(), ACC[k] * .5, 1, 'ost'); if (st !== 'combat' && k % 2 === 0) this.n('spic', m - 12, t(k), ACC[k] * .5, 1, 'ost'); }
+    if (mix.bass) for (const k of st !== 'combat' ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 8, 11, 14]) this.n('bass', step(deg, sharp) - 12, t(k), k ? .42 : .6, 1, 'bass');
     if (mix.horn) {
-      const T = st === 'win' ? MAJOR : THEME, on = st === 'cruise' ? b % 16 >= 8 : st === 'combat' ? b % 16 >= 8 : b < 4; if (on) for (const [k, m, l] of T) { const a = k - eight * 16; if (a < 0 || a >= 16) continue; const o = st === 'win' ? 0 : -12; this.n('horn', m + o, t(a), .42, l * S16 + (l > 11 ? .9 : .06), 'horn', st === 'cruise' ? .07 : .03, .22); if (st === 'win') this.n('horn', m - 12, t(a), .34, l * S16 + .3, 'horn', .03, .3); } }
+      const major = st === 'win' || st === 'saved' || st === 'nova', T = major ? MAJOR : THEME, on = st === 'cruise' || st === 'combat' ? b % 16 >= 8 : st === 'win' ? b < 4 : st === 'saved' ? eight >= 4 : true; if (on) for (const [k, m, l] of T) { const a = k - (major ? b % 4 : eight) * 16; if (a < 0 || a >= 16) continue; const o = major ? 0 : -12; this.n('horn', m + o, t(a), .42, l * S16 + (l > 11 ? .9 : .06), 'horn', st === 'cruise' || st === 'saved' ? .07 : .03, .22); if (st === 'win' || st === 'finale' || st === 'nova') this.n(st === 'finale' ? 'brass' : 'horn', st === 'finale' ? m - 12 : m - 12, t(a), st === 'finale' ? .24 : .34, l * S16 + .1, 'horn', .02, .3); } }
     if (mix.drum) {
       if (st === 'cruise') { if (b % 2 === 0) this.hit('taiko', at, .5, .94); if (eight === 7) { this.hit('taiko2', t(12), .3); this.hit('taiko', t(14), .36); } }
       else if (st === 'win') { if (b < 4) { this.hit('taiko', at, .9); this.hit('taiko2', t(8), .6); if (b === 0 || b === 3) this.hit('crash', at, .7); if (b === 2) for (let k = 8; k < 16; k++) this.hit(k % 2 ? 'tom' : 'taiko2', t(k), .3 + (k - 8) * .07); } }
-      else { const P = st === 'boss' || eight > 3 ? T2 : T1; for (let k = 0; k < 16; k++) if (P[k]) this.hit(k % 4 === 0 ? 'taiko' : 'taiko2', t(k) + swing(), P[k] * .8, .98 + this.rnd() * .04); if (eight === 3 || eight === 7) for (let k = 10; k < 16; k++) this.hit(k % 3 ? 'tom' : 'taiko2', t(k), .3 + (k - 10) * .09, 1 + (k % 2) * .12); if (st === 'boss') { this.hit('metal', t(8), .5, .8); if (b % 4 === 0) this.hit('crash', at, .45); } else if (b % 8 === 0 && b) this.hit('crash', at, .35); }
+      else if (st === 'threat') { this.hit('taiko', at, .5 + eight * .05, .9); this.hit('taiko2', t(3), .26 + eight * .03, .9); if (eight > 5) for (let k = 8; k < 16; k += 2) this.hit('taiko2', t(k), .2 + (k - 8) * .03); }
+      else if (st === 'nova') { this.hit('taiko', at, .7, .8); this.hit('taiko', t(3), .4, .8); if (b === 0) this.hit('crash', at, .6); }
+      else { const P = st !== 'combat' || eight > 3 ? T2 : T1; for (let k = 0; k < 16; k++) if (P[k]) this.hit(k % 4 === 0 ? 'taiko' : 'taiko2', t(k) + swing(), P[k] * .8, .98 + this.rnd() * .04); if (eight === 3 || eight === 7) for (let k = 10; k < 16; k++) this.hit(k % 3 ? 'tom' : 'taiko2', t(k), .3 + (k - 10) * .09, 1 + (k % 2) * .12); if (st === 'boss') { this.hit('metal', t(8), .5, .8); if (b % 4 === 0) this.hit('crash', at, .45); } else if (b % 8 === 0 && b) this.hit('crash', at, .35); }
     }
     if (mix.tick) for (let k = 0; k < 16; k++) { this.hit('shaker', t(k) + swing(), (k % 4 === 2 ? .5 : k % 2 ? .18 : .3), 1, 'tick'); if (k === 4 || k === 12) this.hit('rim', t(k), .22, 1, 'tick'); }
-    if (mix.brass) { const r = step(deg, sharp), hits = st === 'boss' ? [0, 6, 12] : b % 2 ? [6, 12] : [0]; if (st === 'win') { if (b < 4) [r, r + 7, r + 12].forEach(m => this.n('brass', m, at, .32, BAR * .9, 'brass', .01, .3)); } else if (st === 'boss' || eight % 4 !== 1) for (const k of hits) for (const m of [r, r + 7, r + 12]) this.n('brass', m, t(k), (k ? .26 : .36), k ? .22 : .5, 'brass', .005, .12); }
+    if (mix.brass) { const r = step(deg, sharp), hits = st === 'threat' ? (eight % 2 ? [] : [0]) : st === 'boss' || st === 'finale' ? [0, 6, 12] : b % 2 ? [6, 12] : [0]; if (st === 'win') { if (b < 4) [r, r + 7, r + 12].forEach(m => this.n('brass', m, at, .32, BAR * .9, 'brass', .01, .3)); } else if (st !== 'combat' || eight % 4 !== 1) for (const k of hits) for (const m of [r, r + 7, r + 12]) this.n('brass', m, t(k), (k ? .26 : .36), k ? .22 : .5, 'brass', .005, .12); }
     if (mix.choir) notes.forEach((m, k) => this.n('choir', m + (k ? 0 : 12), at, .3, BAR, 'choir', .18, .35));
     if (mix.braam && b % 2 === 0) this.hit('braam', at, .7, deg === 5 ? .794 : 1, 'braam');
-    if ((st === 'combat' || st === 'boss') && eight === 7) this.hit('swell', at + BAR - 3.58, .3);
+    if (hard && eight === 7) this.hit('swell', at + BAR - 3.58, .3);
   }
 
   // Short phrases outside the bar grid.

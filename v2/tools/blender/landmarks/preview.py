@@ -8,7 +8,9 @@ def build(kit, keep, tex):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; tmp = tempfile.mkdtemp()
     for name, d in keep.items():
         if name == 'lamp' or name.startswith('_'): continue
-        P = d['P']; key = np.round(P, 3); _, ix, iv = np.unique(key, axis=0, return_index=True, return_inverse=True); iv = iv.ravel(); t = iv.reshape(-1, 3); ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]); t = t[ok]; cor = np.repeat(ok, 3)
+        P = d['P']; key = np.round(P, 3); _, ix, iv = np.unique(key, axis=0, return_index=True, return_inverse=True); iv = iv.ravel()
+        if name == 'strut': ix = iv = np.arange(len(P))           # members share no corners, or their colours would mix
+        t = iv.reshape(-1, 3); ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]); t = t[ok]; cor = np.repeat(ok, 3)
         me = bpy.data.meshes.new(name); me.vertices.add(len(ix)); me.vertices.foreach_set('co', B(P[ix]).astype(np.float32).ravel()); me.loops.add(len(t) * 3); me.loops.foreach_set('vertex_index', t.ravel().astype(np.int32)); me.polygons.add(len(t)); me.polygons.foreach_set('loop_start', np.arange(len(t), dtype=np.int32) * 3); me.update(calc_edges=True); me.validate()
         full = len(me.loops) == cor.sum(); a = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); C = np.ones((len(me.loops), 4), np.float32)
         if full: C[:, :3] = d['C'][cor]; a.data.foreach_set('color', C.ravel())

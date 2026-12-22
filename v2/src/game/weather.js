@@ -6,8 +6,8 @@ export const WEATHER = {
   sydney: { sunEl: 7.5, sunAz: 72, haze: 1.35, hazeH: 1.1, cloud: [1500, 4200, .50, .042], cloudShape: [46000, 7600, 950, .5], cirrus: .6, sea: 7, wind: [8, 3], snow: 1750, look: { exposure: 1.5, sat: 1.24, contrast: 1.22, rays: .9 } },
   // The Spine, clear morning
   morning: { sunEl: 24, sunAz: 105, haze: .8, cloud: [1700, 4400, .46, .042], cloudShape: [48000, 7800, 960, .6], cirrus: .55, sea: 9, wind: [10, 3], snow: 1500, look: { exposure: 1.3, sat: 1.25, contrast: 1.28, rays: .5 } },
-  // Melbourne, thunderstorm
-  melbourne: { sunEl: 26, sunAz: 330, haze: .8, hazeH: 1.2, cloud: [900, 6400, .60, .05], cloudShape: [60000, 9000, 1050, .95], cirrus: 0, sea: 14, wind: [20, 9], snow: 1500, wet: 1, rain: .8, mist: .35e-5, foam: 1.2, night: .3, look: { exposure: 1.15, sat: .92, contrast: 1.42, rays: .35, tint: [1.12, 1.03, .86] } },
+  // Melbourne, thunderstorm: a low sun shines in under the cloud deck
+  melbourne: { sunEl: 7, sunAz: 300, haze: .4, hazeH: 1.2, cloud: [1000, 6000, .56, .05], cloudShape: [60000, 9000, 1050, .95], cloudShadow: .2, cirrus: 0, sea: 14, wind: [20, 9], snow: 1500, wet: 1, rain: .8, mist: .35e-5, foam: 1.2, night: .45, look: { exposure: 1.35, sat: 1.12, contrast: 1.35, rays: .5, tint: [1.06, 1, .92] } },
   // The Spine, storm clearing over snow
   clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1700, 5400, .49, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .3, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
   // San Francisco, golden hour, fog through the Gate
