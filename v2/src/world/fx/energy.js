@@ -56,8 +56,8 @@ export class Lines {
 
 // Energy shield: the sphere is only seen where something hits it. A wave of light runs out through hexagonal cells.
 const SHIELD_V = /* glsl */`
-in vec4 a0, a1, a2, a3; out vec3 vRel; flat out vec4 vC, vD, vK, vP;
-void main(){ float t = uT - a0.w; if (t < 0. || t >= a1.w) DEAD vec3 c = a0.xyz - uCamPos; float d = length(c), R = a2.w; vC = vec4(c, R); vD = vec4(a1.xyz, t / a1.w); vK = vec4(a2.rgb, a3.x); vP = a3; vec2 g = vec2(position.x * 2. - 1., position.y);
+in vec4 a0, a1, a2, a3, a4; out vec3 vRel; flat out vec4 vC, vD, vK, vP;
+void main(){ float t = uT - a0.w; if (t < 0. || t >= a1.w) DEAD vec3 c = a0.xyz + a4.xyz * t - uCamPos; float d = length(c), R = a2.w; vC = vec4(c, R); vD = vec4(a1.xyz, t / a1.w); vK = vec4(a2.rgb, a3.x); vP = a3; vec2 g = vec2(position.x * 2. - 1., position.y);
   if (d < R * 1.06){ vec3 F = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), X = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vRel = F + X * g.x / projectionMatrix[0][0] + Y * g.y / projectionMatrix[1][1]; gl_Position = vec4(g, .5, 1.); return; }
   vec3 Z = -c / d, Y = normalize(vec3(0, 1, 0) - Z * Z.y + vec3(1e-3, 0, 1e-3)), X = cross(Y, Z); float s = R / sqrt(max(1e-3, 1. - R * R / (d * d))) * 1.02; vRel = c + (X * g.x + Y * g.y) * s; gl_Position = clipOf(vRel); }`;
 const SHIELD_F = /* glsl */`
@@ -70,8 +70,8 @@ void main(){ vec3 d = normalize(vRel); float b = dot(vC.xyz, d), D = b * b - dot
   float t0 = b - s, t1 = b + s; if (t0 > 0. && t0 * cz < z){ vec3 n = (d * t0 - vC.xyz) / vC.w; c += at(n, abs(dot(n, d))); } if (t1 > 0. && t1 * cz < z){ vec3 n = (d * t1 - vC.xyz) / vC.w; c += at(n, abs(dot(n, d))) * .4; } o = vec4(c * vK.w, 0.); }`;
 
 export class Shields {
-  constructor(shared, scene, uFwd, n = 48) { this.geo = strip(1); this.ring = new Ring(this.geo, n, 4); this.mesh = mesh(this.geo, material(shared, SHIELD_V, SHIELD_F, { uFwd }), 41); scene.add(this.mesh); }
-  add(now, life, c, radius, dx, dy, dz, r, g, b, power, spread) { const R = this.ring, k = R.add(now + life), a = R.a; a[k] = c.x; a[k + 1] = c.y; a[k + 2] = c.z; a[k + 3] = now; a[k + 4] = dx; a[k + 5] = dy; a[k + 6] = dz; a[k + 7] = life; a[k + 8] = r; a[k + 9] = g; a[k + 10] = b; a[k + 11] = radius; a[k + 12] = power; a[k + 13] = Math.random(); a[k + 14] = spread; }
+  constructor(shared, scene, uFwd, n = 48) { this.geo = strip(1); this.ring = new Ring(this.geo, n, 5); this.mesh = mesh(this.geo, material(shared, SHIELD_V, SHIELD_F, { uFwd }), 41); scene.add(this.mesh); }
+  add(now, life, c, radius, dx, dy, dz, r, g, b, power, spread, vel) { const R = this.ring, k = R.add(now + life), a = R.a; a[k] = c.x; a[k + 1] = c.y; a[k + 2] = c.z; a[k + 3] = now; a[k + 4] = dx; a[k + 5] = dy; a[k + 6] = dz; a[k + 7] = life; a[k + 8] = r; a[k + 9] = g; a[k + 10] = b; a[k + 11] = radius; a[k + 12] = power; a[k + 13] = Math.random(); a[k + 14] = spread; a[k + 16] = vel ? vel.x : 0; a[k + 17] = vel ? vel.y : 0; a[k + 18] = vel ? vel.z : 0; }
   flush(now) { this.mesh.visible = this.ring.flush(now); }
   clear() { this.ring.clear(); }
 }

@@ -37,6 +37,7 @@ const partOf = o => o.part && SPOTS[o.part] ? o.part : [['engine', /engine|thrus
 
 const SETTINGS = {
   Flying: [
+    ['difficulty', 'The enemy', 'choice', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], 'Easy: fewer attack at once and hits hurt half as much. Hard: more of them, more missiles, tougher shields.'],
     ['mouseAim', 'Steering', 'choice', [[true, 'Point and follow'], [false, 'Direct stick']], 'Point and follow: the jet flies to where you aim. Direct stick: you hold the controls.'], ['sensitivity', 'Aim speed', 'range', .3, 2.5, .1, v => v.toFixed(1) + '×'], ['invert', 'Moving the mouse or stick up', 'choice', [[false, 'Climbs'], [true, 'Dives']]],
     ['tilt', 'Tilt the phone to steer', 'choice', [[true, 'On'], [false, 'Off']], '', 'touch'], ['vibration', 'Vibration', 'choice', [[true, 'On'], [false, 'Off']]],
   ],

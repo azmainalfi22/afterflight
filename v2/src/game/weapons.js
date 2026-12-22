@@ -81,7 +81,11 @@ export class Weapons {
       else if (y >= 3200) { this.cx[i] = x; this.cy[i] = y; this.cz[i] = z; }
     }
   }
-  damage(u, from, amount, pos, type, part) { const dead = u.hurt(amount, part); this.h.onHit?.(u, from, amount, pos, type, part); if (dead) this.h.onKill?.(u, from, type, pos); return dead; }
+  damage(u, from, amount, pos, type, part) {
+    // The shields of their best pilots face forward: from the front little gets through, from behind everything does.
+    u.faced = false; if (u.guard > 0 && from) { const p = from.pos, q = u.pos, x = p.x - q.x, y = p.y - q.y, z = p.z - q.z; if (x * u.fwd.x + y * u.fwd.y + z * u.fwd.z > .3 * Math.sqrt(x * x + y * y + z * z)) { amount *= .28; u.faced = true; } }
+    const dead = u.hurt(amount, part); this.h.onHit?.(u, from, amount, pos, type, part); if (dead) this.h.onKill?.(u, from, type, pos); return dead;
+  }
 
   // --- missiles -----------------------------------------------------------------------------------------------------
   // target may be null: then it flies straight. `out` is the kick away from the rail.
