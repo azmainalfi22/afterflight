@@ -22,7 +22,7 @@ def ashlar(seed=1, rows=10, cols=5, n=512, rough=1.):
 def concrete(seed=3, n=512, px=4, py=4, streak=1.):
     """Smooth concrete in formwork panels, with rain streaks."""
     u, v = uv(n, n); j = np.minimum(edge(u * px, .012), edge(v * py, .012)); f = noise(n, n, 14, 160, seed); s = noise(n, n, 1, 10, seed + 1); st = noise(n, n, 1, 60, seed + 2, 1, 7); g = np.random.default_rng(seed).normal(0, 1, (py, px))[(v * py).astype(int) % py, (u * px).astype(int) % px]
-    col = np.clip(.86 + .02 * f + .035 * s + .03 * st * streak + .018 * g, .3, 1) * (.8 + .2 * j); return dict(color=webp(rgb(col, (1, .995, .98))), normal=webp(normal(j * .8 + f * .05, 1.), 75), orm=webp(orm(np.clip(.82 + .03 * f, 0, 1)), 60))
+    col = np.clip(.86 + .018 * f + .012 * s + .022 * st * streak + .014 * g, .3, 1) * (.8 + .2 * j); return dict(color=webp(rgb(col, (1, .995, .98))), normal=webp(normal(j * .8 + f * .05, 1.), 75), orm=webp(orm(np.clip(.82 + .03 * f, 0, 1)), 60))
 def road(seed=5, n=512, m=128):
     """One lane across, 12 m along."""
     u, v = uv(n, m); f = noise(n, m, 6, 60, seed); s = noise(n, m, 1, 5, seed + 1, 3, 1); col = .100 + .010 * f + .010 * s - .028 * (np.exp(-((u - .27) / .08) ** 2) + np.exp(-((u - .73) / .08) ** 2)); d = (1 - np.clip((np.minimum(u, 1 - u) - .018) / .012, 0, 1)) * (v < .27); col = col * (1 - d) + .72 * d
@@ -48,3 +48,13 @@ def patina(seed=21, n=512):
     """Weathered copper: pale green, darker runs, a trace of brown in the seams."""
     u, v = uv(n, n); s = noise(n, n, 1, 10, seed); f = noise(n, n, 12, 140, seed + 1); st = noise(n, n, 1, 60, seed + 2, 1, 6); seam = np.minimum(edge(u * 4 + .5 * np.floor(v * 3), .02), edge(v * 3, .03)); t = np.clip(.86 + .05 * s + .03 * f + .06 * st, .4, 1); d = np.clip(-(st + s * .5) * .30, 0, .5)
     return dict(color=webp(np.dstack([t - d * .55, t - d * .42, t - d * .50]) * (.86 + .14 * seam[..., None]), 82), normal=webp(normal(seam * .7 + f * .12 + s * .3, 1.), 78), orm=webp(orm(np.clip(.62 + .08 * f, 0, 1), .12), 60))
+def seats(seed=31, n=512):
+    """Rows of a grandstand on match day, 16 m across, 16 rows; an aisle at each side."""
+    u, v = uv(n, n); g = np.random.default_rng(seed); r = (v * 16).astype(int); c = (u * 32).astype(int); full = g.random((16, 32)) < .72; k = g.random((16, 32)); pal = np.array([[.75, .12, .10], [.92, .90, .86], [.08, .10, .16], [.10, .16, .42], [.86, .70, .14], [.30, .32, .36], [.55, .60, .66], [.10, .30, .20]]); C = np.where(full[r, c][..., None], pal[(k * 8).astype(int)][r, c], np.array([.27, .33, .38])); fx, fy = (u * 32) % 1 - .5, (v * 16) % 1; body = (np.abs(fx) < .36) & (fy > .18); C = np.where(body[..., None], C * (.75 + .35 * fy[..., None]), np.array([.30, .30, .29])); a = np.minimum(u, 1 - u) < .035; C = np.where(a[..., None], np.array([.62, .61, .57]), C); return dict(color=webp(C, 80), orm=webp(orm(np.full((n, n), .8)), 50))
+def oval(n=1024, L=172., W=147.):
+    """The playing field from above: mown stripes, boundary, fifty-metre arcs, centre square, cricket pitches."""
+    u, v = uv(n, n); x, y = (u - .5) * L, (v - .5) * W; f = noise(n, n, 8, 200, 41); s = noise(n, n, 1, 8, 42); g = .5 + .5 * np.sign(np.sin(x / 11 * math.pi)); C = np.dstack([.20 + .03 * g, .37 + .055 * g, .10 + .012 * g]) * (1 + .04 * f + .05 * s)[..., None]; w = np.zeros((n, n)); ln = lambda d, t=.16: np.clip((t + .08 - np.abs(d)) / .08, 0, 1); r = np.hypot(x / (L / 2), y / (W / 2))
+    w = np.maximum(w, ln((r - .955) * 78, .2)); box_ = lambda a, b: np.maximum(ln(np.maximum(np.abs(x) - a, np.abs(y) - b)) , 0)
+    w = np.maximum(w, box_(25, 25)); w = np.maximum(w, ln(np.hypot(x, y) - 5)); w = np.maximum(w, ln(np.hypot(x, y) - 1.5))
+    for s_ in (-1, 1): e = s_ * L / 2 * .955; q = np.hypot(x - e, y); w = np.maximum(w, ln(q - 50) * (r < .955)); w = np.maximum(w, ln(np.maximum(np.abs(x - e + s_ * 4.5) - 4.5, np.abs(y) - 3.2)))
+    p = (np.abs(y) < 11) & (np.abs(x) < 11); C = np.where((p & (np.abs((x + 11) % 3.1 - 1.5) < 1.3))[..., None], np.array([.52, .47, .32]) * (1 + .04 * f)[..., None], C); C = C * (1 - w[..., None]) + w[..., None] * .93; return dict(color=webp(C, 82), orm=webp(orm(np.full((64, 64), .9)), 40))

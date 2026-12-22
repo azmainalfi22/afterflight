@@ -33,3 +33,6 @@ class Site:
                 res.append((tuple(h), rings))
             out[L] = res
         s.meta = m; return out
+    def land(s, x0, z0, x1, z1):
+        """The shoreline as the map draws it: dry ground inside a rectangle, largest piece first (shapely polygon)."""
+        import shapely; s._m = getattr(s, '_m', None) or s.map(); w = shapely.unary_union([shapely.Polygon(r[0], r[1:]).buffer(0) for _, r in s._m['w']]); g = shapely.box(x0, z0, x1, z1).difference(w); return max(getattr(g, 'geoms', [g]), key=lambda p: p.area)

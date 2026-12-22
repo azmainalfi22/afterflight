@@ -21,11 +21,11 @@ def deck(k, x, y, z0, z1, t=.6, mat='road', side='paint', col='#ffffff', sidecol
     """A road slab following (x, y); road texture runs along it."""
     x, y = np.asarray(x, float), np.broadcast_to(np.asarray(y, float), np.shape(x)); n = 1 if step is None else max(1, round((z1 - z0) / step)); Z = cuts(z0, z1, n); s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
     P = np.stack(np.broadcast_arrays(x[:, None], y[:, None], Z[None]), -1); uv = np.stack(np.broadcast_arrays(Z[None], s[:, None]), -1).reshape(-1, 2); k.grid(mat, P, col=col, uv=uv, flip=True, sm=20, glow=glow)
-    for z, f in ((z0, False), (z1, True)): k.grid(side, np.stack([np.stack([x, y - t, 0 * x + z], 1), np.stack([x, y, 0 * x + z], 1)], 1), col=sidecol, flip=f, sm=20)
+    for z, f in ((z0, True), (z1, False)): k.grid(side, np.stack([np.stack([x, y - t, 0 * x + z], 1), np.stack([x, y, 0 * x + z], 1)], 1), col=sidecol, flip=f, sm=20)
     if under: k.grid(side, np.stack([np.stack([x, y - t, 0 * x + z0], 1), np.stack([x, y - t, 0 * x + z1], 1)], 1), col=sidecol, sm=20)
 def parapet(k, x, y, z, h, w, mat, col, base=0):
     """A rail, kerb or fascia: a thin wall along the deck."""
-    x, y = np.asarray(x, float), np.broadcast_to(np.asarray(y, float), np.shape(x)) + base; R = [np.array([[a, b, z - w / 2], [a, b, z + w / 2], [a, b + h, z + w / 2], [a, b + h, z - w / 2]]) for a, b in zip(x, y)]; k.loft(mat, R, col=col, sm=0, cap=(True, True), uv=np.stack(np.broadcast_arrays(np.array([0, w, w + h, w + h + w, 2 * (w + h)]), np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])[:, None]), -1))
+    x, y = np.asarray(x, float), np.broadcast_to(np.asarray(y, float), np.shape(x)) + base; R = [np.array([[a, b, z + w / 2], [a, b, z - w / 2], [a, b + h, z - w / 2], [a, b + h, z + w / 2]]) for a, b in zip(x, y)]; k.loft(mat, R, col=col, sm=0, cap=(True, True), uv=np.stack(np.broadcast_arrays(np.array([0, w, w + h, w + h + w, 2 * (w + h)]), np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])[:, None]), -1))
 def fence(k, x, y, z, h, col, every=3., w=.12):
     """Railing as a few long rails with posts; reads as a line from the air."""
     x, y = np.asarray(x, float), np.broadcast_to(np.asarray(y, float), np.shape(x)); a = np.stack([x, y + h, 0 * x + z], 1); k.strut(a[:-1], a[1:], w, w * 1.5, (0, 1, 0), col); a[:, 1] -= h * .5; k.strut(a[:-1], a[1:], w * .7, w * .7, (0, 1, 0), col); s = np.arange(x[0], x[-1], every); q = np.interp(s, x, y); k.strut(np.stack([s, q, 0 * s + z], 1), np.stack([s, q + h, 0 * s + z], 1), w, w, (1, 0, 0), col)
