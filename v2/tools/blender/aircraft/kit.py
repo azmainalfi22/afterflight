@@ -480,6 +480,9 @@ def clay(objs, cams, out, res=(720, 420), spp=20, target=(0, 0, 0), sun=(55, 0, 
     w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (.55, .65, .8, 1); bg.inputs[1].default_value = .55
     l = bpy.data.lights.new('sun', 'SUN'); l.energy = 3.2; l.angle = .02; lo = bpy.data.objects.new('sun', l); lo.rotation_euler = [math.radians(a) for a in sun]; sc.collection.objects.link(lo); ims = []; tmp = []
     if mat is None: mat = bpy.data.materials.new('clay'); mat.use_nodes = True; b = mat.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (white, white, white, 1); b.inputs['Roughness'].default_value = .45
+    show = {sk[0] for sk in objs}
+    for o in bpy.data.objects:
+        if o.type == 'MESH': o.hide_render = o not in show
     for sk in objs:
         if not sk[0].data.materials: sk[0].data.materials.append(mat)
         if mirror: tmp.append(mirrored_copy(sk))
