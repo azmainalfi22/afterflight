@@ -51,7 +51,7 @@ class Sheet {
 
 export class Hud {
   constructor(canvas = document.getElementById('hud'), { input = null } = {}) {
-    this.canvas = canvas; this.c = canvas.getContext('2d'); this.input = input; this.sheets = new Map(); this.labels = new Map(); this.ink = new Ink(); this.dim = new Ink(); this.red = new Ink(); this.hot = new Ink(); this.pale = new Ink();
+    this.canvas = canvas; this.c = canvas.getContext('2d'); this.input = input; this.sheets = new Map(); this.labels = new Map(); this.ink = new Ink(); this.dim = new Ink(); this.red = new Ink(); this.hot = new Ink(); this.pale = new Ink(); this.ice = new Ink();
     this.buf = new Uint8Array(16); this.o = { x: 0, y: 0 }; this.t = 0; this.acc = 0; this.v0 = -1; this.gk = 0; this.hurtK = 0; this.radioT = 0; this.radioA = 0; this.comboK = 0; this.combo = 0; this.vignettes = true; this.lost = 1; this.cityK = 0; this.cityWas = 1; this.safeTxt = ''; this.safeN = -1; this.fullK = 0;
     this.display = new Screens(); this.screens = this.display.canvases; this.dirty = -1;
     this.resize(); addEventListener('resize', () => this.resize()); document.fonts?.load('700 16px "B612 Mono"').then(() => Promise.all(['16px "B612 Mono"', '16px B612', '700 16px B612'].map(f => document.fonts.load(f)))).then(() => { this.sheets.clear(); this.labels.clear(); }).catch(() => {});
@@ -184,6 +184,7 @@ export class Hud {
     const r = clamp(t.size || 900 / max(60, t.dist) * k * .5, k * .85, k * 3.4), S = t.selected;
     if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile' || t.kind === 'bomb') ink.diamond(t.x, t.y, k * .5); else if (t.kind === 'wasp') { const q = k * .42; ink.line(t.x - q, t.y - r * .7 - q, t.x, t.y - r * .7); ink.line(t.x + q, t.y - r * .7 - q, t.x, t.y - r * .7); } else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);                       // small drones get a tick each: eighty boxes would hide the swarm
     if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
+    if (t.guard > 0) this.ice.line(t.x - r, t.y + r + (S ? 7 : 3), t.x - r + 2 * r * t.guard, t.y + r + (S ? 7 : 3));                       // its energy shield, blue like ours
   }
 
   // --- helmet sight: the parts that follow the world, in both views ----------------------------------------------------------
@@ -196,6 +197,7 @@ export class Hud {
       ink.line(x + sx * z, y + sy * z, x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4); ink.line(x + sx * z, y + sy * z, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); if (t.selected) { ink.line(x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); this.dec(f, t.dist * u.d, 1, x - sx * k * 2, y - sy * k * 1.8); }
     }
     if (ink.n || ink.m) ink.flush(c, inside ? this.css : 'rgb(255,86,62)', 1.6 * max(1, this.k), 1, inside ? 1 : .6);
+    if (this.ice.n) this.ice.flush(c, 'rgb(120,205,255)', 2.6 * max(1, this.k), 1, 1.6);
     if (this.told) { this.told = false; this.red.flush(c, 'rgb(255,60,44)', 2.4 * max(1, this.k), 1, 1.6); }
     const w = s.waypoint; if (w) { const x = w.on ? w.x : cx + sin(w.ang || 0) * ex * .66, y = w.on ? w.y : cy - cos(w.ang || 0) * ey * .74; this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
     // Where the mouse points: the jet flies towards it.

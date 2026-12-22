@@ -9,7 +9,7 @@ import { Vector3, Quaternion, Euler, CanvasTexture, SRGBColorSpace } from 'three
 import { STEP } from './flight.js';
 import { Unit, boxes } from './units.js';
 import { Weapons, Gun, MISSILES, lead } from './weapons.js';
-import { Director, Skyline, Fighter } from './enemies.js';
+import { Director, Skyline, Fighter, Pilot } from './enemies.js';
 import { Swarm } from './swarm.js';
 import { Nova } from './nova.js';
 import { store } from '../ui/store.js';
@@ -23,7 +23,7 @@ import { HudState } from './hudstate.js';
 
 export { MISSIONS };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
-export const HARD = [{ hurt: .55, max: -1, gap: 1.6 }, { hurt: 1, max: 0, gap: 1 }, { hurt: 1.5, max: 1, gap: .6 }], PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
+export const HARD = [{ hurt: .55, max: -1, gap: 1.6, guard: .5 }, { hurt: 1, max: 0, gap: 1, guard: 1 }, { hurt: 1.5, max: 1, gap: .6, guard: 1.3 }], PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(0, 0, 0, 'YXZ'), UP = new Vector3(0, 1, 0), SKIM = [.8, 1.6, 2.6, 3.8], CREW = { HALE: 'Hale', MAGPIE: 'Magpie', SYDNEY: 'Sydney', MELBOURNE: 'Melbourne', 'SAN FRANCISCO': 'San Francisco', 'NEW YORK': 'New York' };
 const MISSED = { flare: 'FOOLED BY FLARES', notch: 'LOST IN THE GROUND CLUTTER', turn: 'OUTTURNED', ground: 'HIT THE GROUND', mask: 'LOST BEHIND TERRAIN', gun: 'SHOT DOWN' };
 export const UPGRADES = [
@@ -145,6 +145,10 @@ export class Game {
   onHit(u, from, amount, pos, type, part) {
     if (u === this.player) return this.wounded(from, amount, pos, type); if (u === this.wingman && u.hp < u.max * .35) { u.hp = u.max; this.chat('wingHit', 'MAGPIE', ['I am hit, I am fine, I am very annoyed.', 'They got my wing. Still flying. Mostly.'], 40); }
     const P = u.parts[part], mine = from === this.player; if (P?.immune) { if (u.boss && this.fx.shieldHit) this.fx.shieldHit(u.pos, u.radius * .62, pos, 0x9060ff, type === 'gun' ? .5 : 2); else this.fx.sparks(pos, UP, 4); if (mine) { this.state.hits = Math.max(this.state.hits, .3); this.chat('immune', 'HALE', u.boss ? ['That is just the shield. Go for the turrets.', 'You are hitting armour. Pick something that is open.'] : ['Bay is shut. Wait for the glow, then put a lance in it.'], 16); } return; }
+    if (u.soaked) {                                                                            // its shield took it
+      const gone = u.soaked === 2; this.fx.shieldHit?.(u.pos, u.radius * 1.15, pos, 0x40a8ff, gone ? 2.4 : type === 'gun' ? .5 : 1.2, u.vel); if (gone) { this.fx.ring(u.pos, 30, 0x60b8ff, .45); this.sfx('chain', u.pos, 1.4); }
+      if (mine) { if (type === 'gun') this.stats.hit++; this.state.hits = Math.max(this.state.hits, gone ? 1 : .5); this.comboT = Math.max(this.comboT, 3); if (gone) { this.impact('small', null); this.note('Shield down', 1.4, true); this.chat('guard', 'HALE', ['Its shield is down. Finish it before it comes back.', 'That broke the shield. Now, Comet, now.'], 45); } if (this.real - this.hitT > .05) { this.hitT = this.real; this.sound.play('hit', this.softO ||= { gain: .3, pan: 0, rate: 1.5 }); } if (!u.faced && u.brain) u.brain.seen = Math.max(u.brain.seen || 0, 1); if (u.faced && !gone) this.chat('front', 'HALE', ['That one has a shield, and it faces forward. Get behind it.', 'You are shooting at its shield. Turn with it, take it from behind.'], 60); } return;
+    }
     if (type === 'gun') { this.fx.sparks(pos, v3.copy(from?.pos || pos).sub(pos).normalize(), 6); if (!u.k.small && !u.f) this.fx.explosion(pos, .12, u.vel); } else if (!u.k.small && (type === 'bolt' || type === 'lance')) this.fx.explosion(pos, type === 'lance' ? .8 : .16, u.vel);
     if (mine) { if (type === 'gun') this.stats.hit++; this.state.hits = 1; this.comboT = Math.max(this.comboT, 3); if (this.real - this.hitT > .05) { this.hitT = this.real; this.sound.play('hit', { gain: .5, pan: 0 }); if (type !== 'gun') this.impact('small', null); } if (u.brain && !u.boss) u.brain.seen = Math.max(u.brain.seen || 0, 1); }
   }
@@ -168,7 +172,7 @@ export class Game {
   }
   // Elites leave power cores behind; which kind depends on what the player is short of.
   dropCores(u, n) { const p = this.player; for (let i = 0; i < n; i++) { const need = p.hp < p.max * .6 ? 'repair' : this.racks.dart + this.racks.lance < 4 ? 'missiles' : 'nova', kind = i === 0 ? need : ['nova', 'repair', 'missiles'][i % 3]; v1.copy(u.pos); v1.x += (this.rnd() - .5) * 60 * i; v1.z += (this.rnd() - .5) * 60 * i; v1.y = Math.max(v1.y + (u.k.ship ? 60 : 0), this.world.roof(v1.x, v1.z) + 40); this.nova.drop(v1, kind, u.vel); } }
-  took(kind) { const p = this.player; this.play2('core', 'upgrade', .7); this.fx.ring(p.pos, 22, kind === 'repair' ? 0x40ff70 : kind === 'nova' ? 0x50b0ff : 0xffb040, .5); this.score += 100 * this.combo; if (kind === 'repair') { p.hp = Math.min(p.max, p.hp + 40); this.shield = this.shieldMax; Object.assign(p.f.dmg, { engine: 1, wingL: 1, wingR: 1, tail: 1 }); } else if (kind === 'missiles') { for (const r in this.racks) this.racks[r] = Math.min(this.rackMax[r], this.racks[r] + 3); p.gun.ammo = Math.min(1200, p.gun.ammo + 400); p.flares = Math.min(20, p.flares + 4); } else this.nova.give(.34); this.emit('core', { kind }); }
+  took(kind) { const p = this.player; this.play2('core', 'upgrade', .7); this.fx.ring(p.pos, 22, kind === 'repair' ? 0x40ff70 : kind === 'nova' ? 0x50b0ff : 0xffb040, .5); this.score += 100 * this.combo; if (kind === 'repair') { p.hp = Math.min(p.max, p.hp + 40); this.shield = this.shieldMax; Object.assign(p.f.dmg, { engine: 1, wingL: 1, wingR: 1, tail: 1 }); } else if (kind === 'missiles') { for (const r in this.racks) this.racks[r] = Math.min(this.rackMax[r], this.racks[r] + 3); p.gun.ammo = Math.min(this.ammoMax || 1200, p.gun.ammo + 400); p.flares = Math.min(this.flareMax + 6, p.flares + 4); } else this.nova.give(.34); this.emit('core', { kind }); }
   // The carrier takes its whole brood with it.
   hiveDown(u) { const g = this; u.gone = false; u.falling = 9; this.fx.explosion(u.pos, 5, u.vel); this.sfx('bigboom', u.pos, 1.3); this.impact('large', null); this.setSlow('end', .3); this.campaign.after(.9, () => this.setSlow('end', 0)); this.dropCores(u, 3); let k = 0; for (const q of this.units) if (q.k.small && q.alive) this.nova.queue.push({ t: .35 + k++ * .045 + q.pos.distanceTo(u.pos) * .0004, u: q, dmg: 99, type: 'chain', depth: 5 }); this.film('kill', 3.6, u); this.auto = Math.max(this.auto, 3.4); }
   // Damage that stays: smoke over the place that was hit.
@@ -251,7 +255,7 @@ export class Game {
   }
   callGift() { if (this.campaign.free) { this.emit('map'); return; } if (!this.navy || this.over) { this.sound.play('uiback', { gain: .4 }); return; } this.navy = 0; this.campaign.navyStrike(); }
   // Hands off: hold a safe path while the film cameras have the picture.
-  steerAuto() { const p = this.player, f = p.f, c = f.ctl, A = this.pilot ||= new Fighter(p, this, 'friend', { ready: false }); p.brain = null; p.gun = this.gunMine ||= p.gun; if (this.autoT === undefined || this.time - this.autoT > .05) { this.autoT = this.time; A.u = p; A.dir.set(p.vel.x, p.vel.y * .3, p.vel.z).normalize(); if (this.lap) { A.dir.applyQuaternion(q1.setFromAxisAngle(UP, .12)); A.dir.y = clamp((1300 - p.pos.y) / 4000, -.1, .22) * (f.thin ? 0 : 1); A.dir.normalize(); } A.path = true; A.gl = 4; A.avoid(120); c.mode = 'aim'; c.path = true; c.aim.copy(A.dir); c.gLimit = A.gl; } c.burner = p.f.tas < 200; c.throttle = Math.max(c.throttle, .7); c.brake = 0; c.override = false; c.roll = c.yaw = 0; this.aim.copy(p.fwd); }
+  steerAuto() { const p = this.player, f = p.f, c = f.ctl, A = this.pilot ||= new Pilot(p, this); if (this.autoT === undefined || this.time - this.autoT > .05) { this.autoT = this.time; A.u = p; A.dir.set(p.vel.x, p.vel.y * .3, p.vel.z).normalize(); if (this.lap) { A.dir.applyQuaternion(q1.setFromAxisAngle(UP, .12)); A.dir.y = clamp((1300 - p.pos.y) / 4000, -.1, .22) * (f.thin ? 0 : 1); A.dir.normalize(); } A.path = true; A.gl = 4; A.avoid(120); c.mode = 'aim'; c.path = true; c.aim.copy(A.dir); c.gLimit = A.gl; } c.burner = p.f.tas < 200; c.throttle = Math.max(c.throttle, .7); c.brake = 0; c.override = false; c.roll = c.yaw = 0; this.aim.copy(p.fwd); }
   popFlares() { const p = this.player; if (p.flares <= 0 || (this.flareT || 0) > this.time) return; p.flares--; this.flareT = this.time + .7; this.flareN = 3; this.sound.play('flare', { gain: .8 }); }
   nextTarget() { let best = null, first = null, a = 1e9, b = 1e9; const k = this.selected ? this.order(this.selected) : -1; for (const u of this.units) { if (!this.valid(u)) continue; const o = this.order(u); if (o < b) { b = o; first = u; } if (o > k && o < a) { a = o; best = u; } } this.selected = best || first; this.lock = 0; this.manual = this.time + 12; this.sound.play('ui', { gain: .4 }); }
   order(u) { return v1.copy(u.pos).sub(this.player.pos).normalize().angleTo(this.player.fwd) + u.id * 1e-7; }

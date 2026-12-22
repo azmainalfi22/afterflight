@@ -216,7 +216,7 @@ export class FX {
   moveBeam(i, a, b) { this.lines.move(i, a, b); }
   ring(pos, radius = 10, colour = 0x40a0ff, life = .6) { C.set(colour); this.glows.add(this.now, GLOW.ring, life, pos.x, pos.y, pos.z, 0, 0, 0, radius * .06, radius * 1.08, 1.4, C.r * 60, C.g * 60, C.b * 60); }
   // A hit on a spherical shield: `point` is where it struck.
-  shieldHit(centre, radius, point, colour = 0x30b0ff, power = 1) { C.set(colour); d.subVectors(point, centre).normalize(); this.shields.add(this.now, .75, centre, radius, d.x, d.y, d.z, C.r * 22, C.g * 22, C.b * 22, power, Math.min(2, .5 + .5 * power)); this.lamp.add(this.now, .3, point.x, point.y, point.z, C.r * 30000 * power, C.g * 30000 * power, C.b * 30000 * power, 4, 9, .004); }
+  shieldHit(centre, radius, point, colour = 0x30b0ff, power = 1, vel = null) { C.set(colour); d.subVectors(point, centre).normalize(); this.shields.add(this.now, .75, centre, radius, d.x, d.y, d.z, C.r * 22, C.g * 22, C.b * 22, power, Math.min(2, .5 + .5 * power), vel); this.lamp.add(this.now, .3, point.x, point.y, point.z, C.r * 30000 * power, C.g * 30000 * power, C.b * 30000 * power, 4, 9, .004); }
   lightning(a, b, power = 1) {
     this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; for (let i = 0; i < (F < 1 ? 1 : 3); i++) this.lamp.add(t + i * .11, .3, x, y, z, 3.2e6 * power / (1 + i), 3.7e6 * power / (1 + i), 4.8e6 * power / (1 + i), 260, 18, .003);
     let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = { on: 0, t: 0, x: 0, y: 0, z: 0 }); s.on = power; s.t = this.now; s.x = a.x; s.y = Math.max(a.y, b.y); s.z = a.z;

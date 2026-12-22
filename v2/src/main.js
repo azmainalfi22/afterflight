@@ -61,7 +61,7 @@ class App {
   brief() { return { objective: this.game.state?.objective }; }
   hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
-  resume() { this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
+  resume() { this.game.fit(); this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
   debrief(r, won) { this.hold('debrief', { ...r, won, best: store.progress.best[r.level] || 0 }); }
   camera_() { this.hold('photo', { fov: 45 }); this.game.photo({ fov: 45 }); }
   // Photo mode moves the sun: up in the morning, down in the evening.

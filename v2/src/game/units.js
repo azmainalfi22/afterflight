@@ -36,7 +36,7 @@ export class Unit {
     this.alive = true; this.gone = false; this.falling = 0; this.brain = null; this.obj = null; this.missiles = 0; this.flares = 0; this.lastHit = 99; this.lockedBy = 0; this.burn = 0; this.tag = ''; this.intent = ''; this.group = null; this.spin = 0;
   }
   // Start again as if new, so units can be pooled.
-  revive(scale = 1) { this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
+  revive(scale = 1) { this.guard = this.guardMax ||= 0; this.soaked = 0; this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
   // Scale the hit volumes, for rocks of every size.
   size(k) { this.scale = k; this.radius = this.k.radius * k; this.hp = this.max = this.k.hp * k; for (let i = 0; i < this.parts.length; i++) { const p = this.parts[i], q = this.k.parts[i]; p.hx = q[4] * k; p.hy = q[5] * k; p.hz = q[6] * k; } return this; }
   part(name) { for (const p of this.parts) if (p.name === name) return p; return null; }
@@ -66,7 +66,8 @@ export class Unit {
 
   // Takes damage on a part. Broken parts change how it flies. Returns true when this blow finished it.
   hurt(amount, part = 0) {
-    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; if (p.immune) return false; amount *= this.armour; this.over = 0;
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; this.soaked = 0; if (p.immune) return false; amount *= this.armour; this.over = 0;
+    if (this.guard > 0) { this.guard = Math.max(0, this.guard - amount); this.soaked = this.guard > 0 ? 1 : 2; return false; }   // an energy shield takes the whole blow, and breaks with it (soaked 2)
     this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
     if (this.hp <= 0) { this.over = -this.hp; this.hp = 0; this.alive = false; return true; } return false;
   }

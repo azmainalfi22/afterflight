@@ -1,7 +1,7 @@
 // Settings and progress, kept in the browser. Private windows can refuse storage: then they last for the visit.
 const KEY = 'space-blaster-3d', still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const DEFAULTS = {
-  settings: { quality: 'auto', sensitivity: 1, invert: false, mouseAim: true, tilt: false, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, units: 'aviation', keys: {} },
+  settings: { quality: 'auto', difficulty: 1, sensitivity: 1, invert: false, mouseAim: true, tilt: false, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, units: 'aviation', keys: {} },
   progress: { unlocked: 0, cities: {}, best: {}, medals: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 } },
 };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
