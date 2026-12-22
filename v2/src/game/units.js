@@ -24,11 +24,13 @@ export class Unit {
     const k = this.k = { ...KINDS[kind], ...over }; this.kind = kind; this.id = next++; this.team = team; this.name = k.name; this.radius = k.radius; this.heat = k.heat; this.rcs = k.rcs;
     if (k.spec) { const f = this.f = new Flight(k.spec); this.pos = f.pos; this.vel = f.vel; this.quat = f.quat; this.fwd = f.fwd; this.up = f.up; this.right = f.right; this.acc = f.acc; }
     else { this.f = null; this.pos = new Vector3(); this.vel = new Vector3(); this.quat = new Quaternion(); this.fwd = new Vector3(0, 0, -1); this.up = new Vector3(0, 1, 0); this.right = new Vector3(1, 0, 0); this.acc = new Vector3(); }
-    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => ({ name: p[0], x: p[1], y: p[2], z: p[3], hx: p[4], hy: p[5], hz: p[6], take: p[7], hp: p[8] * k.hp, max: p[8] * k.hp, dead: false, on: true }));
+    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => ({ name: p[0], x: p[1], y: p[2], z: p[3], hx: p[4], hy: p[5], hz: p[6], take: p[7], hp: p[8] * k.hp, max: p[8] * k.hp, dead: false, on: true, immune: false }));
     this.alive = true; this.gone = false; this.falling = 0; this.brain = null; this.obj = null; this.missiles = 0; this.flares = 0; this.lastHit = 99; this.lockedBy = 0; this.burn = 0; this.tag = ''; this.intent = ''; this.group = null; this.spin = 0;
   }
   // Start again as if new, so units can be pooled.
   revive(scale = 1) { this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
+  // Scale the hit volumes, for rocks of every size.
+  size(k) { this.scale = k; this.radius = this.k.radius * k; this.hp = this.max = this.k.hp * k; for (let i = 0; i < this.parts.length; i++) { const p = this.parts[i], q = this.k.parts[i]; p.hx = q[4] * k; p.hy = q[5] * k; p.hz = q[6] * k; } return this; }
   part(name) { for (const p of this.parts) if (p.name === name) return p; return null; }
   // Axes of things that do not fly.
   face(heading) { this.fwd.set(Math.sin(heading), 0, -Math.cos(heading)); this.right.set(Math.cos(heading), 0, Math.sin(heading)); this.up.set(0, 1, 0); this.quat.set(0, -Math.sin(heading / 2), 0, Math.cos(heading / 2)); }
@@ -50,7 +52,7 @@ export class Unit {
 
   // Takes damage on a part. Broken parts change how it flies. Returns true when this blow finished it.
   hurt(amount, part = 0) {
-    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; amount *= this.armour; this.lastHit = 0;
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; if (p.immune) return false; amount *= this.armour;
     this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
     if (this.hp <= 0) { this.hp = 0; this.alive = false; return true; } return false;
   }
