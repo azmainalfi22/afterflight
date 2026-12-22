@@ -31,19 +31,48 @@ function paint(d, size) {                                   // R roads, G green,
 
 const convex = (q) => { const n = q.length; for (let i = 0; i < n; i += 2) { const ax = q[(i + 2) % n] - q[i], az = q[(i + 3) % n] - q[i + 1], bx = q[(i + 4) % n] - q[(i + 2) % n], bz = q[(i + 5) % n] - q[(i + 3) % n]; if ((ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + 1e-6) < -.12) return false; } return true; };
 
-class Mesh16 {                                              // 8 x int16 per vertex: x z in 1/4 m, y in 1/10 m, run along wall, top, foot, normal angle, style+seed
+// 8 x int16 per vertex: x z in 1/4 m, y in 1/10 m, window bays along the wall, top, foot, facing angle, style + seed (+128: roof).
+// Corners are shared between faces: a face takes its angle from the last corner of each of its triangles.
+class Mesh16 {
   constructor() { this.v = new Int16Array(1 << 19); this.i = new Uint32Array(1 << 18); this.nv = this.ni = 0; }
   room(v, i) { if ((this.nv + v) * 8 > this.v.length) { const n = new Int16Array(this.v.length * 2); n.set(this.v); this.v = n; } if (this.ni + i > this.i.length) { const n = new Uint32Array(this.i.length * 2); n.set(this.i); this.i = n; } }
-  vert(x, y, z, al, top, foot, ang, tag) { const o = this.nv * 8, v = this.v; v[o] = x * 4; v[o + 1] = y * 10; v[o + 2] = z * 4; v[o + 3] = al * 10; v[o + 4] = top * 10; v[o + 5] = foot * 10; v[o + 6] = ang * 10430; v[o + 7] = tag; return this.nv++; }
-  wall(x0, z0, x1, z1, lo, hi, al, foot, tag) { this.room(4, 6); const l = Math.hypot(x1 - x0, z1 - z0), g = Math.atan2(-(x1 - x0), z1 - z0), a = this.vert(x0, lo, z0, al, hi, foot, g, tag); this.vert(x1, lo, z1, al + l, hi, foot, g, tag); this.vert(x0, hi, z0, al, hi, foot, g, tag); this.vert(x1, hi, z1, al + l, hi, foot, g, tag); const i = this.i, n = this.ni; i[n] = a; i[n + 1] = a + 2; i[n + 2] = a + 1; i[n + 3] = a + 1; i[n + 4] = a + 2; i[n + 5] = a + 3; this.ni += 6; return al + l; }
-  prism(pts, holes, lo, hi, foot, tag) {                    // pts: flat xy pairs, outer ring first
-    const n = pts.length / 2, starts = [0, ...holes, n]; for (let r = 0; r < starts.length - 1; r++) { let al = 0; const s = starts[r], e = starts[r + 1]; for (let i = s; i < e; i++) { const j = i + 1 < e ? i + 1 : s; al = this.wall(pts[i * 2], pts[i * 2 + 1], pts[j * 2], pts[j * 2 + 1], lo, hi, al, foot, tag); } }
-    this.cap(pts, holes, hi, foot, tag);
+  vert(x, y, z, al, top, foot, ang, tag) { const o = this.nv * 8, v = this.v; v[o] = x * 4; v[o + 1] = y * 10; v[o + 2] = z * 4; v[o + 3] = al; v[o + 4] = top * 10; v[o + 5] = foot * 10; v[o + 6] = ang * 10430; v[o + 7] = tag; return this.nv++; }
+  tri(a, b, c) { const i = this.i; i[this.ni++] = a; i[this.ni++] = b; i[this.ni++] = c; }
+  ring(q, s, e, lo, hi, top, foot, tag, bay = 4) {          // corners s..e of q as one closed band of wall; every side holds a whole number of bays
+    const n = e - s, b = this.nv; this.room(n * 2 + 2, n * 6); let al = 0;
+    for (let k = 0; k <= n; k++) {
+      const i = (s + k % n) * 2, j = (s + (k + 1) % n) * 2, dx = q[j] - q[i], dz = q[j + 1] - q[i + 1], g = Math.atan2(-dx, dz), a = b + k * 2;
+      this.vert(q[i], lo, q[i + 1], al, top, foot, g, tag); this.vert(q[i], hi, q[i + 1], al, top, foot, g, tag); al += Math.round(Math.hypot(dx, dz) / bay + .08);
+      if (k < n) { this.tri(a + 1, a + 2, a); this.tri(a + 3, a + 2, a + 1); }
+    }
   }
-  cap(pts, holes, hi, foot, tag) { const n = pts.length / 2, t = earcut(pts, holes.length ? holes : null, 2); this.room(n, t.length); const b = this.nv; for (let i = 0; i < n; i++) this.vert(pts[i * 2], hi, pts[i * 2 + 1], 0, hi, foot, 0, tag | 128); for (let k = 0; k < t.length; k += 3) { this.i[this.ni++] = b + t[k]; this.i[this.ni++] = b + t[k + 2]; this.i[this.ni++] = b + t[k + 1]; } }
+  cap(q, holes, y, top, foot, tag) { const n = q.length / 2, t = earcut(q, holes.length ? holes : null, 2); this.room(n, t.length); const b = this.nv; for (let i = 0; i < n; i++) this.vert(q[i * 2], y, q[i * 2 + 1], 0, top, foot, 0, tag | 128); for (let k = 0; k < t.length; k += 3) this.tri(b + t[k], b + t[k + 2], b + t[k + 1]); }
+  prism(q, holes, lo, hi, foot, tag, sink = 0, bay = 4) { const S = [0, ...holes, q.length / 2]; for (let r = 0; r < S.length - 1; r++) this.ring(q, S[r], S[r + 1], lo, hi, hi, foot, tag, bay); this.cap(q, holes, hi - sink, hi, foot, tag); }
+  rim(q, s, e, y, top, foot, tag, w) {                      // the flat top of a parapet; its inner side is the back of the outer wall
+    const n = e - s, o = q.slice(s * 2, e * 2), u = shrink(o, w), b = this.nv; this.room(n * 2, n * 6); for (const p of [o, u]) for (let k = 0; k < n; k++) this.vert(p[k * 2], y, p[k * 2 + 1], 0, top, foot, 0, tag | 128);
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; this.tri(b + k, b + n + k, b + j); this.tri(b + j, b + n + k, b + n + j); }
+  }
+  slopes(q, u, y, rise, top, foot, tag) {                   // roof planes from the eaves q up to the smaller outline u (points of u may repeat)
+    const n = q.length / 2, b = this.nv; this.room(n * 2, n * 6); for (let k = 0; k < n; k++) { const j = (k + 1) % n; this.vert(q[k * 2], y, q[k * 2 + 1], 0, top, foot, Math.atan2(-(q[j * 2] - q[k * 2]), q[j * 2 + 1] - q[k * 2 + 1]), tag | 128); } for (let k = 0; k < n; k++) this.vert(u[k * 2], y + rise, u[k * 2 + 1], 0, top, foot, 0, tag | 128);
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; this.tri(b + n + j, b + j, b + k); if (Math.hypot(u[k * 2] - u[j * 2], u[k * 2 + 1] - u[j * 2 + 1]) > .05) this.tri(b + n + k, b + n + j, b + k); }
+  }
 }
 
-function buildings(d, ground, skip) {
+const area2 = (q, s = 0, e = q.length / 2) => { let a = 0; for (let i = s; i < e; i++) { const j = i + 1 < e ? i + 1 : s; a += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; } return a; };
+function turn(q, s, e, sign) { if (area2(q, s, e) * sign < 0) for (let i = s * 2, j = e * 2 - 2; i < j; i += 2, j -= 2) { let t = q[i]; q[i] = q[j]; q[j] = t; t = q[i + 1]; q[i + 1] = q[j + 1]; q[j + 1] = t; } }
+function shrink(q, w) {                                     // moves every side of an outline inwards by w metres (outwards if negative)
+  const n = q.length, o = new Array(n); for (let i = 0; i < n; i += 2) { const h = (i + n - 2) % n, j = (i + 2) % n; let ax = q[i + 1] - q[h + 1], az = q[h] - q[i], bx = q[j + 1] - q[i + 1], bz = q[i] - q[j], l = Math.hypot(ax, az) || 1; ax /= l; az /= l; l = Math.hypot(bx, bz) || 1; bx /= l; bz /= l; const k = w / Math.max(.5, 1 + ax * bx + az * bz); o[i] = q[i] - (ax + bx) * k; o[i + 1] = q[i + 1] - (az + bz) * k; } return o;
+}
+const sound = (q, u) => { for (let i = 0, n = q.length; i < n; i += 2) { const j = (i + 2) % n, x = q[j] - q[i], z = q[j + 1] - q[i + 1]; if (x * (u[j] - u[i]) + z * (u[j + 1] - u[i + 1]) < .12 * (x * x + z * z)) return false; } return true; };
+function clear(q, x, z, r) {                                // is a round spot inside an outline and r metres from its sides?
+  let inside = false; for (let i = 0, n = q.length, j = n - 2; i < n; j = i, i += 2) { const X = q[j], Z = q[j + 1], dx = q[i] - X, dz = q[i + 1] - Z, t = Math.max(0, Math.min(1, ((x - X) * dx + (z - Z) * dz) / (dx * dx + dz * dz + 1e-6))); if (Math.hypot(x - X - dx * t, z - Z - dz * t) < r) return false; if ((q[i + 1] > z) !== (Z > z) && x < (X - q[i]) * (z - q[i + 1]) / (Z - q[i + 1]) + q[i]) inside = !inside; } return inside;
+}
+const round = (x, z, r, n, a = 0) => { const o = []; for (let i = 0; i < n; i++) o.push(x + Math.cos(a + i / n * 6.2832) * r, z + Math.sin(a + i / n * 6.2832) * r); return o; };
+// Width of a window bay by building style; city.js draws them with the same rule.
+const bayOf = (st, seed, H) => { const r1 = seed * .7548 % 1, r2 = seed * .5698 % 1; return st === 1 ? 3.2 : st === 2 ? 1.6 + r2 : st === 3 ? 7 : H >= 26 && r2 > .55 ? 4.2 : 2.7 + r1 * 1.2; };
+const HOUSES = { sydney: 96, melbourne: 96, sanfrancisco: 40, newyork: 12 };   // per cent of small buildings with a pitched roof
+
+function buildings(d, ground, skip, name) {
   const { bH, bN, bP } = d.a, cells = new Map(); let b = 0, left = bH[3], pts = [], holes = [], cx = 0, cz = 0;
   const [x0, z0, x1, z1] = d.meta.core, GW = 2048, roofC = new OffscreenCanvas(GW, GW), g = roofC.getContext('2d', { alpha: false, willReadFrequently: true }); g.setTransform(GW / (x1 - x0), 0, 0, GW / (z1 - z0), -x0 * GW / (x1 - x0), -z0 * GW / (z1 - z0)); g.globalCompositeOperation = 'lighten';
   // sites of hand-made bridges: leave out the map's own version
@@ -65,21 +94,34 @@ function buildings(d, ground, skip) {
 
   const chunks = [];
   for (const c of cells.values()) {
-    const m = new Mesh16(); let far = 0, top = 0, bot = 1e9; c.big.sort((a, b) => (b[3] - b[2]) - (a[3] - a[2]));
+    const m = new Mesh16(), extra = []; let far = 0, top = 0, bot = 1e9; c.big.sort((a, b) => (b[3] - b[2]) - (a[3] - a[2]));
     for (const list of [c.big, c.small]) {
       for (const [p, h, lo, hi, st, x, z] of list) {
-        const seed = (Math.abs(Math.floor(x * 7.13 + z * 3.77)) % 97) + 1, foot = lo + 2, tag = st * 256 + seed, q = p.map((v, i) => v - (i & 1 ? c.z : c.x)); let y = hi; top = Math.max(top, hi); bot = Math.min(bot, lo);
-        let area = 0; for (let i = 0, e = (h[0] ?? q.length / 2); i < e; i++) { const j = (i + 1) % e; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; } if (area < 0 && !h.length) for (let i = 0, j = q.length - 2; i < j; i += 2, j -= 2) { [q[i], q[j]] = [q[j], q[i]]; [q[i + 1], q[j + 1]] = [q[j + 1], q[i + 1]]; }
-        m.prism(q, h, lo, hi, foot, tag); area = Math.abs(area) / 2;
+        const seed = (Math.abs(Math.floor(x * 7.13 + z * 3.77)) % 97) + 1, foot = lo + 2, tag = st * 256 + seed, q = p.map((v, i) => v - (i & 1 ? c.z : c.x)), n = q.length / 2, tall = hi - lo > 90, S = [0, ...h, n]; for (let r = 0; r < S.length - 1; r++) turn(q, S[r], S[r + 1], r ? -1 : 1);
+        const area = area2(q, 0, S[1]) / 2, bay = bayOf(st, seed, hi - foot), base = st !== 6 && lo < ground(x, z) + 3 ? lo - 7 : lo; let y = hi; bot = Math.min(bot, base);
+        if (st === 6) { m.prism(q, h, lo, hi, foot, tag); top = Math.max(top, hi); continue; }
+        if (st === 0 && !h.length && n < 9 && hi - lo < 14.6 && area < 460 && seed < (HOUSES[name] ?? 50)) {   // a house: tiled slopes with eaves
+          const e = shrink(q, -.4); let u = null, rise = 0; if (n === 4) { const L = (i) => Math.hypot(e[(i * 2 + 2) % 8] - e[i * 2], e[(i * 2 + 3) % 8] - e[i * 2 + 1]), k = L(0) + L(2) >= L(1) + L(3) ? 1 : 0, w = Math.min(L(k), L(k + 2)) / 2; rise = w * .62; const mid = (i, o) => { const a = i * 2, b = (a + 2) % 8, d = (o * 2) % 8, g = (d + 2) % 8, X = (e[a] + e[b]) / 2, Z = (e[a + 1] + e[b + 1]) / 2, dx = (e[d] + e[g]) / 2 - X, dz = (e[d + 1] + e[g + 1]) / 2 - Z, l = Math.hypot(dx, dz) || 1, t = Math.min(w, l * .5); return [X + dx / l * t, Z + dz / l * t]; }, A = mid(k, k + 2), B = mid(k + 2, k); u = []; for (let i = 0; i < 4; i++) u.push(...(i === k || i === k + 1 ? A : B)); }
+          else { const d = Math.min(3.6, Math.sqrt(area) * .24); u = shrink(e, d); rise = d * .62; if (!sound(e, u)) u = null; }
+          if (u) { m.ring(q, 0, n, base, hi, hi, foot, tag, bay); m.slopes(e, u, hi - .15, rise, hi, foot, 7 * 256 + seed); if (n !== 4) m.cap(u, [], hi - .15 + rise, hi, foot, 7 * 256 + seed); top = Math.max(top, hi + rise); continue; }
+        }
+        const sink = st === 4 ? 0 : hi - lo > 17 ? 1.1 : .55, trim = (st === 2 || st === 3 ? 9 : 8) * 256 + seed; m.prism(q, h, base, hi, foot, tag, sink, bay); if (sink > 1) extra.push(() => { for (let r = 0; r < S.length - 1; r++) m.rim(q, S[r], S[r + 1], hi, hi, foot, trim, .45); });
         // plant rooms and setbacks give flat map boxes a skyline
-        if (hi - lo > 28 && !h.length && area > 160 && st !== 6 && q.length <= 24 && convex(q)) { const X = x - c.x, Z = z - c.z, tall = hi - lo > 90; for (let s = 0; s < (tall ? 2 : 1); s++) { const f = (tall ? .74 - s * .3 : .46) - (seed % 5) * .03, u = q.map((v, i) => (i & 1 ? Z + (v - Z) * f : X + (v - X) * f)), e = tall ? 3.5 + (seed % 7) + s * 3 : 3.2 + (seed % 3); m.prism(u, [], y - .2, y + e, foot, 5 * 256 + seed); y += e; } top = Math.max(top, y); }
+        const X = x - c.x, Z = z - c.z; let up = q, deck = hi - sink; if (hi - lo > 28 && !h.length && area > 160 && q.length <= 24 && convex(q)) for (let s = 0; s < (tall ? 2 : 1); s++) { const f = (tall ? .74 - s * .3 : .46) - (seed % 5) * .03, e = tall ? 3.5 + (seed % 7) + s * 3 : 3.2 + (seed % 3); up = q.map((v, i) => (i & 1 ? Z + (v - Z) * f : X + (v - X) * f)); m.prism(up, [], deck - .2, y + e, foot, (tall && !s ? st : 5) * 256 + seed, 0, bay); y += e; deck = y; } top = Math.max(top, y);
+        if (st < 4 && area > 110) extra.push(() => {        // machinery, stair heads and water tanks
+          let r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453); const rnd = () => (r = (r * 16807.3 + .137) % 1), on = up === q ? deck : hi - sink, a = Math.atan2(q[3] - q[1], q[2] - q[0]), x0 = Math.min(...q.filter((_, i) => !(i & 1))), z0 = Math.min(...q.filter((_, i) => i & 1)), x1 = Math.max(...q.filter((_, i) => !(i & 1))), z1 = Math.max(...q.filter((_, i) => i & 1)), spot = (R) => { for (let t = 0; t < 5; t++) { const X = x0 + (x1 - x0) * rnd(), Z = z0 + (z1 - z0) * rnd(); if (clear(q, X, Z, R) && (up === q || !clear(up, X, Z, 0) && Math.hypot(X - x + c.x, Z - z + c.z) > R)) return [X, Z]; } return null; };
+          const put = (w, d, hh, t, lift = 0) => { const s = spot(Math.max(w, d) * .5 + .9); if (!s) return; const C = Math.cos(a), D = Math.sin(a), b = []; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.push(s[0] + (C * i * w - D * j * d) / 2, s[1] + (D * i * w + C * j * d) / 2); m.prism(b, [], on + lift, on + lift + hh, foot, t * 256 + seed); };
+          const n = Math.min(hi - lo > 17 ? 7 : 2, Math.floor(area / (hi - lo > 17 ? 210 : 260) + rnd())); if (hi - lo > 12 && area > 150) put(3.2, 5.2, 2.7, 8); for (let k = 0; k < n; k++) { const b = rnd(); put(1.6 + b * 2.6, 1.6 + rnd() * 3.4, 1 + b * 1.3, 9, .25); }
+          if (name === 'newyork' && hi - lo > 21 && hi - lo < 95 && area < 1500 && rnd() < .5) { const s = spot(3.2); if (s) { const R = 1.9 + rnd() * .6, H = 3.6 + rnd(), b = round(s[0], s[1], R, 7, a), y = on + 2.6; m.ring(round(s[0], s[1], R * .7, 4, a), 0, 4, on, y, y, foot, 9 * 256 + seed); m.ring(b, 0, 7, y, y + H, y + H, foot, 10 * 256 + seed); m.slopes(shrink(b, -.15), round(s[0], s[1], 0, 7), y + H, R * .62, y + H, foot, 10 * 256 + seed); top = Math.max(top, y + H + 1.5); } }
+        });
       }
       if (list === c.big) far = m.ni;
     }
-    if (m.ni) chunks.push({ x: c.x, z: c.z, top, bot, far, v: m.v.slice(0, m.nv * 8), i: m.nv < 65536 ? new Uint16Array(m.i.subarray(0, m.ni)) : m.i.slice(0, m.ni) });
+    const mid = m.ni; for (const f of extra) f(); if (m.ni) chunks.push({ x: c.x, z: c.z, top, bot, far, mid, v: m.v.slice(0, m.nv * 8), i: m.nv < 65536 ? new Uint16Array(m.i.subarray(0, m.ni)) : m.i.slice(0, m.ni) });
   }
   const px = g.getImageData(0, 0, GW, GW).data, roofs = new Uint8Array(GW * GW); for (let i = 0; i < roofs.length; i++) roofs[i] = px[i * 4];
-  return { chunks, roofs };
+  const MW = GW / 2, mass = new Uint8Array(MW * MW), sx = (x1 - x0) / MW, sz = (z1 - z0) / MW; for (let j = 0, k = 0; j < MW; j++) for (let i = 0; i < MW; i++, k++) { const a = j * 2 * GW + i * 2, n = roofs[a] + roofs[a + 1] + roofs[a + GW] + roofs[a + GW + 1]; if (n) { const c = (roofs[a] > 0) + (roofs[a + 1] > 0) + (roofs[a + GW] > 0) + (roofs[a + GW + 1] > 0); mass[k] = Math.max(0, Math.min(255, (n * 2.2 - c * Math.max(0, ground(x0 + (i + .5) * sx, z0 + (j + .5) * sz))) / 8)); } }
+  return { chunks, roofs, mass };
 }
 
 function traffic(roads, ground, max) {                      // both directions of every main road, as points that slide from a to b
@@ -96,7 +138,7 @@ onmessage = async ({ data: { id, base, name, city, mapSize, cars, bridges } }) =
     if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; carve(H, n, WORLD); }   // take the knife edges off the ridges
     if (city) {
       const ground = (x, z) => { const u = Math.min(HN - 1, Math.max(0, Math.round((x / WORLD + .5) * HN - .5))), v = Math.min(HN - 1, Math.max(0, Math.round((z / WORLD + .5) * HN - .5))); return H[v * HN + u]; };
-      const p = paint(d, mapSize), b = buildings(d, ground, bridges || []); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, ...b, cars: traffic(p.roads, ground, cars) }); move.push(p.map, out.roofs.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
+      const p = paint(d, mapSize), b = buildings(d, ground, bridges || [], name); Object.assign(out, { meta: { core: d.meta.core, landmarks: d.meta.landmarks }, map: p.map, ...b, cars: traffic(p.roads, ground, cars) }); move.push(p.map, out.roofs.buffer, out.mass.buffer, out.cars.buffer); for (const c of b.chunks) move.push(c.v.buffer, c.i.buffer);
     }
     postMessage(out, move);
   } catch (e) { postMessage({ id, error: e.stack || String(e) }); }

@@ -37,7 +37,7 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); core = mix(core, vec3(.27, .26, .25), walk * .7); core = mix(core, vec3(.060, .061, .064) * (.8 + .4 * n2.r), road); alb = mix(alb, core, m.a);
   float beach = smoothstep(4.2, 2.6, h) * smoothstep(.97, .995, N.y) * wild; alb = mix(alb, vec3(.44, .38, .27), beach * .8); float cliff = smoothstep(.86, .72, N.y) * wild; alb = mix(alb, vec3(.17, .145, .12), cliff);
   alb *= mix(1., .55, uWet); N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .25 * exp(-dist / 3000.));
-  float sh = terrainShadow(P) * cloudShadow(W) * cityShadow(W, vec3(0, 1, 0)), nl = saturate(dot(N, uSunDir)); vec3 sun = sunAtAlt(h) * sh, amb = mix(ambientSide() * .5, ambientUp(), N.y * .5 + .5) * mix(1., .62, m.a * (1. - m.g));
+  float sh = terrainShadow(P) * cloudShadow(W) * cityShadow(W, vec3(0, 1, 0)), nl = saturate(dot(N, uSunDir)); vec3 sun = sunAtAlt(h) * sh, amb = mix(ambientSide() * .5, ambientUp(), N.y * .5 + .5) / (1. + .020 * roofMass(P, 1.) + .022 * roofMass(P, 3.));
   vec3 col = alb / PI * (sun * nl + amb) + alb * pointLights(W, N);
   if (uWet > 0. || water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); vec3 s = skyColor(Rf); if (water > .5) col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., s, F); else col = mix(col, s, F * uWet * (.25 + .6 * road)); }
   if (uNight > 0.){                        // sodium and LED street light, pooled at the lamps up close, a glow from afar
