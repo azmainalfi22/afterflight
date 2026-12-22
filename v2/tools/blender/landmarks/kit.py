@@ -26,7 +26,7 @@ def cuts(a, b, n): return np.linspace(a, b, int(n) + 1)
 
 class Kit:
     def __init__(k, city):
-        k.site = Site(city); k.city = city; k.R, k.T = np.eye(3), np.zeros(3); k.warp = None; k.part = 'x'; k.mats = {}; k.chunks = []; k.S = []; k.L = []; k.F = []; k.collide = []; k.bridges = []; k.sites = []
+        k.site = Site(city); k.city = city; k.R, k.T = np.eye(3), np.zeros(3); k.warp = None; k.part = 'x'; k.mats = {}; k.chunks = []; k.S = []; k.L = []; k.F = []; k.collide = []; k.bridges = []; k.sites = []; k.points = {}
 
     # ---- placing
     @contextmanager
@@ -146,6 +146,9 @@ class Kit:
         """A lamp that lights surfaces, baked: at `reach` metres straight ahead a white wall shows radiance `power`."""
         p = np.atleast_2d(np.asarray(p, float)); d = unit(np.broadcast_to(np.asarray(d, float), p.shape)); reach = reach or 40.
         for a, b in zip(k.w(p), d @ k.R.T): k.F.append(dict(p=a, d=b, c=lin(col) * power * reach ** 2, cos=math.cos(math.radians(half)), part=part or k.part, reach=reach))
+    def point(k, name, p):
+        """A named spot, found by world.landmark(name): the middle of the thing, where one would aim or look."""
+        k.points[name] = [round(float(v), 1) for v in k.w(p)]
     def site_(k, x, z, r):
         """Ground this model covers: no trees, no map buildings."""
         p = k.w([x, 0, z]); k.sites.append(dict(x=round(float(p[0]), 1), z=round(float(p[2]), 1), r=round(float(r), 1)))

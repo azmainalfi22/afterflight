@@ -149,7 +149,7 @@ def bay_bridge(k):
 def transamerica(k):
     x, z = k.site.at(37.79516, -122.40279); g = min(k.site.h(x + a, z + b) for a in (-25, 25) for b in (-25, 25)); W = '#ece8dd'
     with k.at((x, g, z), rot(math.radians(9.5))), k.named('pyramid'):
-        k.site_(0, 0, 38); hw = lambda y: 26.8 * (1 - y / 262.5); sq = lambda h, y: [(-h, y, -h), (-h, y, h), (h, y, h), (h, y, -h)]; Y = np.concatenate([[13], cuts(20, 194, 14)]); k.loft('pyramid', [sq(hw(y), y) for y in Y], cap=(True, False), col=W)
+        k.site_(0, 0, 38); k.point('transamerica', (0, 150, 0)); hw = lambda y: 26.8 * (1 - y / 262.5); sq = lambda h, y: [(-h, y, -h), (-h, y, h), (h, y, h), (h, y, -h)]; Y = np.concatenate([[13], cuts(20, 194, 14)]); k.loft('pyramid', [sq(hw(y), y) for y in Y], cap=(True, False), col=W)
         k.loft('paint', [sq(hw(y), y) for y in cuts(194, 243, 7)] + [sq(.95, 252), sq(.12, 260)], cap=(False, True), col='#b9bdbc')                    # louvred aluminium cap
         for y in cuts(198, 240, 14): k.loft('paint', [sq(hw(y) + .16, y), sq(hw(y + 1.1) + .16, y + 1.1)], cap=(False, False), col='#e9e8e2')
         for s in (-1, 1):                                                                                # lift shaft and stair tower stand proud of the upper floors
@@ -168,7 +168,7 @@ def superring(h, y, n=40, p=4.6): t = -np.arange(n) * 2 * math.pi / n - math.pi 
 def salesforce(k):
     x, z = k.site.at(37.78975, -122.39690); g = min(k.site.h(x + a, z + b) for a in (-22, 22) for b in (-22, 22))
     with k.at((x, g, z), rot(math.radians(45))), k.named('sales'):
-        k.site_(0, 0, 36); hw = lambda y: 25.6 - 10.1 * np.clip((np.asarray(y, float) - 60) / 266, 0, 2) ** 2; Y = np.concatenate([[-5, 16], cuts(24, 296, 20)]); k.loft('sales', [superring(hw(y), y) for y in Y], cap=(False, True), sm=30, capmat='concrete'); per = 40
+        k.site_(0, 0, 36); k.point('salesforce', (0, 200, 0)); hw = lambda y: 25.6 - 10.1 * np.clip((np.asarray(y, float) - 60) / 266, 0, 2) ** 2; Y = np.concatenate([[-5, 16], cuts(24, 296, 20)]); k.loft('sales', [superring(hw(y), y) for y in Y], cap=(False, True), sm=30, capmat='concrete'); per = 40
         T_ = cuts(296, 326, 5); k.loft('crown', [superring(hw(y), y) for y in T_], cap=(False, False), sm=30, col='#dfe6ea'); k.loft('crown', [superring(hw(y) - .6, y)[::-1] for y in T_], cap=(False, False), sm=30, col='#9fb0ba')
         for y in np.concatenate([cuts(20, 292, 34), T_]): k.loft('paint', [superring(hw(y) + .5, y), superring(hw(y) + .5, y + .55)], cap=(True, True), sm=30, col='#eef1f2')                    # white sunshades wrap every other pair of floors
         k.loft('paint', [superring(24, 0), superring(24, 9)], cap=(False, False), col='#39434a'); k.lamp([[a * 12, 327, b * 12] for a in (-1, 1) for b in (-1, 1)], '#ff2616', .6, 130, .63, .5)
@@ -177,7 +177,7 @@ def salesforce(k):
 def sutro(k):
     x, z = k.site.at(37.75525, -122.45285); RED, WHITE = '#b8412d', '#e6e4de'
     with k.at((x, 0, z), rot(.25)), k.named('sutro'):
-        k.site_(0, 0, 38); g = k.site.h(x, z) - 1.; lev = [0, 57, 102, 143, 183, 232]; r = [26.4, 19.6, 14.4, 11.2, 11.8, 17.8]; a = np.arange(3) * 2 * math.pi / 3; c3 = lambda r_, y: np.stack([r_ * np.cos(a), 0 * a + g + y, r_ * np.sin(a)], 1); band = lambda y: RED if int(y // 33.2) % 2 == 0 else WHITE; edge = np.unique(np.concatenate([lev, np.arange(1, 7) * 33.2]))
+        k.site_(0, 0, 38); g = k.site.h(x, z) - 1.; k.point('sutro', (0, g + 150, 0)); lev = [0, 57, 102, 143, 183, 232]; r = [26.4, 19.6, 14.4, 11.2, 11.8, 17.8]; a = np.arange(3) * 2 * math.pi / 3; c3 = lambda r_, y: np.stack([r_ * np.cos(a), 0 * a + g + y, r_ * np.sin(a)], 1); band = lambda y: RED if int(y // 33.2) % 2 == 0 else WHITE; edge = np.unique(np.concatenate([lev, np.arange(1, 7) * 33.2]))
         for y0, y1 in zip(edge[:-1], edge[1:]): p, q = c3(np.interp(y0, lev, r), y0), c3(np.interp(y1, lev, r), y1); k.beam('paint', p, q, 2.6, 2.6, np.stack([np.cos(a), 0 * a, np.sin(a)], 1), band((y0 + y1) / 2), faces='xXyY')
         for i in range(3): t = np.array([math.cos(a[i]), 0, math.sin(a[i])]) * 26.4; base = k.ground(t[0], t[2]) if False else k.site.h(*(k.w(t)[[0, 2]])); k.box('concrete', t + [-3, base - 6, -3], t + [3, g + 1.5, 3], col='#a9a498')
         for j, (y, d) in enumerate(((57, 6), (102, 6), (143, 5), (183, 5), (226, 7))):                       # belts of trusswork
@@ -197,7 +197,7 @@ def sutro(k):
 def coit(k):
     x, z = k.site.at(37.80238, -122.40582); g = k.site.h(x, z); C = '#dcd4c0'
     with k.at((x, g, z), rot(.4)), k.named('coit'):
-        k.site_(0, 0, 24); k.box('concrete', (-11, -14, -11), (11, 7.4, 11), 8, col=C); k.box('concrete', (-11.6, 6.4, -11.6), (11.6, 7.6, 11.6), col='#e6dfcc'); k.box('concrete', (-15, -14, -15), (15, .6, 15), 9, col='#b5ab98')
+        k.site_(0, 0, 24); k.point('coit', (0, 40, 0)); k.box('concrete', (-11, -14, -11), (11, 7.4, 11), 8, col=C); k.box('concrete', (-11.6, 6.4, -11.6), (11.6, 7.6, 11.6), col='#e6dfcc'); k.box('concrete', (-15, -14, -15), (15, .6, 15), 9, col='#b5ab98')
         for s in (-1, 1): k.box('metal', (-1.6, .8, s * 11.05), (1.6, 5, s * 11), col='#1a1c1e', faces='zZ')
         n = 24; fl = lambda r, y, d: np.array([((r - (d if j % 2 else 0)) * math.cos(-j * math.pi / n), y, (r - (d if j % 2 else 0)) * math.sin(-j * math.pi / n)) for j in range(2 * n)]); k.loft('concrete', [fl(5.6, 7, .35), fl(5.45, 22, .35), fl(5.3, 37, .35), fl(5.2, 50.5, .35)], cap=(False, False), col=C)
         k.lathe('concrete', [(5.2, 50.5), (5.7, 50.6), (5.7, 51.8), (5.2, 51.9)], 32, col=C)
@@ -209,8 +209,8 @@ def coit(k):
 
 def build(k):
     k.mat('pyramid', (12, 14.4), tex='pyramid', facade=[6, 4, .5, .5], bump=.8); k.mat('sales', (12, 16.4), tex='sales', facade=[8, 4, .55, .2], bump=.5); k.mat('crown', (9, 9), tex='crown', facade=[3, 3, 1, .4], lum=2.2)
-    with k.at((-3392, 0, -2422.6), frame(-5.27)): golden_gate(k)
-    with k.at((4601, 0, 1002.5), frame(math.degrees(math.atan2(1880, 2225.5)))): bay_bridge(k)
+    with k.at((-3392, 0, -2422.6), frame(-5.27)): golden_gate(k); k.point('goldengate', (0, 75, 0))
+    with k.at((4601, 0, 1002.5), frame(math.degrees(math.atan2(1880, 2225.5)))): bay_bridge(k); k.point('baybridge', (1340, 72, 0))
     transamerica(k); salesforce(k); sutro(k); coit(k)
 TEX = dict(pyramid=lambda: T.facade(.64, .44, '#ffffff', (.10, .12, .14), 6, 4, rough=(.75, .1), metal=(0, .4), seed=15, depth=3), sales=lambda: T.facade(.90, .84, '#e9eef0', (.10, .16, .20), 8, 4, rough=(.35, .06), metal=(.4, .75), seed=16, depth=1.5), crown=lambda: T.facade(.72, .72, '#ffffff', (.35, .40, .44), 3, 3, rough=(.4, .3), metal=(.5, .5), seed=17))
 def at(o, b, *p): return (np.array(o, float) + frame(b) @ np.array(p, float)).tolist()

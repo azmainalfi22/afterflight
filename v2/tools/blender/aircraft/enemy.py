@@ -24,7 +24,7 @@ def paint_enemy(M, K=None, st=None, extra=None, scale=1., glow=26.):
 def run(name, build, paint, points, views, size=1024, ao=40, dist=2.5, mats=None, lod=None, **ex):
     """The usual order for one vehicle: python <file>.py [clay|all|paint|final] [norender]"""
     mode = sys.argv[1] if len(sys.argv) > 1 else 'all'; size = int(os.environ.get('TEX', size)); ao = int(os.environ.get('AO', ao)); V = [views[int(c)] for c in os.environ.get('V', '0123'[:len(views)])]
-    if mode == 'clay': M = build(); M.finish(clay=True); d = extract(M.sk[0]); print('triangles', sum((2 if M.sk[1][p].mir else 1) for p in d['pid'])); clay([M.sk] + list(M.other.values()), V, f'{WORK}/{name}_clay.png', res=(760, 440), spp=10); sys.exit()
+    if mode == 'clay': M = build(); M.finish(clay=True); d = extract(M.sk[0]); print('triangles', sum((2 if M.sk[1][p].mir else 1) + len(M.sk[1][p].inst or []) for p in d['pid'])); clay([M.sk] + list(M.other.values()), V, f'{WORK}/{name}_clay.png', res=(760, 440), spp=10); sys.exit()
     if mode in ('all', 'geo'): M = build(); M.finish(size=size, ao=ao, dist=dist, margin=ex.get('margin', .003))
     else: M = Model.load(name)
     M.uvmats = ex.get('uvmats', ()); T = paint(M); log('painted'); M.export(T, mats, points=points(), quality=ex.get('quality'))

@@ -142,7 +142,7 @@ def hall(k, f):
     k.flood([q(96), 9, 22 * f], (-1, .55, -.35), '#fff1dc', .5, 40, 50); k.flood([q(96), 9, -22 * f], (-1, .55, .35), '#fff1dc', .5, 40, 50); k.flood([q(-84), 14, 0], (1, .5, 0), '#fff1dc', .8, 45, 45)
 
 def opera_house(k):
-    k.site_(10, 95, 95); k.site_(-5, 175, 75)
+    k.site_(10, 95, 95); k.site_(-5, 175, 75); k.point('opera', (8, 30, 95))
     halls = [((-14, 91), 9.5, 1.), ((41, 96), 17.5, .83)]; rest = ((-33, 171), 14, .40); PINK = '#a8917e'
     loc = lambda p, b: (lambda R: lambda q: (np.asarray(q, float) @ np.stack([R[[0, 2], 0], R[[0, 2], 2]])) + p)(frame(b)); H = [loc(p, b) for p, b, _ in halls]
     ends = lambda a, b, w, c: [(a, -w), (b - c, -w), (b, -w + c), (b, w - c), (b - c, w), (a, w)]; site = loc((10, 150), 11.5)
@@ -172,7 +172,7 @@ def opera_house(k):
 def tower(k):
     x, z = k.site.at(-33.87045, 151.20890); g = k.site.h(x, z); GOLD, CREAM = '#c79a45', '#d9d0bb'
     with k.at((x, g, z)), k.named('tower'):
-        k.site_(0, 0, 24)
+        k.site_(0, 0, 24); k.point('tower', (0, 248, 0))
         oct_ = lambda r, a=math.pi / 8: np.array([(r * math.cos(t), r * math.sin(t)) for t in np.arange(8) * math.pi / 4 + a]); base = 48.
         k.prism('office', oct_(21), -14, 38, step=10, col='#cfc8bb', topmat='concrete', topcol='#8f8b84'); k.prism('concrete', oct_(15), 38, base, step=8, col='#c9c2b4')
         prof = [(3.7, base)] + [(3.7 + (.18 if i % 2 else 0), y) for i, y in enumerate(np.repeat(cuts(base + 4, 226, 23), 2))] + [(3.7, 228)]; k.lathe('metal', [(r, y) for r, y in prof], 20, col='#d3bd8b', sm=20)       # stacked barrel units
@@ -191,7 +191,7 @@ def tower(k):
 def build(k):
     k.mat('sails', (1, 1), tex='sails', bump=.7); k.mat('foyer', (6, 6), tex='foyer', facade=[3, 3, 1, 1], lum=.38, bump=.6); k.mat('slit', (9, 1.35), tex='slit', facade=[6, 1, .7, .6], lum=1.1); k.mat('office', (14, 14), tex='office', facade=[4, 4, .4, 0]); k.mat('turret', (6, 3.2), tex='turret', facade=[4, 1, 1, 1], lum=2.4)
     k.bridges += [dict(name='harbour', a=a, b=b, width=62) for a, b in harbour_line(k)]
-    with k.at((-397.6, 0, -420), frame(27.3)): harbour_bridge(k)
+    with k.at((-397.6, 0, -420), frame(27.3)): harbour_bridge(k); k.point('harbour', (0, 59, 0))
     opera_house(k); tower(k)
 def harbour_line(k):
     with k.at((-397.6, 0, -420), frame(27.3)): p = [k.w([x, 0, z]) for x, z in ((-856, -4), (330, 0), (440, -28), (575, -106), (716, -238))]

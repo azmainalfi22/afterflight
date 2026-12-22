@@ -1,7 +1,7 @@
 <!doctype html><meta charset=utf-8><title>Model viewer</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id=c></canvas>
 <script type="importmap">{"imports":{"three":"../vendor/three.min.js"}}</script>
 <script type=module>
-// ?m=sb3d  model   ?w=mood ?r=region   ?c=yaw,pitch,distance camera around it   ?t=x,y,z target   ?fov ?alt ?gear=1 ?bay=1 ?brake=1 ?heat=1 ?s=pitch,roll,yaw,flap ?night=1
+// ?m=sb3d  model   ?w=mood ?r=region   ?c=yaw,pitch,distance camera around it   ?t=x,y,z target   ?fov ?alt ?gear=1 ?bay=1 ?brake=1 ?heat=1 ?s=pitch,roll,yaw,flap ?night=1 ?shield=1 ?charge=1
 // ?in=1 puts the camera in the pilot's eye (cockpit). Drag to turn, wheel to zoom when opened in a browser.
 import * as THREE from 'three'; import { Engine } from '../src/engine/engine.js'; import { U } from '../src/engine/gpu.js'; import { World } from '../src/world/world.js';
 import * as M from '../src/game/models.js';
@@ -11,6 +11,7 @@ try {
   if (P.get('night')) U.uNight.value = +P.get('night'); await M.loadModels(undefined, [name]); const count = +(P.get('n') || 1), m = window.model = M.make(name); m.position.copy(o); const h = n('h', '0,0,0').map(v => v * Math.PI / 180); m.rotation.set(h[0], h[1], h[2], 'YXZ');
   if (name === 'cockpit') { e.overlay.add(m); m.position.set(0, 0, 0); m.traverse(k => { if (k.isMesh) k.castShadow = true; }); } else e.scene.add(m);
   for (let i = 1; i < count; i++) { const k = M.make(name); k.position.copy(o).add(new THREE.Vector3((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 18, i * 3, Math.ceil(i / 2) * 16)); e.scene.add(k); }
+  if (m.userData.parts.shield) m.userData.parts.shield.visible = !!P.get('shield'); if (P.get('charge')) M.setCharge(m, +P.get('charge'));
   M.setGear(m, +(P.get('gear') || 0)); M.setBay(m, +(P.get('bay') || 0)); M.setHeat(m, +(P.get('heat') || 0)); const s = n('s', '0,0,0,0'); M.setSurfaces(m, { pitch: s[0], roll: s[1], yaw: s[2], flap: s[3], brake: +(P.get('brake') || 0) });
   const place = () => { if (name === 'cockpit') { e.camera.position.copy(o); e.camera.rotation.set(c[1] * Math.PI / 180, c[0] * Math.PI / 180, 0, 'YXZ'); return; } const y = c[0] * Math.PI / 180, p = c[1] * Math.PI / 180; f.copy(o).add(new THREE.Vector3(...t)); e.camera.position.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).multiplyScalar(c[2]).add(f); e.camera.lookAt(f); };
   window.run = (k = 4) => { for (let i = 0; i < k; i++) { place(); U.uTime.value += .016; W.update(.016); e.render(.016, o); } e.r.getContext().finish(); return Object.keys(m.userData.parts).length + ' nodes'; };
