@@ -58,7 +58,7 @@ def hollows(V, F):
     for _ in range(5): S = avg(S)
     c = ((S - V) * N).sum(1)[:, None]; c = (c + avg(c)) / 2; c = c / (np.percentile(np.abs(c), 85) + 1e-6); d = np.clip(-c, -1, 1.6); return np.where(d < 0, 1 + d * .52, 1 + d * .16) * np.where(d < 0, [.92, 1.02, .98], [1.04, 1.0, 1.0])
 
-def figure(tris=(17000, 4200)):
+def figure(tris=(12600, 3300)):
     """Carved once and kept in the temp folder: it only changes with this file."""
     p = os.path.join(tempfile.gettempdir(), f'liberty-{hash((os.path.getmtime(__file__), tris)) & 0xffffffff:x}.npz')
     if not os.path.exists(p): b = carve(body, (-7, -.3, -8.2), (7.6, 39.8, 7.6), .13, tris[0]); h = carve(head, (-3.8, 28.6, -2.8), (2.8, 35.2, 2.8), .055, tris[1]); np.savez(p, bv=b[0], bf=b[1], hv=h[0], hf=h[1])
@@ -77,7 +77,7 @@ def liberty(k):
         k.loft('stone', [sq(10.6, 19.8, .5), sq(10.4, 22.4, .5), sq(P(22.4), 22.41, .5)] + [sq(P(y), y, .5) for y in (25, 27.4)] + [sq(P(27.4) + .7, 27.41, .5), sq(P(27.4) + .8, 28.8, .5), sq(P(28.8), 28.81, .5)] + [sq(P(y), y, .5) for y in (30.2,)], cap=(False, True), col=GRANITE)
         for q in range(4):
             with k.at((0, 0, 0), rot(q * math.pi / 2)):
-                for i in range(-4, 5): k.lathe('stone', [(.05, 0), (.62, .05), (.72, .3)], 10, col='#d9cdb6') if False else k.box('stone', (P(28) + .75, 27.65, i * 1.75 - .55), (P(28) + 1.0, 28.6, i * 1.75 + .55), col='#d9cdb6')
+                for i in range(-4, 5): k.box('stone', (P(28) + .75, 27.65, i * 1.75 - .55), (P(28) + 1.0, 28.6, i * 1.75 + .55), col='#d9cdb6')
                 for s in (-1, 1): k.loft('stone', [[(P(y), y, s * (P(y) - .5)), (P(y) - 3, y, s * (P(y) - .5)), (P(y) - 3, y, s * (P(y) - 4.3)), (P(y), y, s * (P(y) - 4.3))][::-s] for y in (30.2, 34, 39.6)], cap=(False, False), col=GRANITE)
                 for i in (-1.5, -.5, .5, 1.5): k.loft('stone', [[(P(y) - .5 + a * r, y, i * 2.05 + b * r) for a, b in ((1, -1), (-1, -1), (-1, 1), (1, 1))] for y, r in ((30.2, .55), (31, .55), (31.01, .42), (38.6, .38), (38.61, .55), (39.6, .55))], cap=(False, False), col='#d9cdb6')
         k.box('metal', (-5.4, 30.2, -5.4), (5.4, 39.6, 5.4), 5, col='#15191b'); k.loft('stone', [sq(P(39.6) + .1, 39.6, .5), sq(P(41.4) + .1, 41.4, .5), sq(P(41.4) + .75, 41.41, .5), sq(P(41.4) + .95, 42.8, .5), sq(P(41.4) + .95, 43.5, .5), sq(P(42) - .3, 43.51, .5), sq(P(45) - .3, 46.3, .5), sq(P(45) - .1, 46.31, .5), sq(P(45) - .1, 46.9, .5)], cap=(True, True), col=GRANITE)
@@ -98,9 +98,11 @@ def liberty(k):
                 k.lathe('patina', [(1.70, 42.35), (1.76, 42.40), (1.70, 42.50)], 20, col=GREEN); q = np.arange(16) * math.pi / 8; b = np.stack([1.68 * np.cos(q), 0 * q + 41.5, 1.68 * np.sin(q)], 1); k.strut(b, b + [0, .95, 0], .07, .07, (1, 0, 0), GREEN)
                 n, R = 18, []
                 for y, r in ((42.0, .72), (42.5, .98), (43.1, 1.06), (43.8, .92), (44.5, .66), (45.2, .38), (45.8, .15), (46.15, .02)): q = -np.arange(n) * 2 * math.pi / n; w = r * (1 + .16 * np.sin(3 * q + y * 2.1) + .07 * np.sin(7 * q - y * 3)); R.append(np.stack([w * np.cos(q) + .16 * math.sin(y * 1.7), 0 * q + y, w * np.sin(q)], 1))
-                k.loft('flame', R, cap=(True, True), col=GOLD, sm=70); k.lamp([[0, 43.4, 0]], '#ffb040', 1.0, 48); k.flood([[2.6, 41.8, 0], [-2.6, 41.8, 0]], [[-2.3, 1.6, 0], [2.3, 1.6, 0]], '#ffbe60', 2.2, 70, 3); k.flood([0, 46.8, 0], (-.3, -1, -.5), '#ffb450', .55, 80, 9)
+                k.loft('glowbar', R, cap=(True, True), col=(1.0, .42, .07), sm=70, uv=np.full((len(R), n + 1, 2), .5)); k.lamp([[0, 43.4, 0]], '#ffb040', 1.0, 48); k.flood([[2.6, 41.8, 0], [-2.6, 41.8, 0]], [[-2.3, 1.6, 0], [2.3, 1.6, 0]], '#ffbe60', 2.2, 70, 3); k.flood([0, 46.8, 0], (-.3, -1, -.5), '#ffb450', .55, 80, 9)
         for q in (-62, -22, 22, 62, 118, 180, 242): a = math.radians(q); d = np.array([math.cos(a), 0, math.sin(a)]); k.flood(d * 43 + [0, 9.8, 0], np.array([0, 64, 0]) - d * 43, '#f1ffe9', 1.25 if abs(q) < 90 else .7, 30, 62)
         for q in range(4): d = np.array([math.cos(q * math.pi / 2), 0, math.sin(q * math.pi / 2)]); k.flood(d * 21 + [0, 9, 0], -d * .33 + [0, 1, 0], '#ffe3b4', .9, 42, 22)
+        for i in range(11):                                                                 # the ramparts, washed from the moat side
+            q = (i * 2 + 1) * math.pi / 11; d = np.array([math.cos(q), 0, math.sin(q)]); k.flood(d * 55 + [0, -.5, 0], -d + [0, .28, 0], '#ffcf94', .55, 62, 15)
         a = np.arange(11) * 2 * math.pi / 11; k.lamp(np.stack([44 * np.cos(a), 0 * a + 11.6, 44 * np.sin(a)], 1), '#ffe2b0', .28, 30); k.lamp([[.62, 93.4, 5.95]], '#ff2616', .4, 90, .35, .5)
         for a, b, h in ((-4, 9, 40), (9, 20, 15.5), (20, 47, 9.5), (47, 74, 5.6)): k.block([0, (a + b) / 2, 0], [h, (b - a) / 2, h])
         k.block([0, 78, 0], [3, 5, 3]); k.block([.3, 85, 5.8], [2, 9, 2])
