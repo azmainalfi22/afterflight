@@ -28,8 +28,8 @@ void main(){
     vec3 Nw = normalize(N + (vec3(hw, fract(hw * 7.1), fract(hw * 13.3)) - .5) * .035 * (1. - far * .8)); vec3 R = reflect(-V, Nw); float F = mix(.05, 1., pow(1. - saturate(dot(V, Nw)), 5.)) + (st == 2. ? .26 : .07) ; vec3 sky = skyColor(vec3(R.x, max(R.y, .015), R.z)); vec3 gr = (ambientUp() * .5 + sunAtAlt(0.) * max(uSunDir.y, 0.) * .3) * .16 / PI; sky = mix(gr, sky, smoothstep(-.12, .10, R.y)) * mix(.35, 1., smoothstep(0., 70., y + R.y * 90.));
     vec3 H2 = normalize(V + uSunDir); float nh = saturate(dot(Nw, H2)), a2 = mix(.0009, .006, far), dd = nh * nh * (a2 - 1.) + 1.; float shg = terrainShadow(vL.xz) * cloudShadow(vW) * cityShadow(vL, N); glow += win * tint * (sky * F + sunAtAlt(top) * shg * min(a2 / (PI * dd * dd), 260.) * F * .25 * saturate(dot(N, uSunDir) * 4.));
     ao = mix(.42, 1., smoothstep(0., 46., y)) ;
-    if (uNight > 0.){ float on = step(1. - uTone.w * (st == 2. || st == 1. ? 1.1 : .8), fract(hw * 91.7 + seed * .37)); float floorOn = step(.86, hash12(vec2(i.y, seed))); on = max(on, floorOn * step(20., H)); on = mix(on, uTone.w * .9, far); vec3 c = mix(vec3(1., .62, .30), mix(vec3(1., .86, .66), vec3(.78, .90, 1.), step(.72, r2)), fract(hw * 17.3 + r1 * .4)); glow += win * on * c * (.55 + 1.6 * fract(hw * 5.7)) * uNight * (st == 3. ? .4 : 1.);
-      glow += alb * vec3(1., .62, .34) * exp(-y / 11.) * uNight * 2.2 + (y < 4.6 && st < 3. ? c * win * .9 * uNight : vec3(0)); if (top > 120. && st < 3.) glow += mix(vec3(1., .75, .5), vec3(.5, .7, 1.), step(.6, r3)) * smoothstep(top - 9., top - 1., vL.y) * .8 * uNight * step(.45, r1); }
+    if (uNight > 0.){ float on = step(1. - uTone.w * (st == 2. || st == 1. ? 1.1 : .8), fract(hw * 91.7 + seed * .37)); float floorOn = step(.86, hash12(vec2(i.y, seed))); on = max(on, floorOn * step(20., H)); on = mix(on, uTone.w * .9, far); vec3 c = mix(vec3(1., .62, .30), mix(vec3(1., .86, .66), vec3(.78, .90, 1.), step(.72, r2)), fract(hw * 17.3 + r1 * .4)); float nk = uNight * mix(uNight, 1., .3); glow += win * on * c * (.12 + 1.15 * pow(fract(hw * 5.7), 2.)) * nk * (st == 3. ? .4 : 1.);
+      glow += alb * vec3(1., .62, .34) * exp(-y / 13.) * nk * .42 + (y < 4.6 && st < 3. ? c * win * .7 * nk : vec3(0)); if (top > 120. && st < 3.) glow += mix(vec3(1., .75, .5), vec3(.5, .7, 1.), step(.6, r3)) * smoothstep(top - 9., top - 1., vL.y) * .5 * nk * step(.45, r1); }
   }
   alb *= mix(1., .62, uWet * (N.y > .5 ? 1. : .5)); float sh = terrainShadow(vL.xz) * cloudShadow(vW) * cityShadow(vL, N), nl = saturate(dot(N, uSunDir));
   vec3 amb = (N.y > .5 ? ambientUp() : ambientSide() * .72 + ambientUp() * .14) * ao, bounce = N.y > .5 ? vec3(0) : sunAtAlt(0.) * max(uSunDir.y, 0.) * .07 * (1. - .5 * ao); vec3 E = sunAtAlt(top) * nl * sh + amb + bounce;
@@ -64,7 +64,8 @@ export class City {
   update(cam, detail = 5200) {
     this.admit(3); if (!this.chunks.length) return; const p = cam.position; this.carMat.uniforms.uPx.value = this.e.H / Math.tan(cam.fov * Math.PI / 360) / 2;
     for (const m of this.chunks) { const d = Math.hypot(m.position.x - p.x, p.y * .8, m.position.z - p.z) - 700, u = m.userData; m.geometry.setDrawRange(0, d < detail ? u.all : u.far); m.visible = d < 26000; }
-    const s = U.uSunDir.value; if (s.y < -.01) return; const f = this.f ||= new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0; f.normalize().multiplyScalar(1300).add(p); f.y = 0;
+    const s = U.uSunDir.value; if (s.y < -.01 && !this.dirty) return; const f = this.f ||= new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0; f.normalize().multiplyScalar(1300).add(p); f.y = 0;
+    if (s.y < -.01) { this.dirty = false; const r = this.e.r; r.setRenderTarget(this.rt); r.clear(true, true, false); return; }        // no sun: an empty map still has to exist
     if (this.dirty || f.distanceToSquared(this.at) > 260 * 260 || s.distanceToSquared(this.sunAt) > 2e-5) this.shadow(f, s);
   }
   shadow(f, s) {
