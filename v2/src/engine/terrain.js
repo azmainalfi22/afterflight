@@ -143,7 +143,7 @@ export class Terrain {
     };
     const S = WORLD / 4; for (const g of this.reg) if (g) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) go(g.x + (i - 2) * S, g.z + (j - 2) * S, S);
     this.material.uniforms.uMorph.value = Math.min(.95, (detail + 1.4143) / (2 * detail));   // a patch may only start to blend beyond its farthest finer neighbour
-    this.geo.instanceCount = k; this.inst.needsUpdate = true; this.nodes = k;
+    this.geo.instanceCount = k; this.inst.needsUpdate = true; this.nodes = k; this.plant(camera, fr);
   }
 
   // Trees place themselves on the GPU: a grid that follows the camera, planted
@@ -153,18 +153,33 @@ export class Terrain {
       // One mesh, two silhouettes: tiers of drooping boughs for the mountains, a loose crown for the city.
       const seg = detail ? 8 : 5, tiers = detail ? 5 : 2, P = [], Rn = [], I = []; const put = (t, r, a, k) => { P.push(Math.cos(a) * r, t, Math.sin(a) * r); const q = Math.sqrt(Math.max(.02, 1 - (2 * t - 1) ** 2)) * .52 * (.8 + .35 * k); Rn.push(Math.cos(a) * q, t * .62 + .1, Math.sin(a) * q); };
       for (let i = 0; i < tiers; i++) { const t0 = .1 + i / tiers * .86, t1 = Math.min(1, t0 + 1.55 / tiers), r = .30 * (1 - i / tiers * .82), v = P.length / 3; put(t1, 0, 0, .5); for (let j = 0; j < seg; j++) { const k = (j * 7 + i * 3) % 5 / 4; put(t0 - .035 * k, r * (.72 + .42 * k), (j + i * .5) / seg * 6.2832, k); } for (let j = 0; j < seg; j++) I.push(v, v + 1 + (j + 1) % seg, v + 1 + j); }
-      const g = new THREE.InstancedBufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRound', new THREE.Float32BufferAttribute(Rn, 3)); g.instanceCount = n * n;
+      const g = new THREE.InstancedBufferGeometry(); g.setIndex(I); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aRound', new THREE.Float32BufferAttribute(Rn, 3)); g.instanceCount = 0;
+      // The grid is cut into blocks of ten by ten; only blocks in view are sent to the GPU.
+      const B = 10, all = [], cell = new THREE.InstancedBufferAttribute(new Float32Array(n * n * 2), 2); cell.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aCell', cell);
+      for (let y = 0; y < n; y += B) for (let x = 0; x < n; x += B) { const c = new Float32Array(B * B * 2); for (let i = 0; i < B * B; i++) { c[i * 2] = x + i % B - n / 2; c[i * 2 + 1] = y + (i / B | 0) - n / 2; } all.push({ c, x: x + B / 2 - n / 2, z: y + B / 2 - n / 2 }); }
       const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uGrid: { value: new THREE.Vector4(n, step, r0, r1) } },
-        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`in vec3 aRound; uniform vec4 uGrid; out vec3 vN, vW; out float vR, vY; void main(){ int n = int(uGrid.x); vec2 c = floor(uCamPos.xz / uGrid.y) + vec2(gl_InstanceID % n, gl_InstanceID / n) - uGrid.x * .5; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
-          gl_Position = vec4(2., 2., 2., 1.); vN = vec3(0); vW = vec3(0); vR = 0.; vY = 0.; if (d < uGrid.z || d > uGrid.w) return; vec3 q0 = vec3(xz.x, 0., xz.y); vec4 cp = projectionMatrix * viewMatrix * vec4(xz.x, max(0., uCamPos.y * .3), xz.y, 1.);
+        vertexShader: COMMON + HEIGHT + CITY + BIOME + /* glsl */`in vec3 aRound; in vec2 aCell; uniform vec4 uGrid; out vec3 vN, vW; out float vR, vY; void main(){ vec2 c = floor(uCamPos.xz / uGrid.y) + aCell; vec2 h2 = hash22(mod(c, 4096.)), xz = (c + .5 + (h2 - .5) * .95) * uGrid.y; float d = length(vec3(xz.x, uCamPos.y, xz.y) - uCamPos);
+          gl_Position = vec4(2., 2., 2., 1.); vN = vec3(0); vW = vec3(0); vR = 0.; vY = 0.; if (d < uGrid.z || d > uGrid.w) return;
           float h = heightAt(xz); if (h < 5.) return; vec4 nt = textureLod(uNormalTex, regionUV(xz).xy, 0.); float ny = sqrt(max(0., 1. - pow(nt.x * 2. - 1., 2.) - pow(nt.y * 2. - 1., 2.))); float f = forestAt(xz, h, ny), r = hash12(mod(c, 4096.) + 7.3); if (f < r * .9 + .06) return;
-          vec3 rg = regionUV(xz); float town = rg.z >= 0. ? uReg[int(rg.z)].z : 0., q = hash12(mod(c, 4096.) + 3.1), s = mix(13. + 15. * q * q + 6. * f, 6.5 + 5. * q, town) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * sqrt(uGrid.y / 13.); float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = mix(position, aRound, town); p.xz = R * p.xz * (.85 + .4 * r); vec3 w = vec3(xz.x, h - .6, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
+          vec3 rg = regionUV(xz); float town = rg.z >= 0. ? uReg[int(rg.z)].z : 0., q = hash12(mod(c, 4096.) + 3.1), s = mix(13. + 15. * q * q + 6. * f, 6.5 + 5. * q, town) * (1. - smoothstep(uGrid.w * .82, uGrid.w, d)) * (1. - smoothstep(3000., 3800., uCamPos.y - h)) * sqrt(uGrid.y / 13.); float a = r * 6.283; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); vec3 p = mix(position, aRound, town); p.xz = R * p.xz * (.85 + .4 * r); vec3 w = vec3(xz.x, h - .6, xz.y) + p * s; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K;
           vN = normalize(vec3(p.x, .28 + (p.y - .5) * town, p.z) + 1e-4); vW = w; vR = hash12(mod(c, 4096.) + 1.7) + town * 2.; vY = mix(position.y, smoothstep(.0, .28, length(position.xz)) * .75 + position.y * .25, .5); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
         fragmentShader: COMMON + ATMO + HEIGHT + CLOUD_SHADOW + /* glsl */`in vec3 vN, vW; in float vR, vY; out vec4 o; uniform float uWet; void main(){ vec3 N = normalize(vN), L = uSunDir, V = normalize(uCamPos - vW); bool town = vR > 1.5; float k = fract(vR); vec3 alb = (town ? mix(vec3(.026, .044, .012), vec3(.072, .088, .026), k) : mix(vec3(.013, .026, .012), vec3(.034, .050, .019), k)) * mix(.35, 1.25, vY) * mix(1., .7, uWet); float sh = terrainShadow(vW.xz) * cloudShadow(vW);
           float nl = saturate(dot(N, L) * .75 + .25); vec3 sun = sunAtAlt(vW.y) * sh; vec3 c = alb / PI * (sun * nl + ambientUp() * mix(.25, 1., vY)); c += alb * sun * pow(saturate(dot(V, -L)), 3.) * vY * .25; o = vec4(c, 1.); }` });
-      mat.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; this.scene.add(mesh); return mesh;
+      mat.side = THREE.DoubleSide; const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.userData = { all, cell, step, r0, r1, half: (B / 2 + .5) * step }; this.scene.add(mesh); return mesh;
     };
-    this.trees = [make(150, 9.5, 0, 700, 1), make(230, 15, 680, 1700, 0)];
+    this.trees = [make(150, 9.5, 0, 700, 1), make(230, 15, 680, 1700, 0)]; this.setTrees(this.level);
   }
-  setTrees(level) { this.trees[0].visible = level > 0; this.trees[1].visible = level > 1; }
+  plant(camera, fr) {
+    const p = camera.position, box = this.box;
+    for (const m of this.trees) {
+      if (!m.visible) continue; const { all, cell, step, r0, r1, half } = m.userData, ox = Math.floor(p.x / step), oz = Math.floor(p.z / step), a = cell.array, reach = half * 1.42; let k = 0;
+      if (p.y < 6500) for (const b of all) {
+        const x = (ox + b.x) * step, z = (oz + b.z) * step, d = Math.hypot(x - p.x, z - p.z); if (d - reach > r1 || d + reach < r0) continue;
+        const h = this.height(x, z); if (p.y - h > 3900 + half * 3 || h < -half * 3) continue; box.min.set(x - half, h - half * 3, z - half); box.max.set(x + half, h + half * 3 + 40, z + half); if (!fr.intersectsBox(box)) continue;
+        a.set(b.c, k); k += b.c.length;
+      }
+      m.geometry.instanceCount = k / 2; if (k) { cell.clearUpdateRanges(); cell.addUpdateRange(0, k); cell.needsUpdate = true; }
+    }
+  }
+  setTrees(level = 2) { this.level = level; if (!this.trees) return; this.trees[0].visible = level > 0; this.trees[1].visible = level > 1; }
 }

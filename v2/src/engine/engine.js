@@ -7,10 +7,10 @@ import { Ocean } from './ocean.js';
 import { Terrain } from './terrain.js';
 
 export const QUALITY = {
-  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000 },
-  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000 },
-  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000 },
-  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000 },
+  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, sea: 160 },
+  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, sea: 220 },
+  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, sea: 300 },
+  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, sea: 300 },
 };
 
 const RAY = 'uniform vec3 uRay[4]; vec3 rayAt(vec2 u){ return mix(mix(uRay[0], uRay[1], u.x), mix(uRay[2], uRay[3], u.x), u.y); }\n';
@@ -26,7 +26,7 @@ export class Engine {
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.scene.add(this.sun, this.sun.target); Object.assign(this.sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 120 }); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .02;
     this.sunIn = new THREE.DirectionalLight(0xffffff, 1); this.sunIn.castShadow = true; Object.assign(this.sunIn.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: .1, far: 12 }); this.sunIn.shadow.mapSize.setScalar(1024); this.sunIn.shadow.bias = -.0006; this.sunIn.shadow.normalBias = .004; this.overlay.add(this.sunIn, this.sunIn.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0); this.scene.add(this.hemi);
-    this.atmo = new Atmosphere(r); this.clouds = new Clouds(r); this.ocean = new Ocean(r, this.q.fft); this.terrain = new Terrain(r, this.scene); this.scene.add(this.ocean.mesh);
+    this.atmo = new Atmosphere(r); this.clouds = new Clouds(r); this.ocean = new Ocean(r, this.q.fft, this.q.sea); this.terrain = new Terrain(r, this.scene); this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.scene.add(this.ocean.mesh);
     this.pmrem = new THREE.PMREMGenerator(r); this.prevVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.frame = 0;
     this.look = { exposure: 1, contrast: 1.08, sat: 1.12, tint: new THREE.Color(1, 1, 1), lift: new THREE.Color(0, 0, 0), bloom: .06, rays: .5, vignette: .22 };
     this.rays = [0, 1, 2, 3].map(() => new THREE.Vector3());
@@ -73,7 +73,7 @@ export class Engine {
         if (uSunV > 0.){ vec2 a = vec2(uRes.x / uRes.y, 1.); vec3 f = vec3(0); for (int i = 0; i < 5; i++){ float t = -.35 + float(i) * .42; vec2 p = .5 + (.5 - uSun) * t; float r = .025 + .05 * fract(float(i) * .618); float d = length((vUv - p) * a) / r; f += smoothstep(1., .82, d) * (.35 + .65 * smoothstep(.4, 1., d)) * mix(vec3(.4, .7, 1.), vec3(1., .55, .3), fract(float(i) * .37)); } c += f * uSunV * .035 / max(texelFetch(uLum, ivec2(0), 0).r, .02) * texelFetch(uLum, ivec2(0), 0).r; }
         float L = texelFetch(uLum, ivec2(0), 0).r, ex = uLook.x * .19 / pow(clamp(L, uEV.x, uEV.y), .82); c *= ex * uTint; c += uLift;
         float vg = dot(cc * vec2(1., .9), cc); c *= 1. - vg * uLook.w * 2.2; c = agx(c);
-        if (uFxP.z > 0.){ float g = dot(c, vec3(.3, .6, .1)); c = mix(c, vec3(g) * .8, uFxP.z); c *= 1. - smoothstep(.05, .42 - uFxP.z * .2, vg) * uFxP.z; }
+        if (uFxP.z > 0.){ float g = dot(c, vec3(.3, .6, .1)), k = uFxP.z; c = mix(c, vec3(g) * .85, k * .5); c *= 1. - smoothstep(.12, .50 - k * .16, vg) * k * .85; }   // hard turns: colour thins and the rim closes in, but the city stays visible
         c = mix(c, uHurt, smoothstep(.06, .5, vg) * uFxP.y); c = pow(c, vec3(1. / 2.2)); c += (hash12(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * .012; o = vec4(c, 1.); }`,
       { uT: { value: null }, uHeat: { value: null }, uHeatK: { value: 0 }, uBloom: { value: null }, uLum: { value: null }, uDepth: S.uDepth, uNF: S.uNF, uRes: S.uRes, uRay: S.uRay, uSun: this.pRays.u.uSun, uLook: { value: new THREE.Vector4() }, uFxP: { value: new THREE.Vector4(.0045, 0, 0, 1) }, uTint: { value: new THREE.Color() }, uLift: { value: new THREE.Color(0, 0, 0) }, uHurt: { value: new THREE.Color(.35, .01, .0) }, uPrevVP: { value: new THREE.Matrix4() }, uBloomK: { value: .06 }, uMB: { value: 8 }, uSunV: { value: 0 }, uRainK: { value: 0 }, uAttach: { value: 60 }, uEV: { value: new THREE.Vector2(.02, 60) } });
     this.pFxaa = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o; float l(vec3 c){ return dot(c, vec3(.3, .59, .11)); } void main(){ vec3 M = texture(uT, vUv).rgb, a = texture(uT, vUv + vec2(-.5, -.5) * uPx).rgb, b = texture(uT, vUv + vec2(.5, -.5) * uPx).rgb, c = texture(uT, vUv + vec2(-.5, .5) * uPx).rgb, d = texture(uT, vUv + vec2(.5, .5) * uPx).rgb; float A = l(a), B = l(b), C = l(c), D = l(d), m = l(M), mn = min(m, min(min(A, B), min(C, D))), mx = max(m, max(max(A, B), max(C, D)));
