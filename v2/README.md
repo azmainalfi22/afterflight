@@ -4,6 +4,13 @@ Fly the SB-3D through one connected world and save four real cities: Sydney, Mel
 
 Runs in a desktop browser with WebGL 2. Nothing to install.
 
+## What you can do
+
+- **Campaign**: nine missions in one flight around the world, from drones over Sydney Harbour to the core of Obsidian.
+- **Free roam**: fly anywhere, low between the towers if you dare. Cities come under attack at real places. Get there in time or lose them.
+- **Hangar**: six jets with their own speed, strength, weapons and handling, and upgrades you buy with what you earn.
+- **Three levels of enemy**: easy, normal and hard, in the settings.
+
 - Play: https://azmainalfi22.github.io/space-blaster-3d/v2/
 - The original game: https://azmainalfi22.github.io/space-blaster-3d/
 
@@ -66,6 +73,8 @@ node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 3
 ```
 
 The second one starts the real page and lets a simple test pilot fly the first mission.
+
+`test/game` also has `campaign`, `controls`, `dogfight`, `weapons`, `roam` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 
 ## Credits
 
