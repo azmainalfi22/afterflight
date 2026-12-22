@@ -165,7 +165,8 @@ def inside(poly, x, y):
     return r
 
 class Part:
-    def __init__(s, name, m, node='body', mir=False, mat='skin', proj='none', smooth=38, dens=1., tag=None, inside=False):
+    def __init__(s, name, m, node='body', mir=False, mat='skin', proj='none', smooth=38, dens=1., tag=None, inside=False, inst=None):
+        s.inst = inst                                         # more copies: [(node, 3x3 turn about the origin)]
         s.inside = inside                                     # rooms and tubs are seen from within
         s.name, s.node, s.mir, s.mat, s.proj, s.smooth, s.dens, s.tag = name, node, mir, mat, proj, smooth, dens, tag or name; s.ob = to_obj(name, m); s.uv = m[2] is not None
 
@@ -253,7 +254,7 @@ class Model:
     def store(s):
         """Keep the packed and baked state, so paint can be redone without rebuilding."""
         import pickle
-        meta = lambda L: [(p.name, p.node, p.mir, p.mat, p.proj, p.tag) for p in L]; f = os.path.join(WORK, s.name); bpy.ops.wm.save_as_mainfile(filepath=f + '.state.blend'); pickle.dump(dict(size=s.size, nodes=s.nodes, ppm=s.ppm, sk=(s.sk[0].name, meta(s.sk[1])), other={k: (o.name, meta(L)) for k, (o, L) in s.other.items()}, data=s.data, P=s.P, N=s.N, I=s.I, ao=s.ao), open(f + '.pkl', 'wb'), 4); log('state kept')
+        meta = lambda L: [(p.name, p.node, p.mir, p.mat, p.proj, p.tag, getattr(p, 'inst', None)) for p in L]; f = os.path.join(WORK, s.name); bpy.ops.wm.save_as_mainfile(filepath=f + '.state.blend'); pickle.dump(dict(size=s.size, nodes=s.nodes, ppm=s.ppm, sk=(s.sk[0].name, meta(s.sk[1])), other={k: (o.name, meta(L)) for k, (o, L) in s.other.items()}, data=s.data, P=s.P, N=s.N, I=s.I, ao=s.ao), open(f + '.pkl', 'wb'), 4); log('state kept')
     @classmethod
     def load(c, name):
         import pickle
@@ -261,7 +262,7 @@ class Model:
         class Meta: pass
         def back(t):
             L = []
-            for m in t[1]: p = Meta(); p.name, p.node, p.mir, p.mat, p.proj, p.tag = m; L.append(p)
+            for m in t[1]: p = Meta(); p.name, p.node, p.mir, p.mat, p.proj, p.tag, p.inst = m; L.append(p)
             return bpy.data.objects[t[0]], L
         for k in ('size', 'nodes', 'ppm', 'data', 'P', 'N', 'I', 'ao'): setattr(s, k, d[k])
         s.mask = s.I >= 0; s.sk = back(d['sk']); s.other = {k: back(v) for k, v in d['other'].items()}; s.parts = s.sk[1] + [p for v in s.other.values() for p in v[1]]; log('state loaded'); return s
@@ -344,6 +345,7 @@ class Model:
                 if not len(t): continue
                 ps, nn, uv = d['pos'][t], d['nrm'][t], d['uv'][t]; mirn = p.node in s.nodes and s.nodes[p.node]['mir']
                 sides = [(1, '_r'), (-1, '_l')] if p.mir else [(1, '_r' if mirn else '')]
+                for nm, R in getattr(p, 'inst', None) or []: nodes[nm]['prim'].setdefault(mat, []).append(((ps @ R.T).astype(np.float32), (nn @ R.T).astype(np.float32), uv))
                 for f, sd in sides:
                     nm = p.node + (sd if mirn else ''); o = slice(None) if f == 1 else [0, 2, 1]; nodes[nm]['prim'].setdefault(mat, []).append(((ps * [f, 1, 1])[:, o], (nn * [f, 1, 1])[:, o], uv[:, o]))
         root = g.node(s.name); ix = {}
@@ -389,10 +391,25 @@ def mark_sharp(me, ang, pid):
     for e in bm.edges: e.smooth = not (len(e.link_faces) == 2 and e.calc_face_angle(0) > L[pid[e.link_faces[0].index]])
     bm.to_mesh(me); bm.free()
 def mirrored_copy(sk):
-    """The left half, only there to cast shadow while baking."""
-    ob, parts = sk; me = ob.data.copy(); o = bpy.data.objects.new('mir', me); bpy.context.scene.collection.objects.link(o); mir = np.array([p.mir for p in parts]); bm = bmesh.new(); bm.from_mesh(me); l = bm.faces.layers.int['pid']; bmesh.ops.delete(bm, geom=[f for f in bm.faces if not mir[f[l]]], context='FACES')
-    for v in bm.verts: v.co.x *= -1
-    bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); return o
+    """The left half and all repeated parts: they cast shadow while baking and complete the previews."""
+    ob, parts = sk; me0 = ob.data; pid = np.empty(len(me0.polygons), np.int32); me0.attributes['pid'].data.foreach_get('value', pid); co = np.array([v.co[:] for v in me0.vertices]).reshape(-1, 3); uv = me0.uv_layers[0].data if me0.uv_layers else None; V, F, U, o = [], [], [], 0; by = {}
+    for f in me0.polygons: by.setdefault(int(pid[f.index]), []).append(f)
+    def put(k, R, flip):
+        nonlocal o
+        use = {}; W = []
+        for f in by.get(k, []):
+            q = []
+            for v in f.vertices:
+                if v not in use: use[v] = len(W); W.append(co[v] @ R.T)
+                q.append(use[v] + o)
+            u = [tuple(uv[i].uv) for i in f.loop_indices] if uv else []; F.append(q[::-1] if flip else q); U.append(u[::-1] if flip else u)
+        V.extend(W); o += len(W)
+    for k, p in enumerate(parts):
+        if p.mir: put(k, np.diag([-1., 1, 1]), True)
+        for _, R in getattr(p, 'inst', None) or []: put(k, np.array(R), False)
+    r = to_obj('mir', (np.array(V) if V else np.zeros((3, 3)), F, U if uv and F else None)); r.data.polygons.foreach_set('use_smooth', [True] * len(r.data.polygons)); mark_sharp(r.data, np.array([25.]), np.zeros(len(r.data.polygons), int))
+    for m in me0.materials: r.data.materials.append(m)
+    return r
 def unwrap(p):
     me = p.ob.data; done = p.uv and me.uv_layers
     if done and p.mat != 'skin': return
