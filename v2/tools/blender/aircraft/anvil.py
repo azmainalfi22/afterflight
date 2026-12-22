@@ -23,7 +23,7 @@ def build():
     for i, (y, z, s) in enumerate(((3.5, 2.62, 1), (-9.5, 1.95, 1), (-8.5, -1.95, -1))): A(f'tur{i}', B(move(revolve([(.85, -.3), (.85, .25), (.6, .55), (0, .6)], 10, 'z'), (0, y, z), rotm(0 if s > 0 else math.pi, 0, 0)), .03), smooth=25); A(f'gun{i}', merge(*[tube([(d_, y, z + s * .32), (d_, y - 2.2 * (1 if i else -1), z + s * .5)], [.09, .06], 6) for d_ in (-.2, .2)]), tag='bare')
     for i, y in enumerate(np.linspace(6.5, -7.5, 8)): x = float(np.interp(-y, [-5.0, .6, 6.2], [8.4, 15, 21.6])) if y < 5 else 8.4 * (9.5 - y) / 4.5; A(f'lt{i}', box((max(4, x - .25), y - .2, float(np.interp(x, [3, 21], [.05, .45])) + float(np.interp(x, [3, 8, 15, 22], [.42, .36, .24, .14]))), (.7, .10, .05), (0, 0, -.70)), mir=True, tag='glow')
     for i in range(6): A(f'gl{i}', B(box((3.35, 3.4 - i * 1.15, 1.32 - i * .03), (.16, .8, .42), (0, -.9, 0)), .02), mir=True, tag='glow')
-    greeble(M, ('hull', 'wing', 'hump0', 'hump1'), 130, .95, 4, lambda x, y: y < 13, name='gb'); return M
+    greeble(M, ('hull', 'wing', 'hump0', 'hump1'), 150, .8, 4, lambda x, y: y < 13 and x < 14, name='gb', high=.22); return M
 def acc(S):
     t = S['top']; t.poly([(17.4, 0), (18.6, 0), (18.6, 12), (17.4, 12)], k='accent'); t.poly([(19.0, 0), (19.3, 0), (19.3, 12), (19.0, 12)], k='accent'); t.poly([(0, -11), (2.4, -7.6), (2.4, -6.6), (0, -10)], k='accent')
 def more(M, K, T):
