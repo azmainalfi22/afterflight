@@ -58,7 +58,7 @@ export class Game {
   refill(k = .5) { const p = this.player; if (k >= 1) { p.revive(); this.shield = this.shieldMax; } else p.hp = Math.min(p.max, p.hp + p.max * k); p.f.fuel = p.f.spec.fuel; p.gun.ammo = Math.max(p.gun.ammo > 1e6 ? 0 : p.gun.ammo, 0); p.gun.ammo = k >= 1 ? 1200 : Math.min(1200, p.gun.ammo + 600); p.gun.heat = 0; p.gun.jam = false; for (const r in this.racks) this.racks[r] = k >= 1 ? this.rackMax[r] : Math.min(this.rackMax[r], this.racks[r] + 3); p.flares = k >= 1 ? 14 + 2 * this.up.armour : Math.min(14 + 2 * this.up.armour, p.flares + 6); if (k >= 1) Object.assign(p.f.dmg, { engine: 1, wingL: 1, wingR: 1, tail: 1 }); }
   place(x, y, z, heading, v) { const p = this.player; const thin = p.f.thin; p.f.reset(x, y, z, heading, v); p.f.thin = thin; p.f.ctl.throttle = .82; p.prev.copy(p.pos); p.alive = true; p.falling = 0; p.gone = false; this.aim.copy(p.fwd); this.rig.snap = true; this.lastAx = this.input.s.aimX; this.lastAy = this.input.s.aimY; }
   checkpoint(quiet = false) {
-    const c = this.campaign, p = this.player, L = c.leg, N = this.nova; if (!quiet) this.refill(L.phases[c.p].id === 'leave' ? 1 : .35); this.save = { leg: c.i, phase: c.p, score: this.score, city: c.city ? { ...c.city, hp: Math.max(c.city.hp, 50) } : null, stats: { ...this.stats, feats: [...(this.stats.feats || [])] }, level: L.level, nova: Math.max(N.fill, .5), gifts: [...this.gifts] };
+    const c = this.campaign, p = this.player, L = c.leg, N = this.nova; if (!quiet) { this.refill(L.phases[c.p].id === 'leave' ? 1 : .35); if (this.gifts.has('navy')) this.navy = 1; } this.save = { leg: c.i, phase: c.p, score: this.score, city: c.city ? { ...c.city, hp: Math.max(c.city.hp, 50) } : null, stats: { ...this.stats, feats: [...(this.stats.feats || [])] }, level: L.level, nova: Math.max(N.fill, .5), gifts: [...this.gifts] };
     if (!quiet) { this.emit('checkpoint', { level: L.level, title: c.phase.title, leg: L.id, phase: c.p }); this.score_(L); }
   }
   score_(L) { this.mus(L.kind === 'transit' ? 'cruise' : L.id === 'obsidian' ? 'boss' : 'combat'); }
@@ -179,7 +179,11 @@ export class Game {
   controls(dt, sdt) {
     const S = this.input.s, p = this.player, f = p.f, c = f.ctl, cam = this.engine.camera; if (sdt <= 0) return; if (S.throttleSet >= 0) c.throttle = S.throttleSet; else c.throttle = clamp(c.throttle + S.throttle * dt * .55, 0, 1); const ax = S.aimX, ay = S.aimY;
     if (this.auto > 0) { this.auto -= dt; this.steerAuto(); this.lastAx = ax; this.lastAy = ay; this.trigger = this.blast = false; if (this.rig.cine && !this.rig.cine.hold && (S.fire || S.view || S.missile || S.blaster) && this.rig.cine.t > .5) { this.rig.cut(); this.auto = 0; this.rig.snap = true; S.view = false; } return; }
-    c.path = false; c.gLimit = 99; c.mode = S.direct ? 'stick' : 'aim'; c.pitch = S.pitch; c.roll = S.roll; c.yaw = S.yaw; c.burner = S.boost; c.brake = S.brake ? 1 : 0; c.override = S.brake && S.boost; this.trigger = S.fire; this.blast = S.blaster ?? (this.lock < 1 && !!this.input.held?.missile);
+    c.path = false; c.gLimit = 99; c.mode = S.direct ? 'stick' : 'aim'; c.pitch = S.pitch; c.roll = S.roll; c.yaw = S.yaw; c.burner = S.boost; c.brake = S.brake ? 1 : 0; c.override = S.brake && S.boost; this.trigger = S.fire;
+    // The flight computer looks after speed: in a hard turn it lights the burner, and when slow it pulls no harder than the engines can hold.
+    // Holding the brake hands all of it to the pilot: one very tight turn, paid for in speed.
+    if (!S.brake) { if (Math.abs(f.nz) > 3.2 && f.tas < 245 && c.throttle > .3) c.burner = true; if (!f.thin) { const ve = Math.sqrt(f.qbar * 1.633); if (ve < 235) c.gLimit = ve < 150 ? 3.2 : 3.2 + (ve - 150) * .062; } }
+    this.blast = S.blaster ?? (this.lock < 1 && !!this.input.held?.missile);
     if (S.direct) this.aim.copy(f.fwd); else if (S.device === 'mouse') {
       let mx = S.moveX, my = S.moveY; if (mx === undefined) { mx = ax - (this.lastAx ?? ax); my = ay - (this.lastAy ?? ay); const r = Math.hypot(ax, ay); if (r > .93) { const k = (r - .9) * 9 * dt; mx += ax / r * k; my += ay / r * k; } }
       const k = .46 * (cam.fov / 64); v1.set(0, 1, 0).applyQuaternion(cam.quaternion); v2.set(1, 0, 0).applyQuaternion(cam.quaternion); this.aim.applyQuaternion(q1.setFromAxisAngle(v1, -mx * k)).applyQuaternion(q1.setFromAxisAngle(v2, my * k)).normalize(); const lim = this.rig.view === 'cockpit' ? .60 : 1.25, off = this.aim.angleTo(f.fwd); if (off > lim) { v1.crossVectors(f.fwd, this.aim).normalize(); this.aim.copy(f.fwd).applyQuaternion(q1.setFromAxisAngle(v1, lim)); }
@@ -209,7 +213,7 @@ export class Game {
   step(dt) {
     this.tick++; this.time += dt; const U = this.units, w = this.world, p = this.player, f = p.f;
     for (let i = 0; i < U.length; i++) { const u = U[i]; u.prev.copy(u.pos); u.lastHit += dt; }
-    if (p.alive) { f.agl = p.pos.y - this.floor; this.ahead = (this.ahead || 0) + (this.nova.on > 0 ? 2.1 : 1); v1.copy(p.pos); q1.copy(p.quat); while (this.ahead >= 1) { this.ahead -= 1; f.step(dt, this.env); } f.pPos.copy(v1); f.pQuat.copy(q1); this.guns(dt); if ((this.tick % 6) === 0) this.seek(dt * 6); this.bumpWorld(dt); }
+    if (p.alive) { f.agl = p.pos.y - this.floor; this.ahead = (this.ahead || 0) + (this.nova.on > 0 ? 2.1 : 1); v1.copy(p.pos); q1.copy(p.quat); while (this.ahead >= 1) { this.ahead -= 1; f.step(dt, this.env); } f.pPos.copy(v1); f.pQuat.copy(q1); this.guns(dt); if ((this.tick % 6) === 0) this.circling(dt); this.seek(dt * 6); this.bumpWorld(dt); }
     for (let i = 0; i < U.length; i++) {
       const u = U[i]; if (u.player || u.gone) continue; const b = u.brain;
       if (u.alive) { if (b?.think && (this.tick + u.id) % 6 === 0) b.think(dt * 6); if (u.f && u.alive) { u.f.agl = u.pos.y; u.f.step(dt, null); } b?.act?.(dt); if (!u.k.ship && !u.k.ground && !u.rock && !u.boss && (this.tick + u.id) % 5 === 0 && u.pos.y < 3000 && !u.brain?.dive && u.pos.y < w.roof(u.pos.x, u.pos.z) + 1.5 && u !== this.wingman) { u.hp = 0; u.alive = false; this.fx.explosion(u.pos, 1.2); this.onKill(u, null, 'crash', u.pos); u.gone = true; } }
@@ -240,6 +244,11 @@ export class Game {
       const heat = T.heat >= .5 && !T.k.ship; this.pick = this.racks.dart > 0 && d < 4300 && heat || this.racks.lance <= 0 ? 'dart' : 'lance'; const M = MISSILES[this.pick], ok = !this.jam && this.racks[this.pick] > 0 && d < M.range && d > M.min * .6 && a < M.cone && (this.tick % 24 || !this.world.hit(p.pos, v1, null)); this.lock = clamp(this.lock + (ok ? dt / (M.lock * (1 - .14 * this.up.weapons)) : -dt * 2.2), 0, 1); tone = ok ? this.lock >= 1 ? 'locked' : 'seek' : '';
     } else this.lock = 0;
     if (tone !== this.lockTone) { if (this.lockTone) this.sound.tone(this.lockTone, false); if (tone) this.sound.tone(tone, true); if (tone === 'locked') this.sound.play('lock', { gain: .5 }); this.lockTone = tone; }
+  }
+  // Turning hard round something slow that never comes onto the nose: every new pilot does it, and nobody works out why. Say so.
+  circling(dt) {
+    const p = this.player; let near = null, d = 1500; for (const u of this.units) { if (u.team !== 1 || !u.alive || u.gone || u.f || u.k.small || u.rock) continue; const e = u.pos.distanceTo(p.pos); if (e < d) { d = e; near = u; } }
+    const on = near && Math.abs(p.f.nz) > 3 && v1.copy(near.pos).sub(p.pos).angleTo(p.fwd) > .8; this.ringT = Math.max(0, (this.ringT || 0) + (on ? dt : -dt * 1.5)); if (this.ringT > 6.5) { this.ringT = 0; this.extend = this.time + 3.6; this.chat('ring', 'HALE', ['You are circling it. Fly straight out for a few seconds, then turn back in.', 'Too close to turn onto it. Extend, then come around.'], 16); }
   }
   // The point of a unit worth aiming at: an open bay, a launcher, or simply its middle.
   weakOf(u, out) { out.copy(u.pos); if (u.k.small || u.f || u.parts.length < 3) return out; const p = this.player.pos; let best = 1e18; for (const q of u.parts) { if (q.immune || q.dead || q.name === 'hull' || q.name === 'wings') continue; u.point(q.x, q.y, q.z, v2); let d = v2.distanceToSquared(p) + 1; if (q.name[0] === 'b' && (u.kind === 'hive' || u.boss) || q.name === 'reactor' || q.name === 'core' || q.name === 'heart') d *= .02; if (d < best) { best = d; out.copy(v2); } } return out; }
