@@ -92,7 +92,7 @@ void main(){
     start = max(0., a0); end = a1;
     if (shell(y0, d, uCloudA.x, b0, b1)){ if (start >= b0 && start < b1) start = b1; else if (b0 > start) end = min(end, b0); }
   }
-  end = min(min(end, sd), 80000.);
+  end = min(min(end, sd), 80000. * max(1., y0 / 6500.));
   float cs = dot(d, uSunDir);
   float ph[3]; for (int i = 0; i < 3; i++){ float g = pow(.62, float(i)); ph[i] = mix(hg(cs, -.18 * g), hg(cs, .82 * g), .62) + .12 * hg(cs, .97 * g) * g; }
   vec3 ambT = ambientUp() / PI, ambS = ambientSide() / PI;

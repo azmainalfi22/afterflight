@@ -59,7 +59,8 @@ export class Ocean {
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: { ...U, uD: { value: this.maps.map(m => m.textures[0]) }, uS: { value: this.maps.map(m => m.textures[1]) }, uL: { value: LENGTHS }, uDeep: { value: new THREE.Color(.004, .022, .040) }, uFoam: { value: 1 }, uWakes: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
       vertexShader: COMMON + HEIGHT + /* glsl */`uniform sampler2D uD[3]; uniform float uL[3]; out vec3 vW; out vec2 vP; out float vDist;
-        void main(){ float r = position.y; vec2 xz = floor(uCamPos.xz / 4.) * 4. + position.xz; vP = xz; float cell = max(r * .0245, 1.); vec3 D = vec3(0);
+        void main(){ float grow = max(1., uCamPos.y / 6500.), r = position.y * grow; vec2 xz = floor(uCamPos.xz / 4.) * 4. + position.xz * grow;   // from high up the sea has to reach a farther horizon
+          vP = xz; float cell = max(r * .0245, 1.); vec3 D = vec3(0);
           D += textureLod(uD[0], xz / uL[0], max(0., log2(cell / uL[0] * 256.))).xyz * smoothstep(9000., 2500., r);
           D += textureLod(uD[1], xz / uL[1], max(0., log2(cell / uL[1] * 256.))).xyz * smoothstep(2200., 700., r);
           D += textureLod(uD[2], xz / uL[2], max(0., log2(cell / uL[2] * 256.))).xyz * smoothstep(420., 120., r);
