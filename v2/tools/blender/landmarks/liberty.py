@@ -58,7 +58,7 @@ def hollows(V, F):
     for _ in range(5): S = avg(S)
     c = ((S - V) * N).sum(1)[:, None]; c = (c + avg(c)) / 2; c = c / (np.percentile(np.abs(c), 85) + 1e-6); d = np.clip(-c, -1, 1.6); return np.where(d < 0, 1 + d * .52, 1 + d * .16) * np.where(d < 0, [.92, 1.02, .98], [1.04, 1.0, 1.0])
 
-def figure(tris=(12000, 3100)):
+def figure(tris=(10800, 2900)):
     """Carved once and kept in the temp folder: it only changes with this file."""
     p = os.path.join(tempfile.gettempdir(), f'liberty-{hash((os.path.getmtime(__file__), tris)) & 0xffffffff:x}.npz')
     if not os.path.exists(p): b = carve(body, (-7, -.3, -8.2), (7.6, 39.8, 7.6), .13, tris[0]); h = carve(head, (-3.8, 28.6, -2.8), (2.8, 35.2, 2.8), .055, tris[1]); np.savez(p, bv=b[0], bf=b[1], hv=h[0], hf=h[1])

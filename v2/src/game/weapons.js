@@ -21,7 +21,7 @@ export const MISSILES = {
   dart: { name: 'Dart', heat: true, boost: 255, burn: 2.7, drag: 1.05e-4, turn: 1.0e-3, g: 40, cone: .21, gimbal: 1.15, lock: .55, min: 280, range: 5200, life: 14, fuse: 7, blast: 15, damage: 115 },
   lance: { name: 'Lance', heat: false, boost: 205, burn: 4.8, drag: .82e-4, turn: .82e-3, g: 30, cone: .42, gimbal: .95, lock: 1.25, min: 700, range: 15000, life: 26, fuse: 9, blast: 17, damage: 150 },
   sting: { name: 'Sting', heat: true, boost: 195, burn: 2.6, drag: 1.3e-4, turn: .5e-3, g: 20, lag: .19, cone: .16, gimbal: .9, lock: 1.5, min: 500, range: 4200, life: 11, fuse: 5, blast: 12, damage: 38 },
-  spike: { name: 'Spike', heat: false, boost: 160, burn: 6, drag: .95e-4, turn: .5e-3, g: 17, lag: .4, cone: 1.6, gimbal: 1.2, lock: 3, min: 900, range: 11000, life: 22, fuse: 6, blast: 13, damage: 42, guided: true },
+  spike: { name: 'Spike', heat: false, boost: 160, burn: 6, drag: .95e-4, turn: .48e-3, g: 16, lag: .43, cone: 1.6, gimbal: 1.2, lock: 3, min: 900, range: 11000, life: 22, fuse: 6, blast: 13, damage: 42, guided: true },
 };
 
 // Where to point a gun so its shells meet the target. dir comes back as a unit vector; returns the time of flight, or -1.

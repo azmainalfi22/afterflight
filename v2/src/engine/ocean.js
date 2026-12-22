@@ -24,7 +24,7 @@ function spectrum(N, L, kMin, kMax, wind, dir, seed) {
 }
 
 export class Ocean {
-  constructor(renderer, N = 256) {
+  constructor(renderer, N = 256, seg = 300) {
     this.r = renderer; this.N = N; const F = { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.a = rt(N * NC, N, { ...F, count: 2 }); this.b = rt(N * NC, N, { ...F, count: 2 });
     for (const t of [this.a, this.b]) for (const x of t.textures) { x.type = THREE.FloatType; x.minFilter = x.magFilter = THREE.NearestFilter; }
@@ -51,7 +51,7 @@ export class Ocean {
         vec2 s = vec2(b.x/(1.+max(-.6,xx)), b.y/(1.+max(-.6,zz))); float J = (1.+xx)*(1.+zz) - xz*xz; o0 = vec4(D, J); o1 = vec4(s, dot(s, s), J); }`,
       { uA: { value: null }, uB: { value: null }, uN: { value: N }, uC: { value: 0 }, uChop: { value: 1.15 } });
 
-    const rings = [], seg = 300; for (let r = 3; r < 170000; r *= 1.0245) rings.push(r); rings.push(170000);
+    const rings = [], step = 7.35 / seg; for (let r = 3; r < 170000; r *= 1 + step) rings.push(r); rings.push(170000);
     const pos = [0, 0, 0], idx = []; for (const r of rings) for (let i = 0; i < seg; i++) { const a = i / seg * 6.2831853; pos.push(Math.cos(a) * r, r, Math.sin(a) * r); }
     for (let i = 0; i < seg; i++) idx.push(0, 1 + (i + 1) % seg, 1 + i);
     for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < seg; i++) { const a = 1 + k * seg + i, b = 1 + k * seg + (i + 1) % seg; idx.push(a, b, a + seg, b, b + seg, a + seg); }
@@ -60,7 +60,7 @@ export class Ocean {
       glslVersion: THREE.GLSL3, uniforms: { ...U, uD: { value: this.maps.map(m => m.textures[0]) }, uS: { value: this.maps.map(m => m.textures[1]) }, uL: { value: LENGTHS }, uDeep: { value: new THREE.Color(.004, .022, .040) }, uFoam: { value: 1 }, uWakes: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
       vertexShader: COMMON + HEIGHT + /* glsl */`uniform sampler2D uD[3]; uniform float uL[3]; out vec3 vW; out vec2 vP; out float vDist;
         void main(){ float grow = max(1., uCamPos.y / 6500.), r = position.y * grow; vec2 xz = floor(uCamPos.xz / 4.) * 4. + position.xz * grow;   // from high up the sea has to reach a farther horizon
-          vP = xz; float cell = max(r * .0245, 1.); vec3 D = vec3(0);
+          vP = xz; float cell = max(r * ${step.toFixed(5)}, 1.); vec3 D = vec3(0);
           D += textureLod(uD[0], xz / uL[0], max(0., log2(cell / uL[0] * 256.))).xyz * smoothstep(9000., 2500., r);
           D += textureLod(uD[1], xz / uL[1], max(0., log2(cell / uL[1] * 256.))).xyz * smoothstep(2200., 700., r);
           D += textureLod(uD[2], xz / uL[2], max(0., log2(cell / uL[2] * 256.))).xyz * smoothstep(420., 120., r);
