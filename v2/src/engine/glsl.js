@@ -121,7 +121,7 @@ vec4 cityMap(vec2 xz){                     // a = how far inside the mapped area
   return k > 0. ? vec4(texture(uCityMap, u).rgb, k) : vec4(0);
 }
 float cityShadow(vec3 p, vec3 n){
-  if (uCityOn <= 0.) return 1.; vec4 q = uCityVP * vec4(p + n * 1.6, 1.); vec3 c = q.xyz * .5 + .5; vec2 e = abs(q.xy); float k = smoothstep(.98, .86, max(e.x, e.y)); if (k <= 0. || c.z >= 1.) return 1.;
+  if (uCityOn <= 0. || uSunDir.y < 0.) return 1.; vec4 q = uCityVP * vec4(p + n * 1.6, 1.); vec3 c = q.xyz * .5 + .5; vec2 e = abs(q.xy); float k = smoothstep(.98, .86, max(e.x, e.y)); if (k <= 0. || c.z >= 1.) return 1.;
   vec2 t = 1. / vec2(textureSize(uCityDepth, 0)); float s = 0.; c.z -= .0006;
   s += texture(uCityDepth, vec3(c.xy + t * vec2(-.8, -.3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.3, -.8), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.8, .3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(-.3, .8), c.z));
   return mix(1., s * .25, k);

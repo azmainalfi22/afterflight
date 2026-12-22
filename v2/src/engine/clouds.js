@@ -8,22 +8,22 @@ uniform vec4 uCloudA;                     // base, top (m), coverage, extinction
 uniform vec4 uCloudB;                     // weather, shape, detail tile (m), towering 0..1
 uniform vec2 uWind; uniform vec4 uFog;   // fog bank: a point on its edge, the way it thins, strength
 float altitude(vec3 p){ vec2 d = p.xz - uCamPos.xz; return p.y + dot(d, d) * EARTH_K; }
-vec2 weatherAt(vec2 xz){
+vec3 weatherAt(vec2 xz){
   vec2 q = (xz + uWind * .6) / uCloudB.x; vec4 w = texture(uWeather, q), v = texture(uWeather, q * .37 + .31);
   float f = ((w.r * .62 + v.b * .38) - .5) * 1.9 + .5;
   float cov = uCloudA.z; if (uFog.w > 0.){ float s = dot(xz - uFog.xy, vec2(cos(uFog.z), sin(uFog.z))); cov = mix(cov, 1.1 - smoothstep(-3200., 5200., s + (v.g - .5) * 5200.) * 1.25, uFog.w); }
   float c = saturate(remap(f, 1. - cov, 1. - cov + .50, 0., 1.));
-  return vec2(c, mix(.30, 1., saturate(c * .55 + uCloudB.w * .5 + (v.g + w.g - 1.) * .9 - .12)));
+  return vec3(c, mix(.30, 1., saturate(c * .55 + uCloudB.w * .5 + (v.g + w.g - 1.) * .9 - .12)), v.r * .75 + w.b * .5);
 }
-float cloudBase(vec3 p, float alt, vec2 w, out float h){
-  h = (alt - uCloudA.x) / ((uCloudA.y - uCloudA.x) * w.y); if (h <= 0. || h >= 1. || w.x <= .001) return 0.;
+float cloudBase(vec3 p, float alt, vec3 w, out float h){
+  h = (alt - uCloudA.x - (uCloudA.y - uCloudA.x) * .09 * w.z) / ((uCloudA.y - uCloudA.x) * w.y); if (h <= 0. || h >= 1. || w.x <= .001) return 0.;
   vec3 q = (p + vec3(uWind.x, 0., uWind.y) + vec3(h * h * 260., 0., 0.)) / uCloudB.y; q.y = alt / uCloudB.y;
   vec4 n = texture(uShape, q);
   float f = n.g * .625 + n.b * .25 + n.a * .125, b = saturate(remap(n.r, -(1. - f), 1., 0., 1.));
   float g = smoothstep(0., .07, h) * mix(1. - smoothstep(.30, 1., h), 1. - pow(h, 3.), w.x * .8);
   return saturate(remap(b * g, 1. - w.x * .92, 1., 0., 1.)) * mix(.55, 1., w.x);
 }
-float cloudDensity(vec3 p, float alt, vec2 w, float b, float h, float fade){
+float cloudDensity(vec3 p, float alt, vec3 w, float b, float h, float fade){
   vec3 q = (p + vec3(uWind.x * 1.4, uTime * -2.5, uWind.y * 1.4)) / uCloudB.z;
   vec3 n = texture(uDetail, q).rgb; float f = n.r * .625 + n.g * .25 + n.b * .125;
   float m = mix(f, 1. - f, saturate(h * 8.)) * .38 * fade;
@@ -49,7 +49,7 @@ export class Clouds {
     this.pShadow = new Pass(CLOUD_SHADOW + DENSITY + /* glsl */`out vec4 o; void main(){
       vec2 g = uCloudShadowP.xy + (vUv - .5) * uCloudShadowP.z; vec3 s = vec3(uSunDir.x, max(uSunDir.y, .06), uSunDir.z); float od = 0.;
       float t0 = uCloudA.x / s.y, t1 = uCloudA.y / s.y, dt = (t1 - t0) / 10.;
-      for (int i = 0; i < 10; i++){ vec3 p = vec3(g.x, 0., g.y) + s * (t0 + (float(i) + .5) * dt); float h; vec2 w = weatherAt(p.xz); od += cloudBase(p, p.y, w, h) * (uCloudA.y - uCloudA.x) / 10.; }
+      for (int i = 0; i < 10; i++){ vec3 p = vec3(g.x, 0., g.y) + s * (t0 + (float(i) + .5) * dt); float h; vec3 w = weatherAt(p.xz); od += cloudBase(p, p.y, w, h) * (uCloudA.y - uCloudA.x) / 10.; }
       o = vec4(exp(-od * uCloudA.w * .55) , 0, 0, 1); }`, this.u);
     this.resolution = [0, 0]; this.frame = 0;
     this.make(48);
@@ -77,7 +77,7 @@ bool shell(float y0, vec3 d, float H, out float a, out float b){
 }
 float sunOD(vec3 p, float jit){
   float od = 0., t = 0., ds = clamp((uCloudA.y - uCloudA.x) * .022, 9., 55.);
-  for (int i = 0; i < 6; i++){ float s = ds * (i == 0 ? .4 + jit : 1.); t += s; vec3 q = p + uSunDir * t; float al = altitude(q), h; vec2 w = weatherAt(q.xz); float b = cloudBase(q, al, w, h);
+  for (int i = 0; i < 6; i++){ float s = ds * (i == 0 ? .4 + jit : 1.); t += s; vec3 q = p + uSunDir * t; float al = altitude(q), h; vec3 w = weatherAt(q.xz); float b = cloudBase(q, al, w, h);
     if (b > 0. && i < 3) b = cloudDensity(q, al, w, b, h, .8); od += b * s; ds *= 1.95; }
   return od * uCloudA.w;
 }
@@ -101,11 +101,11 @@ void main(){
     // same fraction of a step and the frames average to a smooth integral, without bands.
     float t0 = clamp((uCloudA.y - uCloudA.x) * .55, 90., 1500.), g = max(pow((end + t0) / (start + t0), 1. / float(STEPS)) - 1., .012), t = start + (start + t0) * g * jit, ds;
     for (int i = 0; i < STEPS + 2 && T > .012; i++, t += ds){
-      ds = (t + t0) * g; if (t >= end) break; vec3 p = uCamPos + d * t; float al = altitude(p), h; vec2 w = weatherAt(p.xz); float b = w.x > .001 ? cloudBase(p, al, w, h) : 0.; if (b <= 0.) continue;
+      ds = (t + t0) * g; if (t >= end) break; vec3 p = uCamPos + d * t; float al = altitude(p), h; vec3 w = weatherAt(p.xz); float b = w.x > .001 ? cloudBase(p, al, w, h) : 0.; if (b <= 0.) continue;
       float dn = cloudDensity(p, al, w, b, h, 1. - smoothstep(9000., 32000., t) * .55);
       if (dn > .002){
         float od = sunOD(p, jit), sig = dn * uCloudA.w; vec3 sun = sunAtAlt(al), S = vec3(0); float A = 1., B = 1.;
-        for (int j = 0; j < 3; j++){ S += sun * A * ph[j] * exp(-od * B); A *= .58; B *= .34; }
+        for (int j = 0; j < 3; j++){ S += sun * A * ph[j] * exp(-od * B); A *= .62; B *= .30; } S += sun * .012 * exp(-od * .022);
         S *= 1. - .55 * exp(-dn * 9. - od * .6) * (1. - .7 * saturate(cs));
         float up = cloudBase(p + vec3(0., 260., 0.), al + 260., w, B) * 1.0; S += mix(ambS * .42, ambT * 1.1, saturate(h * .9 + .1)) * (.30 + .70 * h) * mix(1.15, .38, saturate(up * 1.6)) * mix(1.1, .6, saturate(dn));
         if (uFlash.w > 0.){ vec3 q = p - uFlash.xyz; S += vec3(.72, .8, 1.) * uFlash.w * exp(-dot(q, q) / 7.0e6); }
@@ -120,7 +120,7 @@ void main(){
   if (wsum > 0.){ vec4 ap = aerial(vUv, md * .001); L = L * ap.a + ap.rgb * (1. - T); }
   // High ice cloud: one sheet, far above the fight.
   if (uCirrus > 0. && T > .01 && sd > 5e7){ float c0, c1; if (shell(y0, d, 9800., c0, c1)){ float tc = y0 < 9800. ? c1 : c0; if (tc > 0. && tc < 260000.){
-    vec2 q = (uCamPos + d * tc).xz + uWind * 2.; q *= .001; vec2 wv = texture(uNoise2D, q / 71.).rg - .5; float patchy = texture(uNoise2D, q / 190. + .2).r; q += wv * 13.; float n1 = texture(uNoise2D, vec2(q.x / 52., q.y / 19.)).r, n2 = texture(uNoise2D, vec2(q.x / 21., q.y / 6.5) + n1 * .2).r, n3 = texture(uNoise2D, vec2(q.x / 7., q.y / 2.3) + n2 * .3).g;
+    vec2 q = (uCamPos + d * tc).xz + uWind * 2.; q *= .001; vec2 wv = texture(uNoise2D, q / 71.).rg - .5; float patchy = texture(uNoise2D, q / 190. + .2).r; q += wv * 7.; float n1 = texture(uNoise2D, vec2(q.x / 52., q.y / 19.)).r, n2 = texture(uNoise2D, vec2(q.x / 21., q.y / 6.5) + n1 * .2).r, n3 = texture(uNoise2D, vec2(q.x / 7., q.y / 2.3) + n2 * .3).g;
     float ci = smoothstep(.46, .92, n1 * .42 + n2 * .34 + n3 * .24 + (patchy - .5) * .75) * uCirrus * exp(-tc / 120000.) * smoothstep(0., .035, abs(d.y) + .004);
     vec3 cl = sunAtAlt(9800.) * (hg(cs, .72) * .9 + hg(cs, 0.) * .5) + ambT * .5; vec4 ap = aerial(vUv, tc * .001);
     ci = saturate(ci); L += T * ci * (cl * ap.a + ap.rgb); T *= 1. - ci * .75; if (wsum <= 0.) md = tc; } } }
