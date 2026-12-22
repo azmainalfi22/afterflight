@@ -1,0 +1,4 @@
+land.json: coastlines of the campaign globe.
+
+Made with Natural Earth (naturalearthdata.com), 1:50 million land, which is in the public domain.
+Read from the npm package world-atlas 2.x (ISC licence, copyright 2013-2019 Michael Bostock) and simplified by tools/ui/land.py.
