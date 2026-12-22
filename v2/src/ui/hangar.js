@@ -90,7 +90,10 @@ export class Stage {
   }
   hide() { if (!this.g?.parent) return; this.g.removeFromParent(); this.id = ''; this.w.setMood('sydney'); }
   update(dt, cam) {
-    if (!this.g) return; this.t += dt; this.turn.rotation.y += dt * .28; this.rise = Math.max(0, this.rise - dt * 1.6); this.turn.position.y = this.rise * this.rise * 1.4; const p = this.g.position, wide = cam.aspect > 1.2, d = this.size * (wide ? 1.06 : 1.9) + 5.6, a = .62 + Math.sin(this.t * .11) * .05; this.at.set(p.x + Math.sin(a) * d, p.y + this.size * .1 + 1.7, p.z - Math.cos(a) * d); cam.position.copy(this.at); cam.fov = 38; this.look.set(p.x, p.y + 1.9, p.z); cam.lookAt(this.look); cam.updateMatrixWorld(); if (wide) cam.rotateY(-.035);
+    if (!this.g) return; this.t += dt; this.turn.rotation.y += dt * .28; this.rise = Math.max(0, this.rise - dt * 1.6); this.turn.position.y = this.rise * this.rise * 1.4; const p = this.g.position, wide = cam.aspect > 1.2, H = Math.tan(19 * Math.PI / 180) * cam.aspect;
+    // On a wide screen the jet stands in the gap between the two cards, whatever their width.
+    if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .3; const side = (q, k) => document.querySelector(q)?.getBoundingClientRect()[k], l = side('.stage .list', 'right') / innerWidth, r = side('.stage .spec', 'left') / innerWidth; this.gap = r - l > .15 ? [r - l, r + l - 1] : [.7, 0]; }
+    const d = wide ? this.size * (.42 / (this.gap[0] * H) + .25) : this.size * 1.9 + 5.6, a = .62 + Math.sin(this.t * .11) * .05; this.at.set(p.x + Math.sin(a) * d, p.y + d * .13, p.z - Math.cos(a) * d); cam.position.copy(this.at); cam.fov = 38; this.look.set(p.x, p.y + 1.9, p.z); cam.lookAt(this.look); if (wide) cam.rotateY(Math.atan(this.gap[1] * H)); cam.updateMatrixWorld();
   }
 }
 const lowV = new Vector3(), low = o => { let y = 0; o.traverse(c => { const p = c.isMesh && c.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) y = Math.min(y, lowV.fromBufferAttribute(p, i).applyMatrix4(c.matrixWorld).y); }); return y; };
