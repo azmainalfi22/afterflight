@@ -15,7 +15,7 @@ import { Nova } from './nova.js';
 import { store } from '../ui/store.js';
 import { Campaign, LEGS, MISSIONS } from './campaign.js';
 import { Roam } from './roam.js';
-import { loadout } from './jets.js';
+import { loadout, JET } from './jets.js';
 import { Obsidian, bossUnit } from './boss.js';
 import { Visuals } from './visuals.js';
 import { Rig } from './cameras.js';
@@ -43,7 +43,7 @@ export class Game {
   on(n, f) { (this.fns[n] ||= []).push(f); return this; }
   emit(n, a) { const F = this.fns[n]; if (F) for (const f of F) f(a); return !!F?.length; }
   async load(onProgress = () => {}) {
-    if (!this.models) this.models = await import('./models.js'); await this.models.loadModels((k, n) => typeof k === 'number' ? onProgress('Fuelling the jet', k) : onProgress(k, n)); this.vis.warm([['sb3d', 2], ['viper', 5], ['missile', 8]]);
+    if (!this.models) this.models = await import('./models.js'); const mine = JET[store.progress.hangar?.jet] || JET.sb3d, names = this.models.MODELS?.filter(n => n !== 'cockpit' || mine.cockpit === n); await this.models.loadModels((k, n) => typeof k === 'number' ? onProgress('Fuelling the jet', k) : onProgress(k, n), names); this.vis.warm([['sb3d', 2], ['viper', 5], ['missile', 8]]);
     await this.board();
   }
   // The pilot's view of one jet, built once: the glass, the stick and three live screens.

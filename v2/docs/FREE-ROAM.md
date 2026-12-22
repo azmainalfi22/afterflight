@@ -14,5 +14,13 @@ The owner's wish: fly anywhere in one world, low beside the tall buildings, and 
 9. Only the chosen jet and its cockpit are loaded in flight. New models together stay under 6 MB.
 10. The campaign flies the SB-3D exactly as today unless the player picks another jet.
 
-## Order
-`jets.js` with today's jet, then `roam.js` with bots in Node, then the hangar screen, then models, then more events and polish.
+## How to change things
+- **A new place**: one line in `SITES` (`places.js`): id, name, x, z, height, and what suits it (`g` launchers, `w` a ship close by, `n` a siphon).
+- **A new attack**: one record in `ATTACKS` (`attacks.js`) with `start`, `step` (true when beaten) and `stop`. It must respect `e.str` and `e.left`: the player may have left and come back.
+- **Balance**: seconds per attack `secs`, the last blow `blow`; growth with the attack number is in `Roam.open`, `Roam.run`, `Roam.beaten`. A steady bot lasts about 20 minutes, 9 to 11 attacks.
+- **A jet's numbers**: `jets.js`, then `node tools/jetcard.mjs write`, or the test says that its card lies.
+- **A jet's body**: `tools/blender/aircraft/fleet.py` (shape) and `fleet_paint.py` (colours); its cockpit `pits.py`. All ten files together stay under 6 MB.
+- **Checks**: `node test/game/roam.test.mjs` (half a minute, four processes), `node test/roam-page.cjs out` (the real page, about a minute each half).
+
+## What is saved
+Money, jets, levels, chosen jet; points for rank; best defence; the running defence after every attack (Free roam, "Go on with the last defence"); best ring times; sights flown past.

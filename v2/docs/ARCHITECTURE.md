@@ -87,6 +87,14 @@ All synthesised with WebAudio. `sound.start()` after a user gesture; `sound.engi
 - `weapons.js` guns, missiles, flares, damage; `enemies.js` AI; `boss.js`; `campaign.js` missions, transits, radio script
 - `game.js`, class `Game`: `new Game({ engine, world, fx, sound, input, hud })`, `await game.load()`, `game.start(level, upgrades)`, `game.update(dt)`, `game.state`, `game.on(event, fn)` with `win, lose, checkpoint, upgrade, campaign`
 
+## Free roam and the hangar (see `docs/FREE-ROAM.md`)
+
+- `jets.js` one record per jet, `loadout(id, levels)` the resolved numbers. `game.board(id)` puts them on the player: `f.spec`, `gun`, `arms`, `blaster`, `sensors`, `sig`, `trait`, `size`, `model`; `game.kit` is the loadout, `game.jet` the record. The campaign uses the same call.
+- `roam.js`, class `Roam extends Campaign`: `game.roam({ mode, city, sky, jet, run })`; `game.campaign` is then the Roam, and `game.story` the campaign. `attacks.js` the seven kinds of attack, `places.js` sites, water, bridges and ring races in local city metres, `roamfx.js` the ring and the slipstream's lights.
+- `game.campaign.drive(dt)` may fly the player's jet itself for one physics step (the slipstream). `game.state.roam` feeds `src/ui/roamhud.js`.
+- Events: `roamover`, `roamkeep` (state worth saving), `race`, `sight`, `map`. Saved: `store.progress.hangar`, `store.progress.roam`.
+- `src/ui/hangar.js` adds the pages `roam`, `jets`, `worldmap`, `roamend` to the Menu, and the `Stage` the jets stand on.
+
 ## Menus (`src/ui/menu.js`), `index.html`, `style.css`
 
 Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, photo mode, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").

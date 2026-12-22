@@ -61,6 +61,7 @@ Object.assign(P, {
     return `<section class="atlas" aria-labelledby="h"><svg viewBox="0 0 1000 1000" role="img" aria-label="Map of the four cities">${tiles}${names}${ev}<g class="me" transform="translate(${X(p.x).toFixed(1)} ${X(p.z).toFixed(1)}) rotate(${(p.h * 57.3).toFixed(0)})"><path d="M0-17L11 13 0 7-11 13z"/></g></svg>
       ${card(`<h1 id="h">${v.events?.length ? v.events.length > 1 ? 'Two places at once' : 'Under attack' : 'Where to?'}</h1><p>${v.events?.length ? 'Pick a city. A ring of light opens ahead of you and carries you there.' : 'All quiet. A ring of light opens ahead of you and carries you to the city you pick.'}</p><nav>${v.cities.map(c => { const e = v.events?.find(q => q.city === c.id); return `<button type="button" class="row" data-act="steer" data-v="${c.id}" ${c.lost ? 'disabled' : ''} ${e?.focus || !v.events?.length && c.here ? 'data-first' : ''}><span>${esc(c.name)}</span><i></i><b class="${e ? 'burning' : ''}">${c.lost ? 'Lost' : e ? `${esc(e.kind)}, ${clock(e.left)}` : v.mode === 'defend' ? `${Math.round(c.hp)} percent` : c.here ? 'You are here' : ''}</b></button>`; }).join('')}</nav><div class="acts"><button type="button" class="go" data-act="resume">Back to the flight</button></div>`)}</section>`;
   },
+  x_atlas() { this.emit('atlas'); },
   x_steer(d) { this.emit('steer', d.v); },
 
   // --- after a defence --------------------------------------------------------------------------------------------------------------

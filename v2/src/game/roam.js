@@ -59,7 +59,7 @@ export class Roam extends Campaign {
   // Which city is below, and whether it has finished streaming in.
   where() {
     const g = this.g, p = g.player.pos; let b = null, d = EDGE; for (const id of CITIES) { const c = g.world.regions[id], e = Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z)); if (e < d) { d = e; b = id; } }
-    const S = g.world.slot, ready = b && (!S || S[0] === b); if (b !== this.here) { this.here = b; if (b && !this.slip) this.arrive(b); } this.ready = !!ready; if (b) { this.city = this.cities[b]; this.leg.region = b; }
+    const S = g.world.slot, ready = b && (!S || S[0] === b); if (b !== this.here) { this.here = b; if (b && !this.slip) this.arrive(b); } this.ready = !!ready; g.dash = !b; if (b) { this.city = this.cities[b]; this.leg.region = b; }
   }
   arrive(id) { const g = this.g; if (g.world.slot?.[0] !== id && !g.world.pending) g.world.travel(g.world.slot?.[0], id); this.course = this.course === id ? null : this.course; g.scars.length = 0; for (const s of this.cities[id].scars) g.scars.push(s); }
   mood(force) {

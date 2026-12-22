@@ -16,6 +16,8 @@ Every vehicle is built from code, headless, with Blender's Python module. Nothin
 | `kit.py` | surfaces, cutters, UV packing, per-texel position maps, occlusion, drawing boards, compact GLB writer |
 | `paint.py`, `enemy.py` | paint for the SB-3D and for the enemy fleet (one design family) |
 | `sb3d*.py`, `cockpit.py` | the player's aircraft and the pilot's view |
+| `fleet_geo.py`, `fleet.py`, `fleet_paint.py` | the hangar's other five jets: building blocks, shapes, colours. `python fleet.py wagtail all norender`, about 90 s |
+| `pits.py` | their cockpits, made from `cockpit.py` with other frames, screens and colours |
 | `wasp viper hive anvil destroyer obsidian siphon small` | the enemy |
 | `coverage.py` | how much of the pilot's default view stays clear (target 70 %) |
 

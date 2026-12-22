@@ -7,6 +7,13 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 - Play: https://azmainalfi22.github.io/space-blaster-3d/v2/
 - The original game: https://azmainalfi22.github.io/space-blaster-3d/
 
+## Two ways to play
+
+- **The campaign**: five missions, one story, from first light over Sydney to the edge of space.
+- **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
+
+What you earn buys jets and better parts in the **hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings.
+
 ## Controls
 
 | Action | Keyboard and mouse |
@@ -25,6 +32,7 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 | Next target | T |
 | Change view | V |
 | Look around | R |
+| World map (free roam) | M, or G |
 | Photo mode | O |
 | Pause | P, or Esc |
 
@@ -52,6 +60,8 @@ Then open http://localhost:8000.
 
 ```
 node test/game/flight.test.mjs
+node test/game/roam.test.mjs
+node test/roam-page.cjs out
 node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 360 low
 ```
 
