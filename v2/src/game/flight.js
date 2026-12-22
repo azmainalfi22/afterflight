@@ -137,7 +137,8 @@ export class Flight {
     const thick = pos.y < 11000 ? Math.pow(sig, .75) : .4032 * sig / .2971, idle = .05;
     let T = (sp.dry * lerp(idle, 1, Math.pow(this.power, 1.35)) * lut(DRY, M) + this.wetness * (sp.wet * lut(WET, M) - sp.dry * lut(DRY, M))) * thick * dm.engine;
     if (this.ram > 0) T *= 1 + .28 * this.ram * this.wetness;
-    if (this.thin > 0) T += this.thin * W * (.10 + .55 * this.power + .75 * this.wetness) * (1 - thick);     // the rocket stage
+    // the rocket stage: with no air to hold it back the jet would run away, so its computer keeps the speed the throttle asks for
+    if (this.thin > 0) { const top = 220 + 190 * this.power + 300 * this.wetness; T += this.thin * W * (1 - thick) * ((.10 + .55 * this.power + .75 * this.wetness) * smooth(top + 40, top - 60, V) - .45 * smooth(top, top + 120, V)); }
     this.thrust = T; this.fuel = Math.max(0, this.fuel - dt * (sp.burnDry * (.15 + .85 * this.power) * thick + this.wetness * (sp.burnWet - sp.burnDry) * (.3 + .7 * thick)));
 
     // lift, drag and side force
