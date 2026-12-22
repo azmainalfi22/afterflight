@@ -131,31 +131,8 @@ export class Fighter extends Pilot {
   act(dt) { const u = this.u; u.point(.6, .2, -6, t1); if (u.gun && this.g.weapons.fire(u, u.gun, t1, u.fwd, u.vel, dt, this.trigger && u.alive)) { if (this.g.time > (this.bang || 0)) { this.bang = this.g.time + .11; this.g.fx.muzzle(t1, u.fwd); this.g.sfx(u.team ? 'enemygun' : 'gun', u.pos, .55); } } }
 }
 
-// Little drones that move as one animal: keep apart, fly along, stay together, then peel off and dive.
-export class Swarm {
-  constructor(g, units, o = {}) { this.g = g; this.units = units; this.goal = o.goal || null; this.radius = o.radius || 700; this.height = o.height || 380; this.every = o.every || 7; this.next = o.first ?? 10; this.guns = o.guns ?? .5; this.harm = o.harm ?? 1; this.onStrike = o.onStrike || (() => {}); this.t = 0; for (const u of units) { u.brain = new Pilot(u, g); u.brain.swarm = this; u.brain.think = () => {}; u.gun = new Gun('wasp'); u.brain.dive = false; u.brain.act = dt => { const b = u.brain; if (g.weapons.fire(u, u.gun, u.pos, b.gunDir, u.vel, dt, b.trigger && u.alive) && g.time > (b.bang || 0)) { b.bang = g.time + .2; g.sfx('enemygun', u.pos, .3); } }; } }
-  get left() { let n = 0; for (const u of this.units) if (u.alive) n++; return n; }
-  think(dt) {
-    const g = this.g, U = this.units, P = g.player, goal = this.goal; this.t += dt; this.next -= dt;
-    if (goal && this.next <= 0) { let b = null, best = 1e9; for (const u of U) if (u.alive && !u.brain.dive) { const d = u.pos.distanceTo(goal); if (d < best && d < this.radius * 2.6) { best = d; b = u; } } if (b) { b.brain.dive = true; b.intent = 'dive'; g.onIntent?.(b, 'dive'); this.next = this.every * (.7 + g.rnd() * .6); } else this.next = .5; }
-    for (let i = 0; i < U.length; i++) {
-      const u = U[i]; if (!u.alive) continue; const b = u.brain, p = u.pos; b.trigger = false; b.path = true; b.gl = 7;
-      if (b.dive && goal) { t1.copy(goal).sub(p); const d = t1.length(); if (d < 32) { u.hp = 0; u.alive = false; g.weapons.h.onKill(u, null, 'strike', p); this.onStrike(u, this.harm); continue; } b.dir.copy(t1).normalize(); b.want = 235; b.gl = 8; if (d > 420) b.avoid(35); b.fly(); u.f.ctl.burner = true; continue; }
-      let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0, n = 0;
-      for (let j = 0; j < U.length; j++) { const q = U[j]; if (j === i || !q.alive) continue; const x = p.x - q.pos.x, y = p.y - q.pos.y, z = p.z - q.pos.z, d2 = x * x + y * y + z * z; if (d2 > 160000) continue; n++; cx += q.pos.x; cy += q.pos.y; cz += q.pos.z; ax += q.vel.x; ay += q.vel.y; az += q.vel.z; if (d2 < 2500) { const k = 1 / Math.max(16, d2) * 60; sx += x * k; sy += y * k; sz += z * k; } }
-      const e = this.t * .5 + (i % 5) * 1.257; let gx, gy, gz;
-      if (goal) { const a = Math.atan2(p.z - goal.z, p.x - goal.x) + .5, r = this.radius * (.8 + .3 * Math.sin(e)); gx = goal.x + Math.cos(a) * r - p.x; gy = goal.y + this.height + 90 * Math.sin(e * 1.7) - p.y; gz = goal.z + Math.sin(a) * r - p.z; } else { gx = P.pos.x + P.vel.x * 2 - p.x; gy = P.pos.y + 60 * Math.sin(e) - p.y; gz = P.pos.z + P.vel.z * 2 - p.z; }
-      const gl = Math.hypot(gx, gy, gz) || 1; b.dir.set(gx / gl, gy / gl * 1.4, gz / gl).multiplyScalar(1.1); if (n) { b.dir.x += (cx / n - p.x) * .0024 + ax / n * .0045 + sx * .5; b.dir.y += (cy / n - p.y) * .0024 + ay / n * .003 + sy * .5; b.dir.z += (cz / n - p.z) * .0024 + az / n * .0045 + sz * .5; }
-      const px = P.pos.x - p.x, py = P.pos.y - p.y, pz = P.pos.z - p.z, pd = Math.hypot(px, py, pz); b.want = gl > 2200 ? 235 : 165;
-      if (P.alive && pd < 620 && ang(P.fwd, t1.set(-px, -py, -pz)) < .22) { t2.crossVectors(P.fwd, UP).normalize().multiplyScalar(i % 2 ? 1 : -1); b.dir.addScaledVector(t2, 1.6); b.dir.y += i % 3 - .9; b.want = 230; }       // scatter when aimed at
-      else if (P.alive && pd < 760 && this.guns > 0 && (i + (this.t * .4 | 0)) % 3 === 0) { b.dir.set(px, py, pz).normalize(); if (lead(p, u.vel, P, u.gun.t, b.gunDir) > 0 && ang(u.fwd, b.gunDir) < .2 && g.rnd() < this.guns) { const k = .014; b.gunDir.x += (g.rnd() - .5) * k * 2; b.gunDir.y += (g.rnd() - .5) * k * 2; b.gunDir.normalize(); b.trigger = true; } }
-      b.dir.normalize(); b.avoid(55); b.fly();
-    }
-  }
-}
-
 // A gun on a mount: follows the lead point as fast as it can turn, fires in bursts.
-class Mount {
+export class Mount {
   constructor(x, y, z, type, facing, arc, o = {}) { this.at = [x, y, z]; this.gun = new Gun(type); this.face = facing; this.arc = arc; this.dir = new Vector3(0, 0, 1); this.err = o.err ?? .016; this.range = o.range ?? 1300; this.t = Math.random() * 2; this.on = 1.0; this.off = 1.5; this.phase = Math.random() * 9; this.part = o.part || null; this.rate = 1.6; this.hot = false; this.bang = 0; }
   step(u, g, T, dt) {
     let go = false; const P = this.part ? u.part(this.part) : null; if (u.alive && T?.alive && !P?.dead) {

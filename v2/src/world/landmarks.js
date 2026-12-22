@@ -33,14 +33,20 @@ ${SHARED}${POWER}
 varying vec4 vBent; varying vec3 vFlood, vWp; uniform float uWet, uFloodK, uWinK; uniform sampler2D uNoise2D; uniform vec4 uFacade;
 ${HEIGHT}${CITY}${FLASHES}${CLOUD_SHADOW}`;
 // Weather and dirt: long soft stains, so repeated textures never look repeated; rain darkens and polishes.
-const FRAG_WEAR = /* glsl */`#include <map_fragment>
+const FRAG_WEAR = /* glsl */`if (uFacade.x < 0.) diffuseColor.rgb *= .03; else {
+#include <map_fragment>
+}
   vec2 wq = vec2(vWp.x * .8 + vWp.z * .6, vWp.y * .55 + vWp.x * .3 - vWp.z * .4); float wear = texture2D(uNoise2D, wq / 170.).r * .6 + texture2D(uNoise2D, wq / 31.).g * .4; diffuseColor.rgb *= mix(1., .80 + .40 * wear, GRIME) * mix(1., .72, uWet * GRIME);`;
 const FRAG_ROUGH = /* glsl */`#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor * mix(1., .85 + .3 * wear, GRIME), min(roughnessFactor, .22), uWet * .7);`;
 const FRAG_GLOW = /* glsl */`float nightK = uNight > 0. ? lit_(vWp.xz) : 0.;
 #ifdef USE_EMISSIVEMAP
-  { float pane = texture2D(emissiveMap, vEmissiveMapUv).g; vec2 q = vMapUv * uFacade.xy, id = floor(q), fw = fwidth(q); float fade = smoothstep(.45, 1.5, max(fw.x, fw.y));
-    float a = hash12(id + 3.7), floor_ = hash12(vec2(id.y, floor(id.x / 9.) + 71.)), share = uFacade.z >= 1. ? 1. : uFacade.z * (.55 + .9 * floor_), on = step(a, share); float lum = on * mix(.35 + 1.1 * hash12(id + 19.1), .85 + .3 * hash12(id + 19.1), step(1., uFacade.z)); vec3 tone = mix(vec3(1., .62, .30), vec3(.86, .93, 1.), step(.72, hash12(id * 1.7 + 5.)) * (1. - uFacade.w)); tone = mix(tone, vec3(1., .72, .42), fade);
+  if (uFacade.x < 0.){                      // street screens: one of 16 pictures each, changed every few seconds, still bright in daylight
+    vec2 id = floor(vMapUv), f = fract(vMapUv); float h = hash12(id + 2.3), t = uTime * (.10 + .12 * h) + h * 40.; vec2 dx = dFdx(vMapUv) * .25, dy = dFdy(vMapUv) * .25; f = clamp(f, .008, .992) * .25;
+    float n0 = floor(hash12(id + floor(t) * 1.7) * 16.), n1 = floor(hash12(id + floor(t + 1.) * 1.7) * 16.); vec3 a = textureGrad(emissiveMap, vec2(mod(n0, 4.), floor(n0 / 4.)) * .25 + f, dx, dy).rgb, b = textureGrad(emissiveMap, vec2(mod(n1, 4.), floor(n1 / 4.)) * .25 + f, dx, dy).rgb;
+    totalEmissiveRadiance = mix(a, b, smoothstep(.93, 1., fract(t))) * uWinK * max(nightK, .3 * cityPower(vWp.xz)); }
+  else { float pane = texture2D(emissiveMap, vEmissiveMapUv).g; vec2 q = vMapUv * uFacade.xy, id = floor(q), fw = fwidth(q); float fade = smoothstep(.45, 1.5, max(fw.x, fw.y));
+    float a = hash12(id + 3.7), floor_ = hash12(vec2(id.y, floor(id.x / 9.) + 71.)), share = uFacade.z >= 1. ? 1. : uFacade.z * (.55 + .9 * floor_), on = step(a, share); float lum = on * mix(.35 + 1.1 * hash12(id + 19.1), .85 + .3 * hash12(id + 19.1), step(1., uFacade.z)); vec3 tone = mix(vec3(1., .62, .30), vec3(.86, .93, 1.), step(.72, hash12(id * 1.7 + 5.)) * (1. - min(uFacade.w, 1.))); tone = uFacade.w > 1.5 ? vColor.rgb : mix(tone, vec3(1., .72, .42), fade);
     totalEmissiveRadiance = tone * pane * mix(lum, uFacade.z * .85, fade) * nightK * uWinK; }
 #endif
   totalEmissiveRadiance += diffuseColor.rgb * (vFlood * vFlood * uFloodK * nightK + pointLights(vWp, inverseTransformDirection(normal, viewMatrix)));`;
