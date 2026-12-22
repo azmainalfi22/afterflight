@@ -3,14 +3,14 @@ import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from '../engine/glsl
 import { U } from '../engine/gpu.js';
 
 const VERT = COMMON + /* glsl */`
-in float aRun; in vec4 aTag; out vec3 vW, vL; flat out vec3 vN; flat out vec4 vT; out float vU;
+in float aRun; in vec4 aTag; centroid out vec3 vW, vL; flat out vec3 vN; flat out vec4 vT; centroid out float vU;
 void main(){
   vec4 w = modelMatrix * vec4(position, 1.); float st = floor(aTag.w / 256.), lo = aTag.w - st * 256.; bool roof = lo > 127.5; float a = aTag.z / 10430.;
   vN = roof ? vec3(0., 1., 0.) : vec3(cos(a), 0., sin(a)); vU = aRun * .1; vT = vec4(aTag.x * .1, aTag.y * .1, st, roof ? lo - 128. : lo); vL = w.xyz; vec2 e = w.xz - uCamPos.xz; w.y -= dot(e, e) * EARTH_K; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
 const FRAG = COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`
-in vec3 vW, vL; flat in vec3 vN; flat in vec4 vT; in float vU; out vec4 o; uniform sampler2D uNoise2D; uniform float uWet; uniform vec4 uTone;   // red roofs, brick, warmth, lit share
+centroid in vec3 vW, vL; flat in vec3 vN; flat in vec4 vT; centroid in float vU; out vec4 o; uniform sampler2D uNoise2D; uniform float uWet; uniform vec4 uTone;   // red roofs, brick, warmth, lit share
 float box(float x, float w, float px){ return smoothstep(w + px, w - px, abs(x)); }
 void main(){
   float st = vT.z, seed = vT.w, top = vT.x, foot = vT.y, y = vL.y - foot, H = top - foot, dist = length(uCamPos - vW); vec3 V = (uCamPos - vW) / dist, N = vN, alb, glow = vec3(0); float glass = 0., ao = 1., r1 = fract(seed * .7548), r2 = fract(seed * .5698), r3 = fract(seed * .3247 + .13);
@@ -28,7 +28,7 @@ void main(){
     vec3 Nw = normalize(N + (vec3(hw, fract(hw * 7.1), fract(hw * 13.3)) - .5) * .035 * (1. - far * .8)); vec3 R = reflect(-V, Nw); float F = mix(.05, 1., pow(1. - saturate(dot(V, Nw)), 5.)) + (st == 2. ? .26 : .07) ; vec3 sky = skyColor(vec3(R.x, max(R.y, .015), R.z)); vec3 gr = (ambientUp() * .5 + sunAtAlt(0.) * max(uSunDir.y, 0.) * .3) * .16 / PI; sky = mix(gr, sky, smoothstep(-.12, .10, R.y)) * mix(.35, 1., smoothstep(0., 70., y + R.y * 90.));
     vec3 H2 = normalize(V + uSunDir); float nh = saturate(dot(Nw, H2)), a2 = mix(.0009, .006, far), dd = nh * nh * (a2 - 1.) + 1.; float shg = terrainShadow(vL.xz) * cloudShadow(vW) * cityShadow(vL, N); glow += win * tint * (sky * F + sunAtAlt(top) * shg * min(a2 / (PI * dd * dd), 260.) * F * .25 * saturate(dot(N, uSunDir) * 4.));
     ao = mix(.42, 1., smoothstep(0., 46., y)) ;
-    if (uNight > 0.){ float on = step(1. - uTone.w * (st == 2. || st == 1. ? 1.1 : .8), fract(hw * 91.7 + seed * .37)); float floorOn = step(.86, hash12(vec2(i.y, seed))); on = max(on, floorOn * step(20., H)); on = mix(on, uTone.w * .9, far); vec3 c = mix(vec3(1., .55, .22), mix(vec3(1., .80, .55), vec3(.74, .88, 1.), step(.78, r2)), smoothstep(.35, 1., fract(hw * 17.3 + r1 * .4))); float nk = uNight * mix(uNight, 1., .3); glow += win * on * c * (.12 + 1.5 * pow(mix(fract(hw * 5.7), .5, far), 2.)) * nk * (st == 3. ? .4 : 1.);
+    if (uNight > 0.){ float on = step(1. - uTone.w * (st == 2. || st == 1. ? 1.1 : .8), fract(hw * 91.7 + seed * .37)); float floorOn = step(.86, hash12(vec2(i.y, seed))); on = max(on, floorOn * step(20., H)); on = mix(on, uTone.w * .9, far); vec3 c = mix(vec3(1., .55, .22), mix(vec3(1., .80, .55), vec3(.74, .88, 1.), step(.78, r2)), smoothstep(.35, 1., fract(hw * 17.3 + r1 * .4))); float nk = uNight * mix(uNight, 1., .3) * cityPower(vL.xz); glow += win * on * c * (.12 + 1.5 * pow(mix(fract(hw * 5.7), .5, far), 2.)) * nk * (st == 3. ? .4 : 1.);
       glow += alb * vec3(1., .62, .34) * exp(-y / 13.) * nk * .42 + (y < 4.6 && st < 3. ? c * win * .7 * nk : vec3(0)); if (top > 120. && st < 3.) glow += mix(vec3(1., .75, .5), vec3(.5, .7, 1.), step(.6, r3)) * smoothstep(top - 9., top - 1., vL.y) * .5 * nk * step(.45, r1); }
   }
   alb *= mix(1., .62, uWet * (N.y > .5 ? 1. : .5)); float sh = terrainShadow(vL.xz) * cloudShadow(vW) * cityShadow(vL, N), nl = saturate(dot(N, uSunDir));

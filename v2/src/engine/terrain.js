@@ -42,7 +42,7 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   if (uWet > 0. || water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); vec3 s = skyColor(Rf); if (water > .5) col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., s, F); else col = mix(col, s, F * uWet * (.25 + .6 * road)); }
   if (uNight > 0.){                        // sodium and LED street light, pooled at the lamps up close, a glow from afar
     vec2 g = P / 27.; vec2 gi = floor(g), gf = fract(g) - .5 - (hash22(gi) - .5) * .5; float gp = fwidth(g.x) + fwidth(g.y), pool = mix(exp(-dot(gf, gf) * 14.) * 1.7, .38, smoothstep(.2, 1., gp)), hue = hash12(floor(P / 400.));
-    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3); col += lamp * r * pool * .62 * nk;
+    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3) * cityPower(P); col += lamp * r * pool * .62 * nk;
     float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * 60.); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 3., .055, smoothstep(.15, .8, gp)) * nk * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
   return col;
 }
@@ -90,14 +90,17 @@ export class Terrain {
     const G = 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) p.push(i, 0, j);
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const a = j * (G + 1) + i, b = a + 1, c = a + G + 1, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
+    // Skirts: every patch hangs a curtain from its rim, so no pixel-wide gap opens between two levels of detail.
+    const rim = []; for (let i = 0; i < G; i++) rim.push(i); for (let j = 0; j < G; j++) rim.push(j * (G + 1) + G); for (let i = G; i > 0; i--) rim.push(G * (G + 1) + i); for (let j = G; j > 0; j--) rim.push(j * (G + 1));
+    const base = p.length / 3; for (const v of rim) p.push(p[v * 3], 1, p[v * 3 + 2]); rim.forEach((a, i) => { const n = (i + 1) % rim.length, b = rim[n], c = base + i, d = base + n; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); });
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(900 * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.inst); this.geo = g;
     this.material = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) } },
-      vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; out vec3 vW; out vec2 vP; out float vH;
-        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x, 0., xz.y) - vec3(uCamPos.x, 0., uCamPos.z)), k = smoothstep(aNode.w * .62, aNode.w * .96, d);
-          xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`in vec3 vW; in vec2 vP; in float vH; out vec4 o;
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) }, uMorph: { value: .8 } },
+      vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; uniform float uMorph; centroid out vec3 vW; centroid out vec2 vP; centroid out float vH;   // centroid: an edge pixel must not read past the ridge line
+        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * uMorph, aNode.w * .985, d);
+          xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K - position.y * cell * 1.5, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`centroid in vec3 vW; centroid in vec2 vP; centroid in float vH; out vec4 o;
         void main(){
           vec3 rg = regionUV(vP); if (rg.z < 0.) discard; vec2 uv = rg.xy; if (uReg[int(rg.z)].z > .5){ o = vec4(cityGround(vW, vP, vH, uv), 1.); return; } vec4 nt = texture(uNormalTex, uv); vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); float ny = N.y;
           vec3 ax = texture(uAuxTex, uv).rgb; float dist = length(uCamPos - vW), nearF = exp(-dist / 5200.);
@@ -139,6 +142,7 @@ export class Terrain {
       if (k < 900) { a[k * 4] = x; a[k * 4 + 1] = z; a[k * 4 + 2] = s; a[k * 4 + 3] = s * 2 * detail; k++; }
     };
     const S = WORLD / 4; for (const g of this.reg) if (g) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) go(g.x + (i - 2) * S, g.z + (j - 2) * S, S);
+    this.material.uniforms.uMorph.value = Math.min(.95, (detail + 1.4143) / (2 * detail));   // a patch may only start to blend beyond its farthest finer neighbour
     this.geo.instanceCount = k; this.inst.needsUpdate = true; this.nodes = k;
   }
 
