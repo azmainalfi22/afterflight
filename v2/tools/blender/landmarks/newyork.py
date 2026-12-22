@@ -109,7 +109,7 @@ def times_square(k):
 
 def build(k):
     k.mat('empire', (7.6, 14.9), tex='empire', facade=[4, 4, .36, .55], bump=.8); k.mat('glowbar', (1, 1), tex='glowbar', facade=[1, 1, 1, 2], lum=5.5, grime=0); k.mat('ads', (1, 1), tex='ads', facade=[-1, 4, 1, 0], lum=3.2, grime=0)
-    k.mat('wtc', (12, 16), tex='wtc', facade=[8, 4, .42, .3], bump=.4)
+    k.mat('wtc', (12, 16), tex='wtc', facade=[8, 4, .32, .15], lum=1., bump=.4)
     k.mat('patina', (12, 12), tex='patina', bump=.8, grime=.7)
     empire(k); chrysler(k); times_square(k); liberty(k); world_trade(k); rivers(k)
 def glowbar(): u, v = T.uv(64, 64); f = np.clip(np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) / .05, 0, 1); return dict(color=T.webp(T.rgb(.35 + .5 * f)), glow=T.webp(T.rgb(.25 + .75 * f)))
