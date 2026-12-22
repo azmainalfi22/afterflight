@@ -55,7 +55,7 @@ export const ATTACKS = {
     step(r, e, g, dt) { const q = e.d; let n = 0, b = null, d = 1e18; for (const u of q.u) if (u.alive && !u.gone) { n++; const k = u.pos.distanceToSquared(g.player.pos); if (k < d) { d = k; b = u; } } e.done = e.of - n; e.str = clamp(n / e.of, .3, 1); if (b) e.mark.copy(b.pos); if (n && (q.shot = (q.shot ?? 8) - dt) <= 0) { q.shot = 9; v1.copy(b.pos); g.fx.beam(v1, e.at, 1.4, 0xff4030, .4); r.hurt(e.city, .9, e.at); } return n === 0; },
   },
   rail: {
-    name: 'Rail gun ship', title: 'Destroy the rail gun', from: 6, needs: 'w', secs: 165, blow: 32,
+    name: 'Rail gun ship', title: 'Destroy the rail gun', from: 6, needs: 'w', secs: 205, blow: 32,
     say: ['A destroyer has slipped in off $. Its rail gun is charging.', 'Rail gun, aimed straight at $. The reactor is behind the bridge of the ship.'], won: ['She is going down by the stern. $ will be talking about that one.', 'Rail gun is scrap. $ is safe.'],
     detail: e => e.d.u?.hot ? 'Reactor open. Now!' : 'Wait for the reactor to glow', clock: e => `Rail gun fires at ${e.name}`,
     start(r, e, g) {
