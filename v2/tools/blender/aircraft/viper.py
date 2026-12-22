@@ -2,12 +2,14 @@
 from enemy import *
 from common_parts import missile_mesh
 def sec(y, w, zt, zb, zm=0.): return y, [(0, zt), (w * .34, zm + (zt - zm) * .94), (w * .74, zm + (zt - zm) * .44), (w, zm), (w * .80, zm + (zb - zm) * .55), (w * .40, zb), (0, zb)]
+def rear(q, y): return ([(x, y, z) for x, z in q], [list(range(len(q)))], None)
 def build():
     M = Model('viper', 3); A = M.add; U = (0, 0, 1); B = lambda m, w=.022, s=1: bevelled(m, w, s, 25)
     A('hull', B(hull([sec(7.62, .02, -.16, -.20, -.18), sec(7.3, .15, -.06, -.29, -.17), sec(6.3, .40, .15, -.42, -.13), sec(5.0, .64, .40, -.52, -.07), sec(3.2, .88, .66, -.62, 0), sec(1.0, 1.12, .80, -.74, .04), sec(-1.8, 1.34, .82, -.80, .06), sec(-4.4, 1.34, .72, -.66, .06), sec(-6.2, 1.22, .50, -.44, .04), sec(-6.9, 1.16, .40, -.34, .03)])), mir=True, smooth=22)
+    A('tail', rear(sec(-6.88, 1.16, .40, -.34, .03)[1], -6.88), mir=True, tag='dark'); A('nose', (np.array([(0, 7.60, -.155), (.02, 7.61, -.18), (0, 7.60, -.205), (-.02, 7.61, -.18), (0, 7.75, -.19)]), [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], None), tag='bare')
     # dorsal intake with a red throat
     fr = lambda y, x, z0, z1, k=.8: [(-x, y, z0), (-x * k, y, z1), (x * k, y, z1), (x, y, z0)]
-    A('scoop', B(grid(np.array([fr(-5.6, .60, .40, .62), fr(-3.6, .74, .55, 1.02), fr(-1.2, .78, .60, 1.26), fr(1.15, .72, .62, 1.30), fr(1.75, .66, .66, 1.24)])), .02), smooth=22); A('lip', B(grid(np.array([fr(1.75, .66, .66, 1.24), fr(1.83, .60, .70, 1.18), fr(1.70, .54, .72, 1.12), fr(.6, .46, .74, 1.02)]))), tag='bare', smooth=25); A('duct', grid(np.array([fr(1.70, .54, .715, 1.12), fr(.3, .40, .74, 1.0)])), tag='dark', dens=.6, inside=True); A('throat', (np.array(fr(.35, .42, .735, 1.01)), [[0, 1, 2, 3]], None), tag='glow'); A('ramp', B(prism([(2.9, .60), (1.0, .72), (1.0, .50), (2.9, .50)], -.50, .50, 'yz'), .015), smooth=22)
+    A('scoop', B(grid(np.array([fr(-5.6, .60, .40, .62), fr(-3.6, .74, .55, 1.02), fr(-1.2, .78, .60, 1.26), fr(1.15, .72, .62, 1.30), fr(1.75, .66, .66, 1.24)]), cap=(True, False)), .02), smooth=22); A('lip', B(grid(np.array([fr(1.75, .66, .66, 1.24), fr(1.83, .60, .70, 1.18), fr(1.70, .54, .72, 1.12), fr(.6, .46, .74, 1.02)]))), tag='bare', smooth=25); A('duct', grid(np.array([fr(1.70, .54, .715, 1.12), fr(.3, .40, .74, 1.0)])), tag='dark', dens=.6, inside=True); A('throat', (np.array(fr(.35, .42, .735, 1.01)), [[0, 1, 2, 3]], None), tag='glow'); A('ramp', B(prism([(2.9, .60), (1.0, .72), (1.0, .50), (2.9, .50)], -.50, .50, 'yz'), .015), smooth=22)
     for x in (-.2, .2): A(f'split{x}', B(box((x, 1.45, .92), (.03, .55, .44)), .006), tag='bare')
     # strakes and forward-swept wings with an aileron on the trailing edge
     A('strake', blade([((.46, 5.6, -.10), (.46, 2.0, -.10), .05, U), ((.98, 3.2, .0), (.98, .4, .02), .12, U), ((1.45, 1.1, .05), (1.45, -.6, .05), .10, U)]), mir=True, smooth=15)
@@ -27,7 +29,7 @@ def build():
     for i, y in enumerate((-2.2, -2.75, -3.3)): A(f'gill{i}', B(box((.96, y, .53), (.05, .34, .16), (0, -.88, .25)), .006), mir=True, tag='glow', dens=1.3)
     A('strip', grid(np.array([[(1.36, -1.0 - i * .8, .085), (1.36, -1.0 - i * .8, .045)] for i in range(4)]) + np.array([[[.0, 0, 0]]] * 4)), mir=True, tag='glow'); A('gunh', B(box((.66, 3.9, -.38), (.20, 1.5, .18)), .02), mir=True, smooth=22); A('gun', tube([(.66, 4.5, -.38), (.66, 5.35, -.38)], [.045, .035], 8), mir=True, tag='bare'); A('spine', B(prism([(-1.8, 1.20), (-4.2, .98), (-6.6, .52), (-6.6, .40), (-1.8, .8)], -.10, .10, 'yz'), .015), smooth=22)
     for i, (x, y) in enumerate(((2.35, -.9), (3.5, .2))): z = W(x)[2]; A(f'pyl{i}', B(box((x, y - .3, z - .17), (.07, 1.1, .22)), .008), mir=True); A(f'mis{i}', move(missile_mesh(2.7, .085, 8, lod=True), (x, y, z - .36)), mir=True, tag='store', dens=.6, smooth=30)
-    return M
+    greeble(M, ('hull',), 46, .34, 5, lambda x, y: -5.8 < y < 4.5 and x > .3, name='gb'); return M
 def acc(S):
     t = S['top']; t.poly([(3.9, -1.9), (4.35, -2.2), (4.35, .8), (3.9, .8)], k='accent'); t.poly([(4.5, -2.3), (4.65, -2.4), (4.65, .8), (4.5, .8)], k='accent'); t.poly([(0, -5.4), (.5, -4.7), (.5, -4.4), (0, -5.0)], k='accent'); S['side'].poly([(4.9, -1), (5.5, -1), (7.2, 2), (6.6, 2)], k='accent')
 def more(M, K, T): s = M.pmask('store'); solid(T, s, '55585b', .45, .4); T['base'] = np.where((s & (M.P[..., 1] % 1.35 > 1.22))[..., None], hexc('8a1c14'), T['base'])
