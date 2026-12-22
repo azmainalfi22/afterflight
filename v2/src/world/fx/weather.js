@@ -16,19 +16,21 @@ const RAIN_F = /* glsl */`in vec2 vUv; in float vZ; flat in vec4 vC; out vec4 o;
 
 // Shreds of cloud torn past the canopy. Stretched along the way we fly, because that is all an eye can catch.
 const WISP_V = HASH + /* glsl */`
-uniform vec3 uFall[2], uVel; uniform float uAmt; out vec2 vUv; out float vZ; flat out vec4 vC, vF; flat out float vGrow;
-void main(){ const float B = 190.; vec3 h = rnd3(float(gl_InstanceID) + 31.), k = rnd3(float(gl_InstanceID) + 77.), p = mod(h * B - uFall[1], B) - B * .5; float sp = length(uVel), s = mix(7., 26., k.x * k.x); vec3 D = sp > 1. ? uVel / sp : vec3(0., 0., 1.), Z = normalize(-p), S = cross(D, Z); float sn = length(S); S = sn > .02 ? S / sn : vec3(0., 1., 0.); vec3 T = normalize(cross(Z, S)); float st = 1. + sp * .011 * sn; vec2 g = vec2(position.x * 2. - 1., position.y);
-  vec3 r = p + T * g.x * s * st + S * g.y * s; gl_Position = clipOf(r); vZ = gl_Position.w; vUv = g * .5 + .5; float d = length(p); vC.w = uAmt * smoothstep(B * .5, B * .28, d) * smoothstep(s * .35, s * 1.3, d) * (.30 + .45 * k.y) / sqrt(st); vC.rgb = (ambientUp() * .62 + ambientSide() * .5) * .3183 + sunAt(uCamPos) * .3183 * (.35 + 2. * pow(max(0., dot(-Z, uSunDir)), 8.)) + fxLight(uCamPos + p, Z); float f = 26. + floor(k.z * 36.); vF = vec4(f, k.z < .5 ? 1. : -1., 0., 0.); vGrow = s; if (vC.w < .004) DEAD }`;
+uniform vec3 uFall[2], uVel; uniform float uAmt, uAuto; out vec2 vUv; out float vZ; flat out vec4 vC, vF; flat out float vGrow;
+// How deep in cloud the camera is, read from the cloud picture: near and dense over most of the view means inside.
+float inside(){ float s = 0.; for (int y = 0; y < 3; y++) for (int x = 0; x < 4; x++){ vec2 u = vec2(.14 + float(x) * .24, .2 + float(y) * .3); s += (1. - textureLod(uCloud, u, 0.).a) * smoothstep(900., 180., textureLod(uCloudD, u, 0.).r); } return smoothstep(.12, .62, s / 12.); }
+void main(){ const float B = 190.; float am = uAmt * (uAuto > .5 ? inside() : 1.); if (am < .02) DEAD vec3 h = rnd3(float(gl_InstanceID) + 31.), k = rnd3(float(gl_InstanceID) + 77.), p = mod(h * B - uFall[1], B) - B * .5; float sp = length(uVel), s = mix(7., 26., k.x * k.x); vec3 D = sp > 1. ? uVel / sp : vec3(0., 0., 1.), Z = normalize(-p), S = cross(D, Z); float sn = length(S); S = sn > .02 ? S / sn : vec3(0., 1., 0.); vec3 T = normalize(cross(Z, S)); float st = 1. + sp * .011 * sn; vec2 g = vec2(position.x * 2. - 1., position.y);
+  vec3 r = p + T * g.x * s * st + S * g.y * s; gl_Position = clipOf(r); vZ = gl_Position.w; vUv = g * .5 + .5; float d = length(p); vC.w = am * smoothstep(B * .5, B * .28, d) * smoothstep(s * .35, s * 1.3, d) * (.30 + .45 * k.y) / sqrt(st); vC.rgb = (ambientUp() * .62 + ambientSide() * .5) * .3183 + sunAt(uCamPos) * .3183 * (.35 + 2. * pow(max(0., dot(-Z, uSunDir)), 8.)) + fxLight(uCamPos + p, Z); float f = 26. + floor(k.z * 36.); vF = vec4(f, k.z < .5 ? 1. : -1., 0., 0.); vGrow = s; if (vC.w < .004) DEAD }`;
 const WISP_F = /* glsl */`uniform sampler2D puffA, puffB; in vec2 vUv; in float vZ; flat in vec4 vC, vF; flat in float vGrow; out vec4 o;
 void main(){ float sf = soft(vZ, vGrow * .8); if (sf <= 0.) discard; vec2 u = (vec2(mod(vF.x, 8.), 7. - floor(vF.x / 8.)) + vUv) / 8.; vec4 a = textureLod(puffA, u, 1.5), b = textureLod(puffB, u, 1.5); float al = smoothstep(.05, .95, b.z) * vC.w * sf; o = vec4(vC.rgb * (.62 + .5 * a.z * a.z) * al, al); }`;
 
 export class Weather {
   constructor(shared, sheets, scene) {
-    this.u = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 } }; this.w = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, puffA: sheets.puffA, puffB: sheets.puffB };
+    this.u = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 } }; this.w = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uAuto: { value: 0 }, puffA: sheets.puffA, puffB: sheets.puffB };
     this.rg = strip(1); this.wg = strip(1); this.rain = mesh(this.rg, material(shared, RAIN_V, RAIN_F, this.u), 50); this.wisp = mesh(this.wg, material(shared, WISP_V, WISP_F, this.w), 48); scene.add(this.rain, this.wisp); this.max = 6000; this.shared = shared;
   }
   setRain(a, vel, camVel) { this.u.uAmt.value = a > 0 ? .45 + .55 * a : 0; this.u.uVel.value.copy(vel || camVel); this.rg.instanceCount = Math.round(this.max * a); this.rain.visible = a > .01; }
-  setWisps(a, vel, camVel) { this.w.uAmt.value = Math.min(1, a); this.w.uVel.value.copy(vel || camVel); this.wg.instanceCount = 56; this.wisp.visible = a > .01; }
+  setWisps(a, vel, camVel, auto) { this.w.uAuto.value = auto ? 1 : 0; this.w.uAmt.value = Math.min(1, a); this.w.uVel.value.copy(vel || camVel); this.wg.instanceCount = 56; this.wisp.visible = a > .01; }
   // Where the boxes stand relative to the camera; done here in double precision, far from the origin floats are too coarse.
   flush(cam, t, wind) { const m = (v, b) => ((v % b) + b) % b; for (let k = 0; k < 2; k++) { const B = k ? 7 : 44; this.u.uFall.value[k].set(m(cam.x - wind.x * t, B), m(cam.y + 9.5 * t, B), m(cam.z - wind.z * t, B)); } this.w.uFall.value[1].set(m(cam.x - wind.x * t, 190), m(cam.y, 190), m(cam.z - wind.z * t, 190)); }
 }

@@ -69,3 +69,12 @@ export class Glows {
   flush(now) { this.mesh.visible = this.ring.flush(now); }
   clear() { this.ring.clear(); }
 }
+
+// Glows that are stated anew every frame: furnaces, reactors, charging weapons. They hold still while the game is paused.
+export class Steady {
+  constructor(shared, scene, n = 64) { this.g = new Glows(shared, scene, n); this.mesh = this.g.mesh; this.n = 0; this.stale = false; this.max = n; }
+  put(now, kind, x, y, z, r, R, G, B) { if (this.stale) { this.n = 0; this.stale = false; } if (this.n >= this.max) return; this.g.ring.i = this.n++; this.g.add(now, kind, 1e6, x, y, z, 0, 0, 0, r, r, 0, R, G, B, .5); }
+  update() { if (this.stale) this.n = 0; this.stale = true; }
+  flush(now) { this.g.flush(now); this.g.geo.instanceCount = this.n; this.mesh.visible = this.n > 0; }
+  clear() { this.n = 0; this.g.clear(); }
+}
