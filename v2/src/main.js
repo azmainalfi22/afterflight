@@ -54,8 +54,8 @@ class App {
   loop(t) {
     requestAnimationFrame((n) => this.loop(n)); const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief', still = m === 'pause';
-    if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) { this.game.update(m === 'photo' ? 0 : dt); this.fx.update(m === 'photo' ? 0 : dt * (this.game.slow ?? 1)); }
-    this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
+    if (!still) U.uTime.value += dt; if (m === 'title') { this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
+    if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
     if (m === 'play') this.hud.draw(this.game.state, dt); else this.hud.clear?.(); this.pace(raw);
   }
   // Hold the frame rate: first the resolution gives, then the quality level. A hidden tab is not a slow one; a crawling one gets help at once.
