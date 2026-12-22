@@ -127,7 +127,7 @@ export class Input {
   // --- touch ---------------------------------------------------------------------------------------------------
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
-    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg></button>`;
+    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${a === 'fire' || a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
     u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     let sid = null, ox = 0, oy = 0; const R = 58, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; };
@@ -160,8 +160,11 @@ export class Input {
     if (any) this.use('pad'); this.actuator = g.vibrationActuator;
     if (!this.playing) { const now = performance.now(), n = r > .6 ? (Math.abs(ax[0]) > Math.abs(ax[1]) ? (ax[0] > 0 ? 'right' : 'left') : (ax[1] > 0 ? 'down' : 'up')) : ''; if (n && now > P.nav) { this.emit('nav', n); P.nav = now + (P.last === n ? 150 : 380); } if (!n) P.nav = 0; P.last = n; }
   }
-  // The HUD says when the big buttons are worth pressing: nova 0..1 (1 = full), gift true when help can be called.
-  power(nova, gift) { const u = this.touch.ui; if (!u) return; const full = nova >= 1; if (full !== this.wasFull) { this.wasFull = full; u.querySelector('.tb-nova').classList.toggle('wait', !full); } if (gift !== this.wasGift) { this.wasGift = gift; u.querySelector('.tb-gift').classList.toggle('gone', !gift); } }
+  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, and what is left.
+  power(nova, gift, ammo, missiles, flares) {
+    const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const full = nova >= 1; if (full !== Q.full) { Q.full = full; u.querySelector('.tb-nova').classList.toggle('wait', !full); } if (gift !== Q.gift) { Q.gift = gift; u.querySelector('.tb-gift').classList.toggle('gone', !gift); }
+    if (ammo !== Q.ammo) { Q.ammo = ammo; u.querySelector('.tb-fire b').textContent = ammo; } if (missiles !== Q.missiles) { Q.missiles = missiles; u.querySelector('.tb-missile b').textContent = missiles; } if (flares !== Q.flares) { Q.flares = flares; u.querySelector('.tb-flare b').textContent = flares; }
+  }
   // strong and weak 0..1. Phones only have one motor.
   rumble(strong, weak = strong, ms = 120) {
     if (!this.cfg.vibration) return; const d = this.s.device;
