@@ -106,5 +106,5 @@ export function glowMesh(shared, geometry, count, order = 34) {
 // The dark shape of something inside a cloud while lightning lights the cloud up from within. Only what cloud hides is drawn.
 export function shadeMaterial(shared) {
   return material(shared, /* glsl */`out float vZ, vHid; void main(){ vec3 r = (modelMatrix * vec4(position, 1.)).xyz - uCamPos; gl_Position = clipOf(r); vZ = gl_Position.w; vHid = 1. - airTo(gl_Position, length(r)).a; }`,
-    /* glsl */`uniform float uDark; in float vZ, vHid; out vec4 o; void main(){ if (vZ > sceneZ() * 1.004 + .6) discard; o = vec4(0., 0., 0., uDark * smoothstep(.12, .6, vHid)); }`, { uDark: { value: 0 } }, { side: THREE.FrontSide });
+    /* glsl */`uniform float uDark; in float vZ, vHid; out vec4 o; void main(){ if (vZ > sceneZ() + .15 + fwidth(vZ) * 1.5) discard; o = vec4(0., 0., 0., uDark * smoothstep(.12, .6, vHid)); }`, { uDark: { value: 0 } }, { side: THREE.FrontSide });
 }

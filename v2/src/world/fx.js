@@ -58,7 +58,7 @@ export class FX {
     }
     for (const f of this.fires.values()) this.burnOn(f, dt); this.beams.update(now, dt, this); this.cores.update(now, dt, this); this.edge.update(dt, this.reduceFlash);
     let flash = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > .8) { b.on = 0; continue; } const s = t - .045, i = s < 0 ? 0 : Math.exp(-s * 16) + .7 * (s > .11 ? Math.exp(-(s - .11) * 20) : 0) + .5 * (s > .23 ? Math.exp(-(s - .23) * 18) : 0); if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 9); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash;
-    if (this.shapes.length) { const k = Math.min(.8, flash * 1.1), on = k > .04; if (this.shade) this.shade.uniforms.uDark.value = k; for (const h of this.shapes) for (const m of h.L) m.visible = on && h.o.visible; }
+    if (this.shapes.length) { const k = Math.min(.93, flash * 2.6), on = k > .04; if (this.shade) this.shade.uniforms.uDark.value = k; for (const h of this.shapes) for (const m of h.L) m.visible = on && h.o.visible; }
   }
 
   late(cam) {
