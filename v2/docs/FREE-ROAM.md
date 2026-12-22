@@ -17,7 +17,7 @@ The owner's wish: fly anywhere in one world, low beside the tall buildings, and 
 ## How to change things
 - **A new place**: one line in `SITES` (`places.js`): id, name, x, z, height, and what suits it (`g` launchers, `w` a ship close by, `n` a siphon).
 - **A new attack**: one record in `ATTACKS` (`attacks.js`) with `start`, `step` (true when beaten) and `stop`. It must respect `e.str` and `e.left`: the player may have left and come back.
-- **Balance**: seconds per attack `secs`, the last blow `blow`; growth with the attack number is in `Roam.open`, `Roam.run`, `Roam.beaten`. A steady bot lasts about 20 minutes, 9 to 11 attacks.
+- **Balance**: seconds per attack `secs`, the last blow `blow`; growth with the attack number is in `Roam.open`, `Roam.run`, `Roam.beaten`. An attack may ask for `more` seconds late in a run (three shielded aces take a good pilot two to three minutes). A steady bot lasts 20 to 25 minutes, 11 or 12 attacks. After any change to enemies run `roam.test.mjs late`.
 - **A jet's numbers**: `jets.js`, then `node tools/jetcard.mjs write`, or the test says that its card lies.
 - **A jet's body**: `tools/blender/aircraft/fleet.py` (shape) and `fleet_paint.py` (colours); its cockpit `pits.py`. All ten files together stay under 6 MB.
 - **Checks**: `node test/game/roam.test.mjs` (half a minute, four processes), `node test/roam-page.cjs out` (the real page, about a minute each half).
