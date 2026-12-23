@@ -92,7 +92,7 @@ class App {
   }
   // Free roam and the hangar: what the pages ask for, and what a flight brings home.
   roaming() {
-    const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, t => m.toast(t)); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
+    const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, () => g.shelf(), t => m.toast(t)); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
     const map = () => { if (this.mode !== 'play' && this.mode !== 'pause' || !g.campaign.free || g.over || !g.state.roam) return; const p = g.player, v = g.state.roam; g.pause(true); this.hold('worldmap', { ...v, events: v.events.map(e => ({ ...e })), me: { x: p.pos.x, z: p.pos.z, h: p.f.heading } }); this.mode = 'pause'; }; addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) { if (m.open === 'worldmap') this.resume(); else map(); } }); g.on('map', () => setTimeout(map)); m.on('atlas', map); m.on('steer', id => { g.free.steer(id); this.resume(); });
     g.on('roamkeep', r => { P.roam.run = { ...r, city: g.free.here || g.free.o.city }; store.save(); }); g.on('sight', s => { const k = s.city + '/' + s.id; if (!P.roam.sights.includes(k)) { P.roam.sights.push(k); store.earn(100, 200); } }); g.on('race', r => { const b = P.roam.races[r.city]; if (!b || r.time < b) P.roam.races[r.city] = +r.time.toFixed(1); store.earn(r.medal === 'gold' ? 600 : r.medal === 'silver' ? 350 : 150, 400); });
     g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
@@ -100,7 +100,7 @@ class App {
   roam(o) { o = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; return this.takeoff('Opening the whole sky', 'roam', o.city, () => this.game.roam(o)); }
   // What a peaceful flight or a broken-off defence earned is kept too.
   leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
-  comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!S.reduceFlash; }
+  comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!(S.reduceFlash || S.reducedMotion); }
   // lit: the sky over Sydney is there already.
   async title(lit = false) {
     this.leave(); this.shop = null; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false);

@@ -51,7 +51,7 @@ export const PREMUL = { transparent: true, depthTest: false, depthWrite: false, 
 export function makeShared(engine) {
   const S = engine.shared, v = n => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
   return { ...U, uDepth: S.uDepth, uNF: S.uNF, uRes: S.uRes, uCloud: S.uCloud, uCloudD: S.uCloudD, uCloudA: engine.clouds.u.uCloudA,
-    uT: { value: 0 }, uDt: { value: .016 }, uWindV: { value: new THREE.Vector3() }, uCamVel: { value: new THREE.Vector3() }, uFxL: v(LIGHTS), uFxLC: v(LIGHTS) };
+    uT: { value: 0 }, uDt: { value: .016 }, uWindV: { value: new THREE.Vector3() }, uCamVel: { value: new THREE.Vector3() }, uFxL: v(LIGHTS), uFxLC: v(LIGHTS), uPitL: { value: new THREE.Vector3(0, 0, -1) }, uPitC: { value: new THREE.Vector3() } };
 }
 
 export function material(shared, vert, frag, uniforms = {}, opts = {}) {

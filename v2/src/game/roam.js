@@ -13,7 +13,7 @@ import { SITES, BRIDGES, RACES, NAMES, CITIES } from './places.js';
 
 const H = 'HALE', M = 'MAGPIE', clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), UP = new Vector3(0, 1, 0);
-export const SKIES = [['own', 'Each city as it is'], ['sydney', 'First light'], ['morning', 'Clear morning'], ['sanfrancisco', 'Golden hour'], ['dusk', 'Dusk'], ['newyork', 'Night'], ['melbourne', 'Thunderstorm']];
+export const SKIES = [['own', 'Each city as it is'], ['sydney', 'First light'], ['morning', 'Clear morning'], ['sanfrancisco', 'Golden hour'], ['dusk', 'Dusk'], ['newyork', 'Night'], ['showers', 'Sun and showers'], ['melbourne', 'Thunderstorm']];
 export const RANKS = [[0, 'Officer Cadet'], [6e3, 'Pilot Officer'], [2e4, 'Flying Officer'], [5e4, 'Flight Lieutenant'], [1.1e5, 'Squadron Leader'], [2.2e5, 'Wing Commander'], [4e5, 'Group Captain'], [7e5, 'Air Commodore'], [1.2e6, 'Air Marshal']];
 export const rankOf = xp => { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { i, name: RANKS[i][1], next: n ? n[1] : null, k: n ? (xp - RANKS[i][0]) / (n[0] - RANKS[i][0]) : 1, need: n ? n[0] - xp : 0 }; };
 // Money: a tenth of the score, and more for each attack beaten.
@@ -53,7 +53,7 @@ export class Roam extends Campaign {
     for (let i = this.waits.length - 1; i >= 0; i--) { const w = this.waits[i]; if ((w.t -= dt) <= 0) { this.waits.splice(i, 1); w.fn(); } }
     for (let i = this.swarms.length - 1; i >= 0; i--) { const s = this.swarms[i]; s.clock = (s.clock || 0) + dt; if (s.clock > .024) { s.think(s.clock); s.clock = 0; } }
     if (this.off && (g.tick & 31) < 2) this.sweep();
-    this.where(); this.mood(false); this.quiet(dt); if (this.slip) this.slide(dt); else { if (p.alive && !g.over) this.lowFlying(dt); this.gateStep(dt); this.raceStep(dt); }
+    this.where(); this.mood(false); this.skies(dt); this.quiet(dt); if (this.slip) this.slide(dt); else { if (p.alive && !g.over) this.lowFlying(dt); this.gateStep(dt); this.raceStep(dt); }
     if (this.defend()) this.direct(dt); this.guide(); this.show(dt);
   }
   // Which city is below, and whether it has finished streaming in.
@@ -66,6 +66,8 @@ export class Roam extends Campaign {
     const g = this.g, own = this.o.sky === 'own' || !this.o.sky, S = this.slip; let a = own ? this.here || this.skyWas || 'morning' : this.o.sky, b = a, t = 0; if (S && own) { a = S.from; b = S.to; t = smooth(.2, .8, S.k); } else if (own) { if (!this.here && !this.skyWas) a = 'morning'; }
     if (S) this.skyWas = S.k > .5 ? S.to : S.from; else if (this.here) this.skyWas = this.here; const key = a + b + Math.round(t * 200); if (key === this.moodKey && !force) return; this.moodKey = key; if (b === a) g.world.setMood(a); else g.world.setMood(a, b, t); this.leg.storm = (t < .5 ? a : b) === 'melbourne';
   }
+  // Now and then a shower comes over a dry sky, rains for a few seconds and is gone. The streets dry a while after it.
+  skies(dt) { const W = this.g.world; if ((this.rainIn = (this.rainIn ?? 100 + Math.random() * 90) - dt) > 0 || !W.shower) return; this.rainIn = 190 + Math.random() * 170; if (!(W.mood?.rain > .05) && !(W.dry?.rain > .05)) W.shower(.6 + Math.random() * .4, 24 + Math.random() * 8); }
   // Music follows what is happening.
   quiet() { const want = this.fight?.live ? this.fight.left < 30 ? 'threat' : 'combat' : this.defend() && this.events.length ? 'threat' : 'cruise'; if (want !== this.song && !this.g.over) { this.song = want; this.g.mus(want, want === 'threat' ? 'combat' : want); } }
 

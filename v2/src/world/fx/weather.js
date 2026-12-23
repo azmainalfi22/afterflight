@@ -7,11 +7,11 @@ const HASH = /* glsl */`vec3 rnd3(float n){ return fract(sin(vec3(n * 12.9898, n
 `;
 const RAIN_V = HASH + /* glsl */`
 uniform vec3 uFall[2], uVel; uniform float uAmt; out vec2 vUv; out float vZ; flat out vec4 vC;
-void main(){ int near = gl_InstanceID % 4 == 0 ? 1 : 0; float B = near == 1 ? 7. : 44.; vec3 h = rnd3(float(gl_InstanceID) + 1.), p = mod(h * B - uFall[near], B) - B * .5; vec3 v = vec3(uWindV.x, -9.5, uWindV.z) - uVel; float sp = length(v), sh = min(near == 1 ? .006 : .011, 3.2 / sp);
+void main(){ int near = gl_InstanceID % 4 == 0 ? 1 : 0; float B = near == 1 ? 7. : 44.; vec3 h = rnd3(float(gl_InstanceID) + 1.), p = mod(h * B - uFall[near], B) - B * .5; vec3 v = vec3(uWindV.x, -9.5, uWindV.z) - uVel; float sp = length(v), sh = min(near == 1 ? .004 : .009, 3.2 / sp) * (.45 + .8 * h.y);
   mat3 V = mat3(viewMatrix); vec3 a = V * p, b = V * (p - v * sh); float zn = -.35; if (a.z > zn || b.z > zn) DEAD
   vec4 A = projectionMatrix * vec4(a, 1.), C = projectionMatrix * vec4(b, 1.); vec2 asp = uRes * .5, d = (A.xy / A.w - C.xy / C.w) * asp; float len = max(length(d), .01); d /= len; vec4 Q = position.x < .5 ? C : A; float px = (near == 1 ? .0011 : .0016) * projectionMatrix[1][1] * uRes.y * .5 / Q.w, w = max(px, .55);
   gl_Position = vec4(Q.xy + vec2(-d.y, d.x) * position.y * w * 1.6 / asp * Q.w, Q.zw); vZ = Q.w; vUv = vec2(position.x, position.y); float fade = smoothstep(B * .5, B * .3, length(p)); vec3 vd = normalize(p);
-  vec3 L = (ambientUp() * .55 + ambientSide() * .45) * .3183 * 1.6 + sunAt(uCamPos) * .10 * (1. + 9. * pow(max(0., dot(vd, uSunDir)), 24.)) + fxLight(uCamPos + p, -vd) * .8; vC = vec4(L, fade * uAmt * min(1., px / .55 + .12) * (near == 1 ? .30 : .42) * (.35 + h.x)); }`;
+  vec3 L = (ambientUp() * .55 + ambientSide() * .45) * .3183 * 1.6 + sunAt(uCamPos) * .06 * (1. + 9. * pow(max(0., dot(vd, uSunDir)), 24.)) + fxLight(uCamPos + p, -vd) * .8; vC = vec4(L, fade * uAmt * min(1., px / .55 + .12) * (near == 1 ? .20 : .29) * (.3 + h.x)); }`;
 const RAIN_F = /* glsl */`in vec2 vUv; in float vZ; flat in vec4 vC; out vec4 o; void main(){ if (vZ > sceneZ()) discard; float a = vC.w * (1. - vUv.y * vUv.y) * smoothstep(0., .25, vUv.x) * smoothstep(1., .8, vUv.x); o = vec4(vC.rgb * a, a); }`;
 
 // Shreds of cloud torn past the canopy. Stretched along the way we fly, because that is all an eye can catch.
@@ -27,10 +27,10 @@ void main(){ float sf = soft(vZ, vGrow * .8); if (sf <= 0.) discard; vec2 u = (v
 export class Weather {
   constructor(shared, sheets, scene) {
     this.u = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 } }; this.w = { uFall: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uVel: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uAuto: { value: 0 }, puffA: sheets.puffA, puffB: sheets.puffB };
-    this.rg = strip(1); this.wg = strip(1); this.rain = mesh(this.rg, material(shared, RAIN_V, RAIN_F, this.u), 50); this.wisp = mesh(this.wg, material(shared, WISP_V, WISP_F, this.w), 48); scene.add(this.rain, this.wisp); this.max = 6000; this.shared = shared;
+    this.rg = strip(1); this.wg = strip(1); this.rain = mesh(this.rg, material(shared, RAIN_V, RAIN_F, this.u), 50); this.wisp = mesh(this.wg, material(shared, WISP_V, WISP_F, this.w), 48); scene.add(this.rain, this.wisp); this.max = 7500; this.shared = shared; this.way = new THREE.Vector3(); this.at = 0;
   }
-  setRain(a, vel, camVel) { this.u.uAmt.value = a > 0 ? .45 + .55 * a : 0; this.u.uVel.value.copy(vel || camVel); this.rg.instanceCount = Math.round(this.max * a); this.rain.visible = a > .01; }
+  setRain(a, vel, camVel) { this.u.uAmt.value = a > 0 ? (.45 + .55 * a) * Math.min(1, a * 6) : 0; this.u.uVel.value.copy(vel || camVel); this.rg.instanceCount = Math.round(this.max * a); this.rain.visible = a > .01; }
   setWisps(a, vel, camVel, auto) { this.w.uAuto.value = auto ? 1 : 0; this.w.uAmt.value = Math.min(1, a); this.w.uVel.value.copy(vel || camVel); this.wg.instanceCount = 56; this.wisp.visible = a > .01; }
-  // Where the boxes stand relative to the camera; done here in double precision, far from the origin floats are too coarse.
-  flush(cam, t, wind) { const m = (v, b) => ((v % b) + b) % b; for (let k = 0; k < 2; k++) { const B = k ? 7 : 44; this.u.uFall.value[k].set(m(cam.x - wind.x * t, B), m(cam.y + 9.5 * t, B), m(cam.z - wind.z * t, B)); } this.w.uFall.value[1].set(m(cam.x - wind.x * t, 190), m(cam.y, 190), m(cam.z - wind.z * t, 190)); }
+  // Where the boxes stand relative to the camera. The way of the wind is added up, so a gust turns the rain and does not make it jump. Done here in double precision, far from the origin floats are too coarse.
+  flush(cam, t, wind) { const m = (v, b) => ((v % b) + b) % b, W = this.way.addScaledVector(wind, Math.max(0, t - this.at)); this.at = t; for (let k = 0; k < 2; k++) { const B = k ? 7 : 44; this.u.uFall.value[k].set(m(cam.x - W.x, B), m(cam.y + 9.5 * t, B), m(cam.z - W.z, B)); } this.w.uFall.value[1].set(m(cam.x - W.x, 190), m(cam.y, 190), m(cam.z - W.z, 190)); }
 }

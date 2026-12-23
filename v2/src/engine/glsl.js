@@ -56,8 +56,12 @@ vec2 skyUV(vec3 d, float r){
   return vec2(mix(.5 / 192., 1. - .5 / 192., u), mix(.5 / 144., 1. - .5 / 144., v));
 }
 vec3 skyColor(vec3 d){ return texture(uSkyLUT, skyUV(d, RG + max(uCamPos.y, 10.) * .001)).rgb * uSunE; }
-vec3 ambientUp(){ return texelFetch(uAmbientTex, ivec2(0), 0).rgb * uSunE; }
-vec3 ambientSide(){ return texelFetch(uAmbientTex, ivec2(1, 0), 0).rgb * uSunE; }
+uniform float uDeck; uniform vec3 uBolt;   // closed cloud overhead 0..1; lightning, for the instant it lasts
+vec3 greyed(vec3 a, float k){ return mix(a, dot(a, vec3(.25, .60, .15)) * vec3(.60, .66, .74), uDeck * k) + uBolt; }
+vec3 ambientUp(){ return greyed(texelFetch(uAmbientTex, ivec2(0), 0).rgb * uSunE, 1.); }
+vec3 ambientSide(){ return greyed(texelFetch(uAmbientTex, ivec2(1, 0), 0).rgb * uSunE, .7); }
+// What a mirror sees up there: under a closed deck the grey of its base instead of the blue behind it.
+vec3 skyMirror(vec3 d){ vec3 s = skyColor(d); return uDeck > 0. ? mix(s, ambientUp() * .30, uDeck * smoothstep(.0, .22, d.y)) : s; }
 `;
 
 export const INTEGRATE = /* glsl */`
