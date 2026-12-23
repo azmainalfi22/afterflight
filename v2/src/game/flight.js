@@ -47,7 +47,7 @@ export const SPECS = {
 };
 
 const A = { T: 0, p: 0, rho: 0, a: 0 };
-const vA = new Vector3(), vB = new Vector3(), vC = new Vector3();
+const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), UP = new Vector3(0, 1, 0), qH = new Quaternion(), qV = new Quaternion();
 let serial = 0;
 
 export class Flight {
@@ -60,7 +60,7 @@ export class Flight {
     this.acc = new Vector3(); this.p = this.q = this.r = 0;
     // What the pilot or the machine asks for. `aim` mode points the nose (or, with `path`, the flight path) along a world
     // direction, `stick` mode is rate command. `rate` is how fast that direction moves (rad/s): the nose is flown along with it, not after it. `override` lets the angle of attack run past the limiter at low speed.
-    this.ctl = { mode: 'stick', aim: new Vector3(0, 0, -1), rate: new Vector3(), pitch: 0, roll: 0, yaw: 0, throttle: .7, burner: false, brake: 0, gain: 1, gLimit: 99, override: false, path: false, upright: 0 };
+    this.ctl = { mode: 'stick', aim: new Vector3(0, 0, -1), rate: new Vector3(), pitch: 0, roll: 0, yaw: 0, throttle: .7, burner: false, brake: 0, gain: 1, gLimit: 99, override: false, path: false, turn: 0, climb: 0, bank: 0 };
     this.dmg = { engine: 1, wingL: 1, wingR: 1, tail: 1 };                                      // 1 whole, 0 gone
     this.surf = { aileron_l: 0, aileron_r: 0, elevon_l: 0, elevon_r: 0, rudder_l: 0, rudder_r: 0, flap_l: 0, flap_r: 0, airbrake: 0, vane_l: 0, vane_r: 0 };
     this.vapour = { cone: 0, wing: 0, tips: 0 };
@@ -118,11 +118,8 @@ export class Flight {
     const fine = path ? 0 : 1 - smooth(1 * D2R * loose, 6 * D2R * loose, e), most = .96 * Math.min(this.gAvail, this.spec.gMax, c.gLimit), dx = lat * rate * lerp(1, .3, fine) + w.x * rightN.x + w.y * rightN.y + w.z * rightN.z, dy = ver * rate + w.x * liftN.x + w.y * liftN.y + w.z * liftN.z, all = Math.hypot(dx, dy), k = all > 1e-5 ? Math.min(V * all / G, Math.sqrt(Math.max(.2, most * most - liftN.y * liftN.y))) / all : 0;   // keep back enough lift to carry the weight
     const nr = dx * k + rightN.y, nu = dy * k + liftN.y, far = smooth(22 * D2R, 48 * D2R, e), nue = lerp(Math.max(nu, .3), nu, far), need = Math.hypot(nr, nue);
     // slow and at a high angle of attack a roll swings the nose sideways by itself: roll more gently, or the two chase each other
-    const swing = path ? 0 : V * K / G * Math.max(0, this.alpha) / Math.max(1, need); let bank = Math.atan2(nr, nue);
-    // stay upright: a hard turn on the wing's edge, but never onto the back. A little way down goes by pushing, only a long way by rolling over, so that up on the screen goes on meaning up
-    if (c.upright && Math.abs(this.fwd.y) < .9) { const s = clamp(-this.right.y, -1, 1), u = this.up.y, r = Math.hypot(s, u) || 1, side = (nr * u + nu * s) / r, lift = (nu * u - nr * s) / r, hard = Math.abs(side), least = lerp(.35, hard / Math.tan(c.upright), smooth(1, 3, hard)), to = Math.atan2(side, Math.max(lift, lerp(least, Math.min(least, lift), smooth(.38, .6, e) * smooth(-2, -5, lift)))) - Math.atan2(s, u); bank = Math.atan2(Math.sin(to), Math.cos(to)); this.cmdN = Math.max(nu, -1.7); } else this.cmdN = Math.abs(bank) > 1.2 && far > .5 ? Math.max(nu, g0) : nu;
-    const tame = lerp(clamp(Math.pow(this.qbar / 21000, 1.6), .16, 1), 1, smooth(9 * D2R, 28 * D2R, e)); this.cmdRoll = clamp(bank * 3.9 / (1 + .55 * Math.max(0, swing - 1.1)) * sat(need * 2), -5 * tame, 5 * tame);
-    this.cmdBeta = -clamp(lat * e * 1.2, -.05, .05) * fine; this.cmdYaw = lat * e * 2.4 * fine;
+    const swing = path ? 0 : V * K / G * Math.max(0, this.alpha) / Math.max(1, need), bank = Math.atan2(nr, nue), tame = lerp(clamp(Math.pow(this.qbar / 21000, 1.6), .16, 1), 1, smooth(9 * D2R, 28 * D2R, e)); this.cmdRoll = clamp(bank * 3.9 / (1 + .55 * Math.max(0, swing - 1.1)) * sat(need * 2), -5 * tame, 5 * tame);
+    this.cmdN = Math.abs(bank) > 1.2 && far > .5 ? Math.max(nu, g0) : nu; this.cmdBeta = -clamp(lat * e * 1.2, -.05, .05) * fine; this.cmdYaw = lat * e * 2.4 * fine;
   }
 
   step(dt, env) {
@@ -163,6 +160,8 @@ export class Flight {
     this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, (this.gTol ?? 6.8) + this.thin * 2.6 - .1, (c.mode === 'aim' ? smooth(.42, .68, this.pilot.stress) : smooth(.62, .88, this.pilot.stress)) * (c.override ? 0 : 1)) : sp.gMax, hi = Math.min(nMax, strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
     let nWant, psWant, bWant, yawFF = 0; const Vt = Math.max(V, 40), pMax = sp.roll * D2R * clamp(V / 200, .25, 1) * (1 - .78 * smooth(7, sp.aLim, adeg)) * (1 - .6 * smooth(.05, .2, Math.abs(be))) * (.35 + .325 * (dm.wingL + dm.wingR));
     if (c.mode === 'aim') { this.steer(V, lx, R, g0, nl); nWant = this.cmdN; psWant = this.cmdRoll; bWant = this.cmdBeta + c.yaw * -.09; yawFF = this.cmdYaw; if (c.roll) { const k = Math.abs(c.roll); psWant = lerp(psWant, Math.sign(c.roll) * pMax, Math.min(1, k * 1.15)); } }
+    // `hand`: the flying help. It asks for a turn rate, a climb rate (rad/s of the flight path) and the bank that should go with them on the screen.
+    else if (c.mode === 'hand') { const ph = Math.atan2(-R.y, U.y), cy = Math.max(.2, Math.sqrt(1 - F.y * F.y)), nv = cy + Vt * c.climb / G, e = c.bank - ph; nWant = U.y < .1 ? 1 : lerp(nv / Math.max(.3, U.y / cy), Math.hypot(nv, Vt * c.turn * cy / G), smooth(.6, 1.2, Math.abs(c.bank))); nWant = clamp(nWant, -1.5, 4.5); psWant = clamp(Math.atan2(Math.sin(e), Math.cos(e)) * 3.6, -2.7, 2.7); bWant = 0; }
     else {
       const s = clamp(c.pitch, -1, 1), curve = s * (.45 + .55 * Math.abs(s)); nWant = curve >= 0 ? g0 + curve * (hi - g0) : g0 - curve * (lo - g0); const rs = clamp(c.roll, -1, 1); psWant = rs * (.35 + .65 * Math.abs(rs)) * pMax; bWant = c.yaw * -.11;
       // hands off: hold the flight path, and close to level pull the last degrees out
@@ -203,7 +202,13 @@ export class Flight {
     const im = 1 / m, axw = (F.x * fF + U.x * fU + R.x * fR) * im, ayw = (F.y * fF + U.y * fU + R.y * fR) * im - G, azw = (F.z * fF + U.z * fU + R.z * fR) * im;
     this.acc.set(axw, ayw, azw); vel.x += axw * dt; vel.y += ayw * dt; vel.z += azw * dt; pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
     // body rates in model axes are (q, -r, -p)
-    const Q = this.quat, hx = this.q * dt * .5, hy = -this.r * dt * .5, hz = -this.p * dt * .5, qx = Q.x, qy = Q.y, qz = Q.z, qw = Q.w; Q.set(qx + qw * hx + qy * hz - qz * hy, qy + qw * hy + qz * hx - qx * hz, qz + qw * hz + qx * hy - qy * hx, qw - qx * hx - qy * hy - qz * hz).normalize(); this.axes();
+    const h0 = Math.atan2(F.x, -F.z), e0 = Math.asin(clamp(F.y, -1, 1)), Q = this.quat, hx = this.q * dt * .5, hy = -this.r * dt * .5, hz = -this.p * dt * .5, qx = Q.x, qy = Q.y, qz = Q.z, qw = Q.w; Q.set(qx + qw * hx + qy * hz - qz * hy, qy + qw * hy + qz * hx - qx * hz, qz + qw * hz + qx * hy - qy * hx, qw - qx * hx - qy * hy - qz * hz).normalize(); this.axes();
+    // `hand` steers the nose, as that is what the pilot sees. Whatever the wings give too little or too much of at this moment is made up by swinging path and jet round together:
+    // half a stick is half the turn, small corrections do not rock the picture, and the nose stays where it was let go.
+    if (c.mode === 'hand') {
+      const h1 = Math.atan2(F.x, -F.z) - h0, left = clamp(Math.atan2(Math.sin(h1), Math.cos(h1)) / dt - c.turn, -.6, .6) * (1 - smooth(.93, .99, Math.abs(F.y))) * dt, up = clamp(c.climb - (Math.asin(clamp(F.y, -1, 1)) - e0) / dt, -.6, .6) * dt, flat = Math.hypot(F.x, F.z) || 1;
+      qH.setFromAxisAngle(UP, left).multiply(qV.setFromAxisAngle(vA.set(-F.z / flat, 0, F.x / flat), up)); vel.applyQuaternion(qH); this.quat.premultiply(qH).normalize(); this.axes();
+    }
 
     // instruments, animation and side effects
     this.nz = fU / W; this.ny = fR / W; this.nx = fF / W; this.nLift = nl; this.slip = be;

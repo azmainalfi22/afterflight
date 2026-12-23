@@ -1,13 +1,14 @@
 // Settings and progress, kept in the browser. Private windows can refuse storage: then they last for the visit.
-const KEY = 'space-blaster-3d', still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const KEY = 'space-blaster-3d', thumbs = !!globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches, still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const DEFAULTS = {
-  settings: { quality: 'auto', level: null, difficulty: 1, sensitivity: 1, invert: false, mouseAim: true, tilt: false, help: true, autoGun: true, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, units: 'aviation', keys: {} },
+  settings: { quality: 'auto', level: null, v: 2, difficulty: thumbs ? 0 : 1, sensitivity: 1, invert: false, mouseAim: true, tilt: false, help: true, autoGun: true, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, units: 'aviation', keys: {} },
   progress: { unlocked: 0, cities: {}, best: {}, medals: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 } },
 };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
 class Store {
-  constructor() { const d = read(); this.settings = { ...DEFAULTS.settings, ...d.settings }; const P = structuredClone(DEFAULTS.progress), Q = d.progress || {}; this.progress = { ...P, ...Q, hangar: { ...P.hangar, ...Q.hangar }, roam: { ...P.roam, ...Q.roam } }; this.fns = new Set(); }
+  constructor() { const d = read(); if (d.settings && !d.settings.v) Object.assign(d.settings, { v: 2, level: null }, thumbs && { difficulty: 0, mouseAim: true });          // saved before phones had their own controls and picture
+    this.settings = { ...DEFAULTS.settings, ...d.settings }; const P = structuredClone(DEFAULTS.progress), Q = d.progress || {}; this.progress = { ...P, ...Q, hangar: { ...P.hangar, ...Q.hangar }, roam: { ...P.roam, ...Q.roam } }; this.fns = new Set(); }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ settings: this.settings, progress: this.progress })); } catch { /* storage is off: nothing to do */ } }
   set(key, value) { if (this.settings[key] === value) return; this.settings[key] = value; this.save(); for (const f of this.fns) f(key, value, this.settings); }
   onSetting(fn) { this.fns.add(fn); return () => this.fns.delete(fn); }

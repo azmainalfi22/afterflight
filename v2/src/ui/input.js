@@ -46,6 +46,8 @@ const ICON = {
   boost: '<path d="M12 3c3.5 4 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 10 8.5 7 12 3z"/><path d="M12 12c1.5 1.7 2.2 2.9 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.5 2.2-4.2z"/>',
 };
 
+const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost', blaster: 'Blaster', nova: 'Nova', gift: 'Help', flare: 'Flares' };
+
 export class Input {
   constructor(el, { root = document.body } = {}) {
     this.el = el; this.root = root; this.cfg = store.settings; this.playing = false; this.locked = false; this.lockRefused = false; this.fns = {};
@@ -129,14 +131,16 @@ export class Input {
   // --- touch ---------------------------------------------------------------------------------------------------
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
-    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${a === 'fire' || a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
-    u.innerHTML = `<p class="turn">Turn the phone sideways to fly.</p><div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('missile')}${b('flare')}${b('target')}${b('boost')}${b('view', 'small')}${b('pause', 'small')}`;
+    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${WORD[a] ? `<em>${WORD[a]}</em>` : ''}${a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
+    u.innerHTML = `<p class="turn">Turn the phone sideways to fly.</p><div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('target')}${b('boost')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('flare')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
-    let sid = null, ox = 0, oy = 0; const R = 58, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; };
+    // The ring appears under the thumb, wherever that lands, and lets itself be dragged along: turning back answers at once, however far the thumb had wandered.
+    let sid = null, ox = 0, oy = 0, r = null; const R = 60, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; }, base = () => { for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };
-    stick.addEventListener('pointerdown', e => { if (sid !== null) return; sid = e.pointerId; stick.setPointerCapture(sid); const r = stick.getBoundingClientRect(); ox = e.clientX; oy = e.clientY; for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } stick.classList.add('on'); });
-    stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; let x = e.clientX - ox, y = e.clientY - oy; const m = Math.hypot(x, y); if (m > R) { x *= R / m; y *= R / m; } T.x = x / R; T.y = -y / R; place(x, y); });
+    stick.addEventListener('pointerdown', e => { if (sid !== null) return; sid = e.pointerId; stick.setPointerCapture(sid); r = stick.getBoundingClientRect(); ox = e.clientX; oy = e.clientY; base(); stick.classList.add('on'); });
+    stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; let x = e.clientX - ox, y = e.clientY - oy; const m = Math.hypot(x, y); if (m > R) { const k = 1 - R / m; ox += x * k; oy += y * k; x -= x * k; y -= y * k; base(); } T.x = x / R; T.y = -y / R; place(x, y); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, e => { if (e.pointerId === sid) end(); });
+    u.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // or an iPhone takes a thumb near the edge for "back", and two quick taps for zoom
     const pull = e => { const r = lever.getBoundingClientRect(); T.lever = clamp(1 - (e.clientY - r.top - 18) / (r.height - 36), 0, 1); grip.style.bottom = `calc(${T.lever} * (100% - 36px))`; };
     lever.addEventListener('pointerdown', e => { lever.setPointerCapture(e.pointerId); pull(e); }); lever.addEventListener('pointermove', e => { if (lever.hasPointerCapture(e.pointerId)) pull(e); }); this.showLever = v => { grip.style.bottom = `calc(${v} * (100% - 36px))`; };
     for (const k of u.querySelectorAll('.tb')) {
@@ -162,10 +166,13 @@ export class Input {
     if (any) this.use('pad'); this.actuator = g.vibrationActuator;
     if (!this.playing) { const now = performance.now(), n = r > .6 ? (Math.abs(ax[0]) > Math.abs(ax[1]) ? (ax[0] > 0 ? 'right' : 'left') : (ax[1] > 0 ? 'down' : 'up')) : ''; if (n && now > P.nav) { this.emit('nav', n); P.nav = now + (P.last === n ? 150 : 380); } if (!n) P.nav = 0; P.last = n; }
   }
-  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, and what is left.
-  power(nova, gift, ammo, missiles, flares) {
-    const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const full = nova >= 1; if (full !== Q.full) { Q.full = full; u.querySelector('.tb-nova').classList.toggle('wait', !full); } if (gift !== Q.gift) { Q.gift = gift; u.querySelector('.tb-gift').classList.toggle('gone', !gift); }
-    if (ammo !== Q.ammo) { Q.ammo = ammo; u.querySelector('.tb-fire b').textContent = ammo < 0 ? '\u221e' : ammo; } if (missiles !== Q.missiles) { Q.missiles = missiles; u.querySelector('.tb-missile b').textContent = missiles; } if (flares !== Q.flares) { Q.flares = flares; u.querySelector('.tb-flare b').textContent = flares; }
+  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, locked when a missile would find its way, and what is left.
+  // With the flying help on there is less to press: no throttle lever and no flares, the jet looks after both.
+  power(nova, gift, missiles, flares, locked) {
+    const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const set = (k, v, f) => { if (Q[k] !== v) { Q[k] = v; f(v); } }, q = c => u.querySelector(c);
+    set('full', nova >= 1, v => q('.tb-nova').classList.toggle('wait', !v)); set('gift', gift, v => q('.tb-gift').classList.toggle('gone', !v)); set('locked', !!locked && missiles > 0, v => q('.tb-missile').classList.toggle('locked', v));
+    set('missiles', missiles, v => { q('.tb-missile b').textContent = v; q('.tb-missile').classList.toggle('empty', !v); }); set('flares', flares, v => { q('.tb-flare b').textContent = v; });
+    set('hands', !this.cfg.help || !this.cfg.mouseAim, v => { u.classList.toggle('hands', v); if (!v) this.touch.lever = -1; });
   }
   // strong and weak 0..1. Phones only have one motor.
   rumble(strong, weak = strong, ms = 120) {
@@ -180,7 +187,7 @@ export class Input {
     // Keys have no in-between: they push the aim out and let it spring back.
     const kx = H.right - H.left, ky = (H.up - H.down) * inv; this.kx = ease(this.kx, kx * .85, 1 - Math.exp(-dt * (kx ? 3.2 : 6))); this.ky = ease(this.ky, ky * .8, 1 - Math.exp(-dt * (ky ? 3 : 6)));
     this.kr = ease(this.kr, H.rollRight - H.rollLeft, 1 - Math.exp(-dt * 9)); this.kyaw = ease(this.kyaw, H.yawRight - H.yawLeft, 1 - Math.exp(-dt * 7)); this.wheel *= Math.exp(-dt * 5);
-    let x, y; if (d === 'mouse') { x = this.mx + this.kx; y = this.my + this.ky; } else if (d === 'pad') { x = P.x; y = P.y; } else if (d === 'touch') { const k = Math.hypot(T.x, T.y) ** .5; x = T.x * k; y = T.y * k * inv; if (this.tilting && c.tilt) { x += curve(T.tiltX, .05, 1.2); y += curve(T.tiltY, .06, 1.2) * inv; } } else { x = this.kx; y = this.ky; }
+    let x, y; if (d === 'mouse') { x = this.mx + this.kx; y = this.my + this.ky; } else if (d === 'pad') { x = P.x; y = P.y; } else if (d === 'touch') { const m = Math.hypot(T.x, T.y), k = m > .06 ? ((m - .06) / .94) ** 1.4 / m * c.sensitivity : 0; x = T.x * k; y = T.y * k * inv; if (this.tilting && c.tilt) { x += curve(T.tiltX, .05, 1.2); y += curve(T.tiltY, .06, 1.2) * inv; } } else { x = this.kx; y = this.ky; }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } s.aimX = x; s.aimY = y; const kr = d === 'pad' ? H.rollRight - H.rollLeft : this.kr;
     if (s.direct) { s.pitch = y; s.roll = clamp(x + kr); } else { s.pitch = 0; s.roll = kr; } s.yaw = clamp(this.kyaw + (d === 'pad' ? P.yaw : 0));
     s.throttle = clamp(H.faster - H.slower + this.wheel + (d === 'pad' ? P.rt - P.lt : 0)); s.throttleSet = d === 'touch' && T.lever >= 0 ? Math.min(1, T.lever / .9) : -1;

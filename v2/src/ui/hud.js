@@ -96,7 +96,7 @@ export class Hud {
     if (this.vignettes) { if (this.gk > .02) { c.globalAlpha = this.gk * .8; c.fillStyle = this.vG; c.fillRect(0, 0, W, H); } const r = clamp((-1.2 - (s.g ?? 1)) / 2, 0, 1); if (r > 0) { c.globalAlpha = r * .5; c.fillStyle = this.vRed; c.fillRect(0, 0, W, H); } const h = max(this.hurtK * .7, s.hp < .3 ? (.3 - s.hp) * 1.4 * (this.calm ? .7 : .7 + .3 * sin(this.t * 5)) : 0); if (h > .01) { c.globalAlpha = min(1, h); c.fillStyle = this.vHurt; c.fillRect(0, 0, W, H); } c.globalAlpha = 1; }
     if (mode === 'cine') { this.radio(s, dt); return; }
     this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch && H <= 560; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);
-    if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
+    if (this.phone) this.simple(s); else if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
     this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); this.radio(s, dt);
   }
   clear() { const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); }
@@ -183,7 +183,7 @@ export class Hud {
   target(t, ink, f, k, u, plain) {
     const r = clamp(t.size || 900 / max(60, t.dist) * k * .5, k * .85, k * 3.4), S = t.selected;
     if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile' || t.kind === 'bomb') ink.diamond(t.x, t.y, k * .5); else if (t.kind === 'wasp') { const q = k * .42; ink.line(t.x - q, t.y - r * .7 - q, t.x, t.y - r * .7); ink.line(t.x + q, t.y - r * .7 - q, t.x, t.y - r * .7); } else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);                       // small drones get a tick each: eighty boxes would hide the swarm
-    if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
+    if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined && !this.phone) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
     if (t.guard > 0) this.ice.line(t.x - r, t.y + r + (S ? 7 : 3), t.x - r + 2 * r * t.guard, t.y + r + (S ? 7 : 3));                       // its energy shield, blue like ours
   }
 
@@ -197,23 +197,23 @@ export class Hud {
 
   // --- helmet sight: the parts that follow the world, in both views ----------------------------------------------------------
   helmet(s, dt) {
-    const { c, W, H, u } = this, k = 13 * this.k, inside = s.mode === 'cockpit', f = this.sheet(max(11, k * .92), this.foe = inside ? this.col : FOE), ink = inside ? this.ink : this.hot, cx = W / 2, cy = H / 2, ex = W / 2 - 46 * this.k, ey = H / 2 - 56 * this.k;
+    const { c, W, H, u } = this, k = (this.phone ? 15 : 13) * this.k, inside = s.mode === 'cockpit' && !this.phone, f = this.sheet(max(11, k * .92), this.foe = inside ? this.col : FOE), ink = inside ? this.ink : this.hot, cx = W / 2, cy = H / 2, ex = W / 2 - 46 * this.k, ey = H / 2 - 56 * this.k;
     let near = 0; for (let i = 0; i < s.targets.length; i++) {
       const t = s.targets[i]; if (t.tell > 0) { if (t.on) this.claws(t.x, t.y, k, t.tell); else { const a = t.ang, sx = sin(a), sy = -cos(a), q = min(ex * .66 / max(.001, abs(sx)), ey * .72 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q; for (let n = 0; n < 3; n++) { const z = k * (1.2 + n * .5 * t.tell); this.red.line(x + sx * z, y + sy * z, x - sy * z - sx * z * .3, y + sx * z - sy * z * .3); this.red.line(x + sx * z, y + sy * z, x + sy * z - sx * z * .3, y - sx * z - sy * z * .3); } } this.told = true; } if (t.on) { if (!inside || !this.inGlass(t.x, t.y)) this.target(t, ink, f, k, u, false); continue; }
-      if (t.kind === 'wasp' && !t.selected && (t.dist > 1500 || ++near > 4)) continue;                              // of a swarm only the closest few get an arrow
-      const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? .95 : .6);   // a chevron on the rim: turn this way
+      if (!t.selected && (this.phone || t.kind === 'wasp' && (t.dist > 1500 || ++near > 4))) continue;                              // of a swarm only the closest few get an arrow
+      const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? this.phone ? 1.9 : .95 : .6);   // a chevron on the rim: turn this way
       ink.line(x + sx * z, y + sy * z, x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4); ink.line(x + sx * z, y + sy * z, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); if (t.selected) { ink.line(x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); this.dec(f, t.dist * u.d, 1, x - sx * k * 2, y - sy * k * 1.8); }
     }
     if (ink.n || ink.m) ink.flush(c, inside ? this.css : 'rgb(255,86,62)', 1.6 * max(1, this.k), 1, inside ? 1 : .6);
     if (this.ice.n) this.ice.flush(c, 'rgb(120,205,255)', 2.6 * max(1, this.k), 1, 1.6);
     if (this.told) { this.told = false; this.red.flush(c, 'rgb(255,60,44)', 2.4 * max(1, this.k), 1, 1.6); }
-    const w = s.waypoint; if (w) { const x = w.on ? w.x : cx + sin(w.ang || 0) * ex * .66, y = w.on ? w.y : cy - cos(w.ang || 0) * ey * .74; this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
+    const w = s.waypoint, busy = this.phone && w?.on && this.selected(s); if (w && !(busy && busy.on && hypot(busy.x - w.x, busy.y - w.y) < 90)) { const x = w.on ? w.x : cx + sin(w.ang || 0) * ex * .66, y = w.on ? w.y : cy - cos(w.ang || 0) * ey * .74; this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
     // Where the mouse points: the jet flies towards it.
-    if (s.aim && !(this.input && this.input.s.direct)) { const { x, y } = s.aim, r = k * .72, X = this.bx, Y = this.by, m = hypot(x - X, y - Y); this.pale.arc(x, y, r); this.pale.arc(x, y, .9); if (m > k * 3) { const a = r / m, b = 1 - k * 1.1 / m; this.dim.dashes(mix(x, X, a), mix(y, Y, a), mix(x, X, b), mix(y, Y, b), clamp(m / 16, 3, 16) | 0); } }
+    if (s.aim && !this.phone && !(this.input && this.input.s.direct)) { const { x, y } = s.aim, r = k * .72, X = this.bx, Y = this.by, m = hypot(x - X, y - Y); this.pale.arc(x, y, r); this.pale.arc(x, y, .9); if (m > k * 3) { const a = r / m, b = 1 - k * 1.1 / m; this.dim.dashes(mix(x, X, a), mix(y, Y, a), mix(x, X, b), mix(y, Y, b), clamp(m / 16, 3, 16) | 0); } }
     if (s.hits > .01) this.struck(s, k);
     // A kill is not just another hit: red, larger, and it stays a moment.
     if (s.killed > .01) { const p = s.aim || { x: this.bx, y: this.by }, g = 1 - s.killed, r = k * (.8 + g * 1.1), q = k * 1.25; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.red.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); this.red.flush(c, 'rgb(255,70,50)', 3 * max(1, this.k), min(1, s.killed * 2), 1.4); }
-    if (s.note?.left > 0) this.label(s.note.text, max(13, k * 1.05), cx, cy + min(W, H) * .17, 0, s.note.good ? WHITE : [255, 190, 90], true, min(1, s.note.left * 4)); if (s.shoot) { const T = this.selected(s); if (T?.on && (this.calm || this.t * 4 % 1 < .65)) this.label('SHOOT', max(12, k * .95), T.x, T.y - k * 3.1, 0, [255, 240, 160], true, .95); }
+    if (s.note?.left > 0) this.label(s.note.text, max(13, k * 1.05), cx, cy + min(W, H) * .17, 0, s.note.good ? WHITE : [255, 190, 90], true, min(1, s.note.left * 4)); if (s.shoot && !(this.touch && store.settings.autoGun)) { const T = this.selected(s); if (T?.on && (this.calm || this.t * 4 % 1 < .65)) this.label('SHOOT', max(12, k * .95), T.x, T.y - k * 3.1, 0, [255, 240, 160], true, .95); }
     // The small cross is where the barrels look, a few degrees round the nose at most. Once it sits on the lead mark it goes away and the mark itself turns warm: shoot.
     if (s.gun && s.lead && !s.ongun) { const { x, y } = s.gun, q = k * .34; this.pale.line(x - q, y, x + q, y); this.pale.line(x, y - q, x, y + q); }
     if (s.ongun && s.lead) { this.pipper(s, this.red, k, this.selected(s), true); this.red.flush(c, 'rgb(255,222,110)', 2.6 * max(1, this.k), 1, 1.4); }
@@ -223,6 +223,16 @@ export class Hud {
     if (s.threats?.length) { const r = min(W, H) * .235; let near = 1e9; for (let i = 0; i < s.threats.length; i++) { const t = s.threats[i], a = t.ang - PI / 2, n = clamp(1 - t.dist / 6000, .1, 1), X = cx + cos(a) * r, Y = cy + sin(a) * r, z = k * (1.1 + n * 1.6), dx = cos(a), dy = sin(a); near = min(near, t.dist); this.red.arc(cx, cy, r, a - .07 - n * .16, a + .07 + n * .16); this.red.line(X - dx * z, Y - dy * z, X - dy * z * .5, Y + dx * z * .5); this.red.line(X - dx * z, Y - dy * z, X + dy * z * .5, Y - dx * z * .5); this.dec(this.sheet(max(11, k * .92), RED), t.dist * u.d, 1, X + dx * k * 1.8, Y + dy * k * 1.5); } const hz = clamp(6000 / near, 2, 9); this.red.flush(c, 'rgb(255,84,64)', 2.2 * max(1, this.k), this.calm || (this.t * hz) % 1 < .62 ? 1 : .35, 1.4); }
     if (this.hurtK > .02 && s.hurtAng !== undefined) { const a = s.hurtAng - PI / 2; this.red.arc(cx, cy, min(W, H) * .3, a - .32, a + .32); this.red.flush(c, 'rgb(255,60,40)', 5 * this.k, min(1, this.hurtK), 2); }
     this.dim.flush(c, this.css, 1.2, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6 * max(1, this.k), .95, .5); this.ink.flush(c, this.css, 1.5 * max(1, this.k));
+  }
+
+  // --- a phone, both views: only what a glance can take in. Speed and height, the horizon, where the gun points, where to shoot.
+  simple(s) {
+    const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(19), f = this.sheet(12), cy = H * .44, off = min(W * .235, H * .54), k = 11, T = this.selected(s);
+    this.int(F, s.speed * u.v, W / 2 - off, cy, 1); this.label(u.vn, 11, W / 2 - off, cy - 17, 1, this.col); this.int(s.agl * u.h < u.low ? this.sheet(19, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1); this.label(u.hn, 11, W / 2 + off, cy - 17, -1, this.col);
+    this.ladder(s, 45, k * 7, k * 3.4, 40, f, this.dim); this.dim.flush(c, this.css, 1.6, .7, .5);
+    pale.arc(bx, by, 9); pale.arc(bx, by, 1.1); for (let i = -1; i <= 1; i += 2) { pale.line(bx + i * 9, by, bx + i * 17, by); pale.line(bx, by + i * 9, bx, by + i * 14); }
+    if (T && s.missiles > 0 && T.lock > 0) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, T); this.scope(s, 10, true);
+    ink.flush(c, this.css, 2, 1, .7); pale.flush(c, 'rgb(246,250,250)', 1.8, .95, .6); const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) this.text(this.sheet(20, w[0] === 'BINGO' ? AMBER : RED), w[0], W / 2, H * .66);
   }
 
   // --- chase view: numbers move out to the edges --------------------------------------------------------------------------
@@ -256,7 +266,7 @@ export class Hud {
 
   // --- screen edges, both views: objective, score, boss, transit -----------------------------------------------------------
   edges(s, dt) {
-    const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone && s.mode === 'chase', x = small ? (this.scopeBox || 0) + 14 : pad + this.sl, o = s.objective;
+    const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone, x = small ? (this.scopeBox || 0) + 14 : pad + this.sl, o = s.objective;
     { const R = this.cornerR; c.fillStyle = this.cornerL; c.fillRect(0, 0, R, R); c.fillStyle = this.cornerRt; c.fillRect(W - R, 0, R, R); }          // a little shade in the top corners, so the words survive a white sky
     if (o) { let y = pad + k * .4; const room = small ? W * .37 - x - 8 : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86, room); y += m.h; } if (o.total > 1) { const n = min(o.total, 12), w = min(16 * K, 150 * K / n), g = 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, 4 * K); } } }
     let X = W - this.sr - (this.phone ? 118 : pad), y = this.phone ? 9 : pad;
@@ -277,7 +287,7 @@ export class Hud {
 
   // The heroic weapons, bottom right in both views: blaster heat, the Nova drive in eight cells of one second each, and help.
   power(s, dt) {
-    const B = s.blaster, N = s.nova, G = s.gift; this.input?.power?.(N ? (N.on ? 0 : N.fill) : 0, !!G?.ready, s.ammo, s.missiles, s.flares); if (this.phone) this.bars(s); if (!B && !N) return;
+    const B = s.blaster, N = s.nova, G = s.gift; this.input?.power?.(N ? (N.on ? 0 : N.fill) : 0, !!G?.ready, s.missiles, s.flares, this.selected(s)?.locked); if (this.phone) this.bars(s); if (!B && !N) return;
     const { c, W, H, dim } = this, K = this.k, k = 14 * K, w = this.phone ? 116 : k * 12, R = W - this.sr - (this.phone ? 14 : 26 * K), small = max(10.5, k * .86); let y = this.phone ? 116 : H - 26 * K - (s.mode === 'chase' ? k * 8.9 : 6);
     const key = a => { const n = this.input?.label?.(a); return n && this.device !== 'touch' ? n : ''; };
     if (N) {
@@ -308,7 +318,7 @@ export class Hud {
   // Radio captions: who, then what, on a plate dark enough to read over anything.
   radio(s, dt) {
     const r = s.radio, on = r && store.settings.captions; if (on && (r.id !== this.rid || r.text !== this.rtext)) { this.rid = r.id; this.rtext = r.text; this.rwho = r.who; } this.radioA = clamp(this.radioA + (on ? dt * 6 : -dt * 4), 0, 1); if (this.radioA <= 0 || !this.rtext) return;
-    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), side = s.mode === 'cockpit' && !this.phone, k = max(13, (side ? 15 : 16) * K), wrap = side ? min(W * .22, 330 * K) : min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = side ? this.sl + 22 * K + w / 2 : W * (this.phone ? .465 : .5), y = H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : side ? 22 * K : 34 * K) - h;                       // in the cockpit: lower left, beside the screens
+    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), side = s.mode === 'cockpit' && !this.phone, thumbs = this.phone && s.mode !== 'cine', x0 = this.sl + 196, x1 = W - this.sr - 296, k = max(13, (side ? 15 : 16) * K), wrap = thumbs ? x1 - x0 - k * 1.8 : side ? min(W * .22, 330 * K) : min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = side ? this.sl + 22 * K + w / 2 : thumbs ? (x0 + x1) / 2 : W / 2, y = H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : side ? 22 * K : 34 * K) - h;                       // in the cockpit: lower left, beside the screens. On a phone: between the two thumbs
     c.globalAlpha = a * .62; c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x - w / 2, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = this.css || rgb(col); c.fillRect(x - w / 2, y, 3, h); c.globalAlpha = 1;
     this.label(this.rwho, k * .84, x - w / 2 + k * .95, y + k * .95, -1, col, true, a); this.label(this.rtext, k, x - w / 2 + k * .95, y + k * 2.05, -1, WHITE, false, a, wrap);
   }
