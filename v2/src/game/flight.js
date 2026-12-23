@@ -81,6 +81,8 @@ export class Flight {
     this.axes(); this.ctl.aim.copy(this.fwd); this.ctl.rate.set(0, 0, 0); this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.ctl.brake = 0; this.ctl.burner = false; this.ctl.override = false;
     this.tas = speed; this.qbar = .5 * A.rho * speed * speed; this.gAvail = 1; this.sync(); return this;
   }
+  // Turn it to this heading, climb and bank, whatever it was doing: for wrecks on their last way down.
+  pose(h, e, roll) { this.quat.setFromAxisAngle(vB.set(0, 1, 0), -h).multiply(qH.setFromAxisAngle(vB.set(1, 0, 0), e)).multiply(qH.setFromAxisAngle(vB.set(0, 0, 1), -roll)); this.axes(); }
   sync() { this.pPos.copy(this.pos); this.pQuat.copy(this.quat); this.rPos.copy(this.pos); this.rQuat.copy(this.quat); }
   interpolate(t) { this.rPos.lerpVectors(this.pPos, this.pos, t); this.rQuat.slerpQuaternions(this.pQuat, this.quat, t); }
 

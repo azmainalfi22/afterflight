@@ -85,7 +85,7 @@ export class Roam extends Campaign {
     return b || super.land(x, z);
   }
   harm(n, pos) { this.hurt(this.here, n, pos, n > 9); }
-  strike(e, u, n) { const g = this.g; v1.copy(u.pos); g.weapons.h.onKill(u, null, 'strike', u.pos); u.hp = 0; u.alive = false; u.gone = true; this.hurt(e.city, n, v1); }
+  strike(e, u, n) { const g = this.g; this.through(u); v1.copy(u.pos); g.weapons.h.onKill(u, null, 'strike', u.pos); u.hp = 0; u.alive = false; u.gone = true; this.hurt(e.city, n, v1); }
   scar(id, pos, size) { const s = { x: pos.x, y: pos.y, z: pos.z, size }, A = this.cities[id].scars; A.push(s); if (A.length > 8) A.shift(); if (id === this.here) { const G = this.g.scars; G.push(s); if (G.length > 9) G.shift(); } }
   fall(C) {
     const g = this.g; C.fallen = true; C.hp = 0; g.play2('lose', 'bigboom', .6); for (let i = this.events.length - 1; i >= 0; i--) if (this.events[i].city === C.id) this.drop(this.events[i]); g.say(H, `We have lost ${C.name}. The people are safe below ground. The city is not.`); let n = 0; for (const id of CITIES) if (this.cities[id].fallen) n++;
@@ -208,6 +208,7 @@ export class Roam extends Campaign {
   bridges() { const g = this.g, p = g.player, B = BRIDGES[this.here], c = g.world.regions[this.here]; if (!B || p.pos.y > 400) { for (const b of B || []) this.sides[b.name] = undefined; return; } const x = p.pos.x - c.x, z = p.pos.z - c.z; for (const b of B) { const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1], s = dx * (z - b.a[1]) - dz * (x - b.a[0]), was = this.sides[b.name]; this.sides[b.name] = s; if (was === undefined || was * s > 0) continue; const t = ((x - b.a[0]) * dx + (z - b.a[1]) * dz) / (dx * dx + dz * dz); if (t < .02 || t > .98 || p.pos.y > b.top) continue; this.lows.bridge++; g.event('bridge'); this.bonus('bridge', `Under the ${b.name}`, 750); g.emit('sight', { city: this.here, id: 'under-' + b.name }); } }
   buzz() { const g = this.g, P = g.player.pos, c = g.world.regions[this.here]; if ((g.tick & 7) > 1) return; for (const s of SITES[this.here]) { const dx = P.x - c.x - s[2], dz = P.z - c.z - s[3], d2 = dx * dx + dz * dz; if (d2 > 48400 || (this.buzzed[s[0]] ?? -99) > this.t - 75) continue; const top = g.world.ground(s[2] + c.x, s[3] + c.z) + s[4]; if (P.y < top + 80) { this.buzzed[s[0]] = this.t; this.lows.buzz++; this.bonus('buzz', `Buzzed ${s[1]}`, 220); g.emit('sight', { city: this.here, id: s[0] }); } } }
   // One line on the screen, one step on the combo, a little more Nova.
+  cheer() { const b = this.bonusNow; return b.kind === 'saved' && b.t < 2.4; }          // "The bridge is safe" has the screen to itself: the radio waits
   bonus(id, name, pts, quiet = false) { const g = this.g, b = this.bonusNow; if (!quiet) { g.bump(6); pts = Math.round(pts * g.combo); g.score += pts; } b.name = name; b.points = pts; b.n = quiet ? 1 : g.combo; b.id++; b.t = 0; b.kind = id; this.view.bonus = b; g.nova.give((quiet ? .05 : .06) * (g.trait === 'cheek' ? 2 : 1)); g.sound.play('upgrade', { gain: .35, rate: 1 + Math.min(10, g.combo) * .05 }); g.stats.feats.length < 200 && id !== 'saved' && (g.stats.lows = (g.stats.lows || 0) + 1); }
 
   // --- ring races ------------------------------------------------------------------------------------------------------------------------

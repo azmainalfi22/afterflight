@@ -2,7 +2,7 @@
 const KEY = 'space-blaster-3d', thumbs = !!globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches, still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const DEFAULTS = {
   settings: { quality: 'auto', level: null, v: 2, difficulty: thumbs ? 0 : 1, sensitivity: 1, invert: false, mouseAim: true, tilt: false, help: true, autoGun: true, vibration: true, master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, speed: false, units: 'aviation', keys: {} },
-  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 } },
+  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, stars: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 } },
 };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
@@ -15,9 +15,9 @@ class Store {
   resetSettings() { for (const k in DEFAULTS.settings) this.set(k, structuredClone(DEFAULTS.settings[k])); }
   // A finished mission: opens the next one and keeps the best score and its medals.
   // city: { id, integrity 0..1 }, the best result counts.
-  finish(level, score, medals = [], city = null) {
+  finish(level, score, medals = [], city = null, stars = []) {
     const p = this.progress; if (city?.id) p.cities[city.id] = Math.max(p.cities[city.id] ?? 0, +city.integrity || 0); p.unlocked = Math.max(p.unlocked, level + 1); p.best[level] = Math.max(p.best[level] || 0, score | 0);
-    p.medals[level] = [...new Set([...(p.medals[level] || []), ...medals.map(m => m.id || m)])]; this.save();
+    const S = p.stars[level] ||= [false, false, false]; stars.forEach((s, i) => { S[i] ||= s.got; }); p.medals[level] = [...new Set([...(p.medals[level] || []), ...medals.map(m => m.id || m)])]; this.save();
   }
   // Money for the hangar and points towards the next rank.
   earn(money, xp = 0) { const p = this.progress; p.hangar.money += Math.max(0, Math.round(money)); p.roam.xp += Math.max(0, Math.round(xp)); this.save(); }

@@ -103,7 +103,9 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 `mode` (`cockpit|chase|cine|photo`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
 `aim {x,y}` / `bore {x,y}` / `velocity {x,y}` / `lead {x,y}|null` in CSS pixels, `horizon` (project function given),
 `targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
-`warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
+`warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `card {name, what, how, left}|null`, `advice {a: action, t: words}`, `raid {x, y, on, ang, left, n, name}|null` (the attack run to stop), `dodge {ready, wait, soon, last, counter, on}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
+
+**One message at a time.** `message()` shows the introduction of an enemy, else a long note, else the radio, in one place. Notes of up to 28 letters pop up beside the sight. While `game.busy` the radio waits. The radio tells the story; what to do is said by the card, the job line and the few words on the target. Only the selected target carries words.
 
 On phones and tablets (`this.phone`) `simple()` replaces `glass()` and `chase()`: speed, height, horizon, sight and target, nothing else.
 
@@ -125,13 +127,19 @@ To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:
 
 ### How a fight works
 
+- **What am I fighting, and how** (`advice.js`). `meet()` introduces each kind of enemy once (`FOES`: what it is, what it wants, what beats it) and slows the clock while that is read. `tell()` says what to do this second; `input.power({ now })` lights the button for it.
+- **The dodge** (`dodge.js`). `look()` keeps the seconds until something hits. `go()` rolls, untouchable for `GHOST` seconds; within `LAST` of the hit it is a perfect one: slow motion, a lock on whoever fired, double damage for `COUNTER` seconds. `Hunt` sees to it that somebody fires: where nobody has missiles of their own, a machine ahead sends one at a time.
+- **Attack runs** (`swarm.js`, `strike()` and `raiding()`). A few drones gather on the player's side of what they came for, turn red and go in together. `game.raidOver()` pays for stopping all of them, and `campaign.heal()` mends the city.
+- **Wrecks** (`wrecks.js`) never land on a city: they fly on into open water, past roofs and bridges, or burn up in the air.
+- **The player's gun** (`gun.keen`) never falls silent. Too hot, it fires at half its rate.
+- **Weak spots.** `campaign.haste()` lets one open sooner and stay open longer for somebody on the way in. A charged shot goes for what glows before anything else (`nova.best`).
 - **Aiming.** The gun sits in a mount (`jets.js`, `gun.mount`) that swings towards the ring and snaps onto the lead mark once it is close enough (`hard.snap`, wider on easy). Pad, keys and touch also get a slight pull towards the mark (`magnet` in `game.js`). `Rig.punch` in `cameras.js` is the kick you feel when firing and when something blows up close by.
 - **Flying help** (`help.js`), on for everything but the mouse. `steer()` turns the stick into a turn rate, a climb rate and a bank; the flight model's mode `hand` flies them exactly, by adding what the wings cannot give. `goal()` is where the enemy will be, and `w` how much the jet goes there by itself: a thumb that agrees raises it, one that pushes elsewhere for a third of a second ends it. `engine()` minds the speed. With thumbs it also fires the gun (`shoot`) and drops flares, shells are wider and Easy is the default. `coach()` explains it once.
 - **The director** (`Director` in `enemies.js`) hands out the parts: one attacks from the front, one hooks round behind, the others stay wide and cross ahead of the player. It watches which way the player likes to turn, attacks harder when nothing was shot for a while and eases off after heavy damage. It also learns: when two have died nose to nose, the next ones climb out of it, and against someone who lives off missiles they drop flares sooner.
 - **A fighter** picks from states such as `attack, defend, extend, yoyo, drag` (bait for a partner) and `flee` (smoking, once). Its first burst misses on purpose, so the player is warned.
 - **Drones** (`swarm.js`) circle what they came for. Every few seconds a handful leaves the ring and weaves across the player's nose, on a leash round their goal. `pace()` in `campaign.js` sends a small flock head on when the next target is far off. From afar each shows its burning engine; one that dives on the city burns red (`ember` in `visuals.js`).
 
-Measure before and after changing any of this, all in `test/game`: `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
+Measure before and after changing any of this, all in `test/game`: `player.test.mjs` (gun, dodge, attack runs, wrecks, messages), `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
 
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 

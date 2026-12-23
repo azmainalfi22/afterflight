@@ -32,8 +32,8 @@ function guess() {
 class App {
   constructor() {
     this.auto = S.quality === 'auto'; const q = this.auto ? guess() : S.quality; this.engine = new Engine(view, q); this.engine.terrain.soft = true; this.world = new World(this.engine); this.sound = new Sound(); this.input = new Input(view); this.hud = new Hud($('hud'), { input: this.input });
-    this.menu = new Menu({ input: this.input, sound: this.sound }); this.sound.volume(S.master, S.music); this.last = 0; this.mode = 'boot'; this.timed = {}; this.wait = 7; this.rose = 99; this.relax(); this.gauge(); this.tour = { t: 0, i: 0 };
-    addEventListener('resize', () => { this.engine.resize(innerWidth, innerHeight, devicePixelRatio || 1); });
+    this.menu = new Menu({ input: this.input, sound: this.sound }); this.sound.volume(S.master, S.music); this.last = this.asked = 0; this.mode = 'boot'; this.timed = {}; this.wait = 7; this.rose = 99; this.relax(); this.gauge(); this.tour = { t: 0, i: 0 };
+    for (const [o, n] of [[window, 'resize'], [window, 'orientationchange'], [globalThis.visualViewport, 'resize']]) o?.addEventListener(n, () => this.measure()); if (globalThis.ResizeObserver) new ResizeObserver(() => this.measure()).observe(view);
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); });
     view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'lost'; this.menu.show('error', { title: 'The graphics card stopped responding', text: 'Load the page again. If it keeps happening, close other tabs or lower the detail in Settings.' }); });
     view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { h.yaw -= e.movementX * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - e.movementY * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
@@ -48,7 +48,7 @@ class App {
     m.on('next', ({ level }) => { const d = this.shop; this.shop = null; if (d) this.hold('hangar', d); else if (level > 4) this.hold('ending', { cities: store.progress.cities }); else m.show('brief', { level }); });
     m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { g.photo(p); this.hour(p.hours || 0); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo(null); this.hour(0); this.hold('pause', this.brief()); });
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
-    g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
+    g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null, r.stars); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
     this.roaming();
     const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); }
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.stay(); this.ahead().then(() => this.stay(true));
@@ -58,6 +58,8 @@ class App {
     const W = navigator.serviceWorker; if (!W || !await W.getRegistration()) return; const w = (await W.ready).active, own = late && ['fullscreen', 'standalone'].some(k => matchMedia(`(display-mode: ${k})`).matches) && !navigator.connection?.saveData;
     w.postMessage(own ? { all: true } : { keep: [...performance.getEntriesByType('resource').map(r => r.name), ...['assets/cities/sydney', 'assets/terrain/', 'src/world/', 'vendor/'].map(f => new URL(f, document.baseURI).href)] });
   }
+  // An iPhone that is turned says so while it still gives the old width, and then nothing more: the picture was drawn as a square and pulled wide. So the canvas itself is asked, after every sign of a change and four times a second.
+  measure() { const e = this.engine, w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight, d = devicePixelRatio || 1, c = e.css; this.asked = 0; if (w !== c[0] || h !== c[1] || d !== c[2]) e.resize(w, h, d); this.hud.refit(w, h); }
   // On a phone a flight takes the whole screen, sideways. The browser allows it only straight after a tap.
   whole() { if (!touch || document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
   // While the title plays, the jets arrive and are made ready, so that a flight starts at once. No screen says so: nothing waits for it.
@@ -130,7 +132,7 @@ class App {
     const T = this.tour, c = this.engine.camera; T.t += dt; const k = T.t * .012, a = 2.2 + k, x = -44000 + Math.sin(a) * 2300 - 300, z = 600 - Math.cos(a) * 2600, y = 360 + Math.sin(k * 3) * 60; c.position.set(x, y, z); c.fov = 52; this.look ||= new THREE.Vector3(); this.look.set(-44000 - 300, 170, 300); c.lookAt(this.look); c.rotateZ(Math.sin(k * 2) * .03);
   }
   loop(t) {
-    requestAnimationFrame((n) => this.loop(n)); if (t - this.last < (this.half ? 29 : touch ? 10 : 0)) return; const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
+    requestAnimationFrame((n) => this.loop(n)); if (t - this.last < (this.half ? 29 : touch ? 10 : 0)) return; const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (document.hidden) return; if ((this.asked += raw) > .25) this.measure(); if (m === 'load') return;
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief' || m === 'ending', still = m === 'pause';
     if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
