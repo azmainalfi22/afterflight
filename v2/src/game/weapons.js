@@ -39,7 +39,7 @@ class Missile {
 
 const CAP = 1400;
 export class Weapons {
-  // hooks: fx, world, sound(name, pos, gain), onHit(unit, from, damage, pos, type, part), onKill(unit, from, type), onLaunch(m), onDefeat(m)
+  // hooks: fx, world, sound(name, pos, gain), onHit(unit, from, damage, pos, type, part), onKill(unit, from, type), onLaunch(m), onDefeat(m), onPass(x, y, z, metres) a shell of theirs that went by the player
   constructor(h) {
     this.h = h; this.units = []; this.n = 0; const F = () => new Float64Array(CAP), f = () => new Float32Array(CAP);
     this.x = F(); this.y = F(); this.z = F(); this.vx = f(); this.vy = f(); this.vz = f(); this.cx = F(); this.cy = F(); this.cz = F(); this.life = f(); this.dmg = f(); this.drag = f(); this.grow = f(); this.fresh = f(); this.fly = new Uint8Array(CAP); this.team = new Int8Array(CAP); this.tr = new Int32Array(CAP); this.from = new Array(CAP).fill(null); this.kind = new Array(CAP).fill('');
@@ -64,7 +64,7 @@ export class Weapons {
   }
   kill(i) { const n = --this.n; if (this.tr[i] >= 0) this.h.fx.killTracer(this.tr[i]); if (i !== n) { for (const a of [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.cx, this.cy, this.cz, this.life, this.dmg, this.drag, this.grow, this.fresh, this.fly, this.team, this.tr, this.from, this.kind]) a[i] = a[n]; } this.from[n] = null; }
   shells(dt) {
-    const U = this.units, fx = this.h.fx, w = this.h.world, look = this.tick & 3;
+    const U = this.units, fx = this.h.fx, w = this.h.world, look = this.tick & 3, P = this.h.onPass && U.length && U[0].player && U[0].alive ? U[0] : null;
     for (let i = this.n - 1; i >= 0; i--) {
       const x0 = this.x[i], y0 = this.y[i], z0 = this.z[i], reach = 4 + (Math.abs(this.vx[i]) + Math.abs(this.vy[i]) + Math.abs(this.vz[i])) * dt; this.life[i] -= dt; if (this.life[i] <= 0) { this.kill(i); continue; }
       if (!this.fly[i]) { const s = Math.sqrt(this.vx[i] ** 2 + this.vy[i] ** 2 + this.vz[i] ** 2), k = this.drag[i] * dens(y0) * s * dt; this.vx[i] -= this.vx[i] * k; this.vy[i] -= this.vy[i] * k + G * dt; this.vz[i] -= this.vz[i] * k; }
@@ -75,6 +75,8 @@ export class Weapons {
         v5.set(p.x + (x0 - q.x) + ((x - p.x) - (x0 - q.x)) * HIT.t, p.y + (y0 - q.y) + ((y - p.y) - (y0 - q.y)) * HIT.t, p.z + (z0 - q.z) + ((z - p.z) - (z0 - q.z)) * HIT.t); const sp = 1 / Math.sqrt(this.vx[i] ** 2 + this.vy[i] ** 2 + this.vz[i] ** 2); this.damage(u, this.from[i], this.dmg[i], v5, 'gun', u.soft(k, v5.x, v5.y, v5.z, this.vx[i] * sp, this.vy[i] * sp, this.vz[i] * sp)); used = true; break;
       }
       if (used) { this.kill(i); continue; }
+      // the instant it is nearest to the player's head
+      if (P && team === 1) { const ax = x0 - P.prev.x, ay = y0 - P.prev.y, az = z0 - P.prev.z, bx = x - P.pos.x, by = y - P.pos.y, bz = z - P.pos.z; if (bx * bx + by * by + bz * bz < 1600) { const dx = bx - ax, dy = by - ay, dz = bz - az, a = ax * dx + ay * dy + az * dz; if (a < 0 && bx * dx + by * dy + bz * dz >= 0) { const t = -a / (dx * dx + dy * dy + dz * dz), d = Math.sqrt((ax + dx * t) ** 2 + (ay + dy * t) ** 2 + (az + dz * t) ** 2); if (d < 17) this.h.onPass(x, y, z, d); } } }
       // tracers burn out after two seconds: long-lived bolts get a new one
       if (this.life[i] > .05 && (this.fresh[i] += dt) > 2.1) { this.fresh[i] = 0; this.tr[i] = fx.tracer(v3.set(x, y, z), v4.set(this.vx[i], this.vy[i], this.vz[i]), team === 0 ? 0 : 1, this.fly[i] ? 0 : this.drag[i], this.fly[i] ? 0 : G) ?? -1; }
       if ((i & 3) === look && y < 3200) { const hit = w.hit(v1.set(this.cx[i], this.cy[i], this.cz[i]), v2.set(x, y, z), v3); this.cx[i] = x; this.cy[i] = y; this.cz[i] = z; if (hit) { if (this.sfx++ % 2 === 0) { if (hit === 'water') fx.splash(v3, .5); else if (hit === 'ground') fx.dust(v3, .5); else fx.sparks(v3, v4.set(-this.vx[i], -this.vy[i], -this.vz[i]).normalize(), 5); } this.kill(i); } }
@@ -84,7 +86,7 @@ export class Weapons {
   damage(u, from, amount, pos, type, part) {
     // The shields of their best pilots face forward: from the front little gets through, from behind everything does.
     u.faced = false; if (u.guard > 0 && from) { const p = from.pos, q = u.pos, x = p.x - q.x, y = p.y - q.y, z = p.z - q.z; if (x * u.fwd.x + y * u.fwd.y + z * u.fwd.z > .3 * Math.sqrt(x * x + y * y + z * z)) { amount *= .28; u.faced = true; } }
-    const dead = u.hurt(amount, part); this.h.onHit?.(u, from, amount, pos, type, part); if (dead) this.h.onKill?.(u, from, type, pos); return dead;
+    u.hitBy = from; const dead = u.hurt(amount, part); this.h.onHit?.(u, from, amount, pos, type, part); if (dead) this.h.onKill?.(u, from, type, pos); return dead;
   }
 
   // --- missiles -----------------------------------------------------------------------------------------------------

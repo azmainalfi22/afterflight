@@ -187,6 +187,14 @@ export class Hud {
     if (t.guard > 0) this.ice.line(t.x - r, t.y + r + (S ? 7 : 3), t.x - r + 2 * r * t.guard, t.y + r + (S ? 7 : 3));                       // its energy shield, blue like ours
   }
 
+  // What the last hit did, where the eye already is: white for the hull, warm and wide for something vital, blue brackets for a shield, grey for armour.
+  struck(s, k) {
+    const { c } = this, w = this.red, p = s.lead || s.aim || { x: this.bx, y: this.by }, a = s.hits, kind = s.hitKind, one = max(1, this.k), fade = min(1, a * 2.2);
+    if (kind === 'shield') { const r = k * (1.05 + (1 - a) * .5); w.arc(p.x, p.y, r, -.62, .62); w.arc(p.x, p.y, r, PI - .62, PI + .62); w.flush(c, 'rgb(120,205,255)', 2.6 * one, fade, 1.4); return; }
+    const crit = kind === 'crit', dull = kind === 'armour', r = k * ((crit ? .8 : .65) + (1 - a) * .5), q = k * (crit ? 1.15 : dull ? .42 : .75); for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) w.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q));
+    w.flush(c, crit ? 'rgb(255,214,96)' : dull ? 'rgb(170,178,184)' : 'rgb(246,250,250)', (crit ? 3.2 : 1.9) * one, fade, crit ? 1.5 : .6);
+  }
+
   // --- helmet sight: the parts that follow the world, in both views ----------------------------------------------------------
   helmet(s, dt) {
     const { c, W, H, u } = this, k = 13 * this.k, inside = s.mode === 'cockpit', f = this.sheet(max(11, k * .92), this.foe = inside ? this.col : FOE), ink = inside ? this.ink : this.hot, cx = W / 2, cy = H / 2, ex = W / 2 - 46 * this.k, ey = H / 2 - 56 * this.k;
@@ -202,11 +210,15 @@ export class Hud {
     const w = s.waypoint; if (w) { const x = w.on ? w.x : cx + sin(w.ang || 0) * ex * .66, y = w.on ? w.y : cy - cos(w.ang || 0) * ey * .74; this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
     // Where the mouse points: the jet flies towards it.
     if (s.aim && !(this.input && this.input.s.direct)) { const { x, y } = s.aim, r = k * .72, X = this.bx, Y = this.by, m = hypot(x - X, y - Y); this.pale.arc(x, y, r); this.pale.arc(x, y, .9); if (m > k * 3) { const a = r / m, b = 1 - k * 1.1 / m; this.dim.dashes(mix(x, X, a), mix(y, Y, a), mix(x, X, b), mix(y, Y, b), clamp(m / 16, 3, 16) | 0); } }
-    if (s.hits > .01) { const p = s.lead || s.aim || { x: this.bx, y: this.by }, r = k * (.65 + (1 - s.hits) * .5), q = k * .75; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.pale.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); }
+    if (s.hits > .01) this.struck(s, k);
     // A kill is not just another hit: red, larger, and it stays a moment.
     if (s.killed > .01) { const p = s.aim || { x: this.bx, y: this.by }, g = 1 - s.killed, r = k * (.8 + g * 1.1), q = k * 1.25; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.red.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); this.red.flush(c, 'rgb(255,70,50)', 3 * max(1, this.k), min(1, s.killed * 2), 1.4); }
     if (s.note?.left > 0) this.label(s.note.text, max(13, k * 1.05), cx, cy + min(W, H) * .17, 0, s.note.good ? WHITE : [255, 190, 90], true, min(1, s.note.left * 4)); if (s.shoot) { const T = this.selected(s); if (T?.on && (this.calm || this.t * 4 % 1 < .65)) this.label('SHOOT', max(12, k * .95), T.x, T.y - k * 3.1, 0, [255, 240, 160], true, .95); }
-    if (s.ongun && s.lead) { this.pale.arc(s.lead.x, s.lead.y, k * 1.25); this.pale.arc(s.lead.x, s.lead.y, k * .5); }
+    // The gun is on the mark: the pipper closes and turns warm. The small cross is where the barrels look, a few degrees round the nose at most.
+    if (s.gun && s.lead) { const { x, y } = s.gun, q = k * .34; this.pale.line(x - q, y, x + q, y); this.pale.line(x, y - q, x, y + q); }
+    if (s.ongun && s.lead) { const { x, y } = s.lead, r = k * 1.2, w = this.red; w.arc(x, y, r); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4, X = cos(a), Y = sin(a); w.line(x + X * r, y + Y * r, x + X * r * 1.5, y + Y * r * 1.5); } w.flush(c, 'rgb(255,226,120)', 2.3 * max(1, this.k), 1, 1.3); }
+    // Barrels getting hot: an arc under the ring that fills up, red once they have to cool.
+    if (s.aim && (s.heat > .45 || this.jammed)) { const h = clamp(s.heat, 0, 1), J = this.jammed = s.heat >= .999 || this.jammed && s.heat > .35, n = PI * .62 * h, w = this.red; w.arc(s.aim.x, s.aim.y, k * 1.35, PI / 2 - n / 2, PI / 2 + n / 2); w.flush(c, J ? 'rgb(255,70,50)' : h > .75 ? 'rgb(255,176,70)' : 'rgb(236,240,236)', 2.6 * max(1, this.k), J && !this.calm && this.t * 5 % 1 > .6 ? .35 : clamp((h - .4) * 4, .3, 1), 1); }
     // Threat ring: missiles coming at us, the closer the longer.
     if (s.threats?.length) { const r = min(W, H) * .235; let near = 1e9; for (let i = 0; i < s.threats.length; i++) { const t = s.threats[i], a = t.ang - PI / 2, n = clamp(1 - t.dist / 6000, .1, 1), X = cx + cos(a) * r, Y = cy + sin(a) * r, z = k * (1.1 + n * 1.6), dx = cos(a), dy = sin(a); near = min(near, t.dist); this.red.arc(cx, cy, r, a - .07 - n * .16, a + .07 + n * .16); this.red.line(X - dx * z, Y - dy * z, X - dy * z * .5, Y + dx * z * .5); this.red.line(X - dx * z, Y - dy * z, X + dy * z * .5, Y - dx * z * .5); this.dec(this.sheet(max(11, k * .92), RED), t.dist * u.d, 1, X + dx * k * 1.8, Y + dy * k * 1.5); } const hz = clamp(6000 / near, 2, 9); this.red.flush(c, 'rgb(255,84,64)', 2.2 * max(1, this.k), this.calm || (this.t * hz) % 1 < .62 ? 1 : .35, 1.4); }
     if (this.hurtK > .02 && s.hurtAng !== undefined) { const a = s.hurtAng - PI / 2; this.red.arc(cx, cy, min(W, H) * .3, a - .32, a + .32); this.red.flush(c, 'rgb(255,60,40)', 5 * this.k, min(1, this.hurtK), 2); }

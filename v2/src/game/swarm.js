@@ -13,7 +13,7 @@ class Wasp {
   act(dt) {
     const u = this.u, f = u.fwd, d = this.dir, v = u.vel; let V = v.length() || 1; V += clamp(this.want - V, -60 * dt, 70 * dt); const k = Math.min(1, this.rate * dt / Math.max(.05, Math.acos(clamp(f.dot(d), -1, 1)))), ax = v.x, ay = v.y, az = v.z; f.x += (d.x - f.x) * k; f.y += (d.y - f.y) * k; f.z += (d.z - f.z) * k; const l = 1 / (Math.hypot(f.x, f.y, f.z) || 1); f.x *= l; f.y *= l; f.z *= l;
     v.set(f.x * V, f.y * V, f.z * V); const a = u.acc, q = Math.min(1, dt * 8), i = 1 / dt; a.x += ((v.x - ax) * i - a.x) * q; a.y += ((v.y - ay) * i - a.y) * q; a.z += ((v.z - az) * i - a.z) * q; u.pos.x += v.x * dt; u.pos.y += v.y * dt; u.pos.z += v.z * dt;
-    if (this.trigger && u.gun) { const g = this.swarm.g; if (g.weapons.fire(u, u.gun, u.pos, this.gunDir, v, dt, true) && g.time > this.bang) { this.bang = g.time + .2; g.sfx('enemygun', u.pos, .3); } }
+    if (this.trigger && u.gun) { const g = this.swarm.g; if (g.weapons.fire(u, u.gun, u.pos, this.gunDir, v, dt, true) && g.time > this.bang) { this.bang = g.time + .2; g.sfx('enemygun', u.pos, .3, u.id); } }
   }
 }
 

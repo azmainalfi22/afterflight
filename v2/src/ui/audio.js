@@ -2,10 +2,13 @@
 //
 //   sound.start()                      after a click or key. Safe to call again.
 //   sound.engine({ throttle, burner, speed, mach, g, aoa, inside, hp })   every frame while flying. Stops by itself when not called.
-//   sound.play(name, { gain, pan, dist, rate })   dist in metres: later, duller and quieter. gun and enemygun: call for each shot, it becomes one buzz.
+//   sound.play(name, { gain, pan, dist, rate })   dist in metres: later, duller and quieter. gun and enemygun: call for each shot, it becomes one buzz;
+//                                      gun takes echo 0..1 and hold (s until the barrels stop), enemygun takes id, so every gun is heard from its own place.
 //                                      charge and beam: call every frame while they last (or use tone), lance and bolt end the charge.
 //                                      nova: the world drops to a hush, then hits, then stays far away until play('novaend').
 //   sound.tone('seek' | 'locked' | 'incoming' | 'stall' | 'rain' | 'charge' | 'beam', on, { gain, rate })     call as often as you like
+//   sound.foe({ gain, pan, rate, dist } | null)      the engine of the nearest other jet, every frame
+//   sound.heat(0..1)   how hot the fight is: the same music, thinner or fuller.   sound.accent()   a blow on the next beat
 //   sound.music('menu' | 'cruise' | 'combat' | 'threat' | 'nova' | 'boss' | 'finale' | 'saved' | 'win' | 'off')    changes on the next bar line
 //   sound.volume(master, music)
 //
@@ -18,7 +21,7 @@ import { impulse } from './synth.js';
 const { min, max, exp, abs, tanh } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // name: [recipes, level, bus (o outside, i inside), most at once, shortest gap in s, reverb]
 const SFX = {
-  missile: [['missile'], .62, 'o', 4, .06, .12], hit: [['hit1', 'hit2', 'hit3'], .34, 'i', 4, .045, 0], hurt: [['hurt1', 'hurt2'], .85, 'i', 3, .07, .05], boom: [['boom1', 'boom2', 'boom3'], 1, 'o', 6, .03, .22], bigboom: [['bigboom1', 'bigboom2'], 1.15, 'o', 3, .1, .3], flare: [['flare'], .5, 'o', 4, .05, .06], sonic: [['sonic'], .95, 'o', 2, .3, .1],
+  missile: [['missile'], .62, 'o', 4, .06, .12], hit: [['hit1', 'hit2', 'hit3'], .34, 'i', 4, .045, 0], crit: [['crit1', 'crit2'], .36, 'i', 4, .045, .04], soft: [['soft1', 'soft2'], .34, 'i', 4, .045, .05], clang: [['clang1', 'clang2'], .26, 'i', 3, .06, .05], kill: [['kill'], .8, 'i', 3, .04, .16], crack: [['crack1', 'crack2', 'crack3'], .6, 'i', 5, .035, .08], tell: [['tell'], .4, 'i', 2, .12, 0], paint: [['paint'], .3, 'i', 1, .07, 0], jam: [['jam'], .6, 'i', 1, .4, .05], dry: [['dry'], .5, 'i', 1, .2, 0], hurt: [['hurt1', 'hurt2'], .85, 'i', 3, .07, .05], boom: [['boom1', 'boom2', 'boom3'], 1, 'o', 6, .03, .22], bigboom: [['bigboom1', 'bigboom2'], 1.15, 'o', 3, .1, .3], flare: [['flare'], .5, 'o', 4, .05, .06], sonic: [['sonic'], .95, 'o', 2, .3, .1],
   bolt: [['bolt1', 'bolt2', 'bolt3'], .30, 'i', 6, .035, .05], lance: [['lance'], .82, 'i', 2, .1, .25], nova: [['nova'], 1.05, 'i', 1, 1, .3], novaend: [['novaend'], .6, 'i', 1, 1, .15], chain: [['chain1', 'chain2'], .6, 'o', 5, .03, .12], core: [['pickup'], .5, 'i', 2, .08, .25],
   alarm: [['alarm'], .5, 'o', 1, 2, .5], count: [['count'], .5, 'i', 2, .2, .08], cityhit: [['cityhit'], 1.05, 'o', 2, .2, .3], relight: [['relight'], .62, 'i', 1, 2, .4],
   lock: [['lock'], .34, 'i', 1, .1, 0], lost: [['lost'], .28, 'i', 1, .1, 0], warn: [['warn'], .42, 'v', 1, 2.6, 0], pull: [['pull'], .55, 'v', 1, 2.2, 0], saymissile: [['saymissile'], .5, 'v', 1, 3, 0], saybingo: [['saybingo'], .45, 'v', 1, 8, 0], ui: [['ui'], .42, 'i', 3, .02, 0], uiback: [['uiback'], .42, 'i', 3, .02, 0], radio: [['radio'], .4, 'v', 1, .3, 0], radioend: [['radioend'], .34, 'v', 1, .2, 0],
@@ -57,14 +60,14 @@ export class Sound {
   music(state) { this.state = state; this.score?.set(state); }
 
   // --- one-shots ------------------------------------------------------------------------------------------------------------
-  play(name, { gain = 1, pan = 0, dist = 0, rate = 1 } = {}) {
-    if (!this.awake()) return; if (name === 'gun' || name === 'enemygun') return this.gun(name, gain, pan, dist); if (name === 'charge' || name === 'beam') return this.hold(name, gain); if (name === 'win' || name === 'lose' || name === 'upgrade') return this.score.sting(name);
+  play(name, o = {}) {
+    const { gain = 1, pan = 0, dist = 0, rate = 1 } = o; if (!this.awake()) return; if (name === 'gun') return this.gun(o); if (name === 'enemygun') return this.theirs(o); if (name === 'charge' || name === 'beam') return this.hold(name, gain); if (name === 'win' || name === 'lose' || name === 'upgrade') return this.score.sting(name);
     const d = SFX[name]; if (!d) return; const [list, lev, bus, most, gap, wet] = d, c = this.ctx, t = c.currentTime; if (t - (this.last[name] ?? -9) < gap || (this.count[name] || 0) >= most) return; let i = list.length > 1 ? (Math.random() * list.length) | 0 : 0; if (list.length > 1 && i === this.pick[name]) i = (i + 1) % list.length; if (name === 'thunder') i = dist > 3500 ? 1 : 0; this.pick[name] = i; const b = this.buf[list[i]]; if (!b) return;
     const g = gain * lev * (list.length > 1 ? .8 + Math.random() * .4 : 1) / (1 + dist / 420); if (g < .006) return; this.last[name] = t; this.count[name] = (this.count[name] || 0) + 1; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (list.length > 1 ? .94 + Math.random() * .12 : 1); let n = s;
     if (dist > 120) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .3; f.frequency.value = max(260, 15000 / (1 + (dist / 520) ** 1.25)); n = n.connect(f); }                     // air eats the high notes first
     const v = c.createGain(); v.gain.value = g; n = n.connect(v); if (pan) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n = n.connect(p); } n.connect(bus === 'o' ? this.outside : bus === 'v' ? this.voice : this.inside); if (wet && dist < 4000) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(this.air); }
     s.onended = () => { this.count[name]--; n.disconnect(); }; const late = min(dist / 343, 6); s.start(t + late);
-    if (bus === 'v') this.dip(.25, .4, 0, b.duration); else if (g > .4 && (name === 'boom' || name === 'bigboom' || name === 'cityhit' || name === 'hurt' || name === 'lance')) this.dip(.3, .4, late);
+    if (bus === 'v') this.dip(.25, .4, 0, b.duration); else if (g > .4 && (name === 'boom' || name === 'bigboom' || name === 'cityhit' || name === 'hurt' || name === 'lance' || name === 'kill')) this.dip(name === 'kill' ? .5 : .3, .4, late);
     if (name === 'nova') { this.hush = 1; this.hushAt = t; this.world(); this.dip(.02, .12, 0, .5); } else if (name === 'novaend') { this.hush = 0; this.world(); } else if (name === 'lance' || name === 'bolt') { if (this.keep.charge) { this.keep.charge.until = 0; this.kept(t); } }
   }
   dip(to, back, at = 0, len = .2) { const g = this.duck.gain, t = this.ctx.currentTime + at; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, .02); g.setTargetAtTime(1, t + len, back); }                       // down fast, back in half a second
@@ -73,11 +76,27 @@ export class Sound {
   // Sounds that last as long as someone keeps asking for them.
   hold(name, gain) { const t = this.ctx.currentTime, K = this.keep[name]; if (K) { K.until = t + .2; K.gain = gain; } else this.keep[name] = { from: t, until: t + 1.4, gain }; this.kept(t); }
   kept(t) { for (const n in this.keep) { const K = this.keep[n]; if (t > K.until) { delete this.keep[n]; this.tone(n, false); } else this.tone(n, true, { gain: K.gain, rate: n === 'charge' ? .8 + 1.1 * min(1, (t - K.from) / 1.2) : 1 }); } }
-  // Guns: a loop that lives as long as shots keep coming, then the barrels run down.
-  gun(name, gain, pan, dist) {
-    const t = this.ctx.currentTime, own = name === 'gun', b = this.buf[name]; if (!b) return; const lev = (own ? .46 : .42) * gain / (1 + dist / 380); let G = this.guns[name]; if (!G) { const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.loop = true; v.gain.value = 0; let n = s; if (!own) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = max(500, 7000 / (1 + dist / 500)); const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n = s.connect(f).connect(p); } n.connect(v).connect(own ? this.inside : this.outside); s.start(t, Math.random() * .5); v.gain.setTargetAtTime(lev, t, .004); G = this.guns[name] = { s, v, lev }; } G.until = t + (own ? .09 : .16);
+  // Guns: a loop that lives as long as shots keep coming, then the barrels run down. Ours starts low and spins up; between hills and houses it comes back.
+  gun({ gain = 1, rate = 1, echo = 0, hold = .09 }) {
+    const t = this.ctx.currentTime, b = this.buf.gun, lev = .46 * gain * (1 + .35 * clamp(1 - rate, 0, .6)); if (!b) return; let G = this.guns.gun; if (!G) { const c = this.ctx, s = c.createBufferSource(), v = c.createGain(), w = c.createGain(); s.buffer = b; s.loop = true; v.gain.value = 0; s.playbackRate.value = rate * .7; w.gain.value = 0; s.connect(v).connect(this.inside); v.connect(w).connect(this.air); s.start(t, Math.random() * .5); v.gain.setTargetAtTime(lev, t, .004); G = this.guns.gun = { s, v, w, from: t }; }
+    G.until = t + hold; G.rate = rate; this.to(G.s.playbackRate, rate, .045); this.to(G.w.gain, .02 + echo * .16, .1);
   }
-  gunCheck(name, t) { const G = this.guns[name]; if (!G || t < G.until) return; delete this.guns[name]; G.v.gain.setTargetAtTime(0, t, .009); G.s.stop(t + .08); if (name === 'gun' && this.buf.guntail) { const s = this.ctx.createBufferSource(), v = this.ctx.createGain(); s.buffer = this.buf.guntail; v.gain.value = .5; s.connect(v).connect(this.inside); s.start(t); } }
+  // Theirs: one voice for each gun, at most three, moving with the jet that fires it. The furthest one gives way.
+  theirs({ gain = 1, pan = 0, dist = 0, id = 0 }) {
+    const t = this.ctx.currentTime, b = this.buf.enemygun, k = 'e' + id, lev = .5 * gain / (1 + dist / 420), dull = max(420, 8200 / (1 + (dist / 450) ** 1.2)); if (!b || lev < .008) return; let G = this.guns[k];
+    if (!G) { let n = 0, far = null; for (const q in this.guns) if (q !== 'gun') { n++; if (!far || this.guns[q].lev < this.guns[far].lev) far = q; } if (n > 2) { if (this.guns[far].lev > lev) return; this.gunStop(far, t); } const c = this.ctx, s = c.createBufferSource(), v = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner(); s.buffer = b; s.loop = true; s.playbackRate.value = .9 + (id * .37 % 1) * .22; v.gain.value = 0; f.type = 'lowpass'; f.Q.value = .4; f.frequency.value = dull; p.pan.value = clamp(pan, -1, 1); s.connect(f).connect(p).connect(v).connect(this.outside); s.start(t, Math.random() * .5); v.gain.setTargetAtTime(lev, t, .004); G = this.guns[k] = { s, v, f, p, lev }; }
+    G.until = t + .16; G.lev = lev; this.to(G.v.gain, lev, .05); this.to(G.p.pan, clamp(pan, -1, 1), .05); this.to(G.f.frequency, dull, .08);
+  }
+  gunStop(name, t) { const G = this.guns[name]; delete this.guns[name]; G.v.gain.cancelScheduledValues(t); G.v.gain.setTargetAtTime(0, t, .009); G.s.stop(t + .08); G.s.onended = () => { G.v.disconnect(); G.w?.disconnect(); }; for (const p of [G.v.gain, G.s.playbackRate, G.w?.gain, G.p?.pan, G.f?.frequency]) if (p) this.targets.delete(p); return G; }
+  gunCheck(name, t) { const g = this.guns[name]; if (!g || t < g.until) return; const G = this.gunStop(name, t); if (name === 'gun' && this.buf.guntail) { const s = this.ctx.createBufferSource(), v = this.ctx.createGain(); s.buffer = this.buf.guntail; s.playbackRate.value = .75 + .25 * G.rate; v.gain.value = .3 + .3 * min(1, (t - G.from) * 1.6); s.connect(v).connect(this.inside); s.start(t); s.onended = () => v.disconnect(); } }
+
+  // The nearest other jet: its roar and its turbine from where it is, dull when far, higher as it comes and lower as it leaves.
+  foe(o) {
+    if (!this.awake()) return; let F = this.their; if (!F) { if (!o || !this.buf.core || !this.buf.whine) return; const c = this.ctx, v = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner(), of = (n, k) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.loop = true; g.gain.value = k; s.connect(g).connect(f); s.start(c.currentTime, Math.random() * 2); return s; }; f.type = 'lowpass'; f.Q.value = .3; v.gain.value = 0; f.connect(p).connect(v).connect(this.outside); F = this.their = { v, f, p, a: of('core', 1), b: of('whine', .34) }; }
+    this.to(F.v.gain, o ? o.gain * .8 : 0, .08); if (o) { this.to(F.p.pan, clamp(o.pan, -1, 1), .06); this.to(F.f.frequency, max(300, 9000 / (1 + (o.dist / 260) ** 1.3)), .08); this.to(F.a.playbackRate, .95 * o.rate, .06); this.to(F.b.playbackRate, 1.02 * o.rate, .06); }
+  }
+  heat(k) { this.hot = k; }
+  accent() { if (this.awake()) this.score.accent(); }
 
   // --- tones --------------------------------------------------------------------------------------------------------------------
   tone(name, on, { gain = 1, rate = 1 } = {}) {
@@ -95,7 +114,7 @@ export class Sound {
     this.world(inside, fast);
     if (inside && t > this.breathAt) { const hard = clamp((abs(g) - 3) / 5, 0, 1) + (hp < .35 ? .4 : 0); this.play(this.out2 ? 'exhale' : 'inhale', { gain: .55 + hard, rate: 1 + hard * .35 }); this.breathAt = t + (this.out2 ? 2.5 : 1.45) * (1 - min(.5, hard * .42)); this.out2 = !this.out2; }
   }
-  quiet() { this.hush = 0; for (const n in this.loops) this.to(this.loops[n].v.gain, 0, .12); for (const n in this.tones) if (!this.keep[n]) this.tone(n, false); if (this.canopy) { this.to(this.canopy.frequency, 16000, .2); this.to(this.outside.gain, 1, .2); } }
+  quiet() { this.hush = 0; this.foe(null); this.hot = 0; for (const n in this.loops) this.to(this.loops[n].v.gain, 0, .12); for (const n in this.tones) if (!this.keep[n]) this.tone(n, false); if (this.canopy) { this.to(this.canopy.frequency, 16000, .2); this.to(this.outside.gain, 1, .2); } }
 
   // --- used by the score ------------------------------------------------------------------------------------------------------------
   note(name, at, gain, rate, dest) { const b = this.buf[name]; if (!b) return; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); let o = 0; if (at < c.currentTime) { o = c.currentTime - at; at = c.currentTime; } s.buffer = b; s.playbackRate.value = rate; v.gain.value = gain; s.connect(v).connect(dest); s.start(at, o); s.onended = () => v.disconnect(); }

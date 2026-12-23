@@ -44,7 +44,7 @@ export class Obsidian {
     else if (this.mode === 'ram') { t1.copy(P.pos).addScaledVector(P.vel, .4).sub(u.pos).normalize(); if (t1.dot(u.fwd) > .3) this.aim.lerp(t1, dt * .35).normalize(); this.speed = 640; this.glow = 1; if (this.modeT > 5.2 || (t4.dot(u.fwd) < -.2 && this.modeT > 1.4)) { this.mode = 'vent'; this.modeT = 0; g.onIntent?.(u, 'vent'); } }
     else { this.speed = 95; this.glow = Math.max(0, 1 - this.modeT); this.vent = 1; if (c) c.take = 1.5; if (g.rnd() < dt * 9 && c) g.fx.smoke(u.point(c.x + (g.rnd() - .5) * 40, c.y + 16, c.z + (g.rnd() - .5) * 40, t1), t2.set(0, 20, 0).addScaledVector(u.vel, .8), 9, .2); if (this.modeT > 7.5) { this.mode = 'turn'; this.modeT = 0; this.vent = 0; } }
   }
-  shoot(p, dir, k = 1) { const u = this.u; u.point(p.x, p.y + (p.y >= 0 ? 9 : -9), p.z, t3); this.gun.t = this.bolt; this.g.weapons.shell(u, this.bolt, t3, dir, u.vel, 0, true); if (k && this.g.time > (this.bang || 0)) { this.bang = this.g.time + .12; this.g.fx.muzzle(t3, dir); this.g.sfx('enemygun', t3, 1); } }
+  shoot(p, dir, k = 1) { const u = this.u; u.point(p.x, p.y + (p.y >= 0 ? 9 : -9), p.z, t3); this.gun.t = this.bolt; this.g.weapons.shell(u, this.bolt, t3, dir, u.vel, 0, true); if (k && this.g.time > (this.bang || 0)) { this.bang = this.g.time + .12; this.g.fx.muzzle(t3, dir); this.g.sfx('enemygun', t3, 1, 9000 + Math.round(p.x)); } }
   act(dt) {
     const { u, g } = this, P = g.player; if (!u.alive) { u.pos.addScaledVector(u.vel, dt); u.vel.y -= 5 * dt; return; }
     // --- flying: heavy, smooth, always believable for something this size

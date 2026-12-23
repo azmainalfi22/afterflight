@@ -3,8 +3,8 @@
 import { Vector3 } from 'three';
 import { lead } from './weapons.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), HIT = { t: 0 };
-const STOCK = { bolt: 17, n: 2, wait: .13, heat: .085, lance: 1, charge: 1.15 }, NEAR = Math.cos(2.4 / 57.3), BOLT = { speed: 1500, drag: 0, straight: true, life: 1.9 }, TINT = 0x58c8ff, CAP = 160;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), v6 = new Vector3(), HIT = { t: 0 };
+const TURN = .11, STOCK = { bolt: 17, n: 2, wait: .13, heat: .085, lance: 1, charge: 1.15 }, NEAR = Math.cos(2.4 / 57.3), BOLT = { speed: 1500, drag: 0, straight: true, life: 1.9 }, TINT = 0x58c8ff, CAP = 160;
 export const NOVA_TIME = 8, REACH = 3200;
 
 export class Nova {
@@ -23,9 +23,9 @@ export class Nova {
     else if (this.held > 0) { if (this.charge > .3 && can) this.lance(this.charge); this.held = 0; this.charge = 0; this.hum = false; }
     this.fly(dt); this.chain(dt); this.pick(dt);
   }
-  // Aim help: something within a couple of degrees of the nose pulls the bolts towards it.
+  // Bolts leave towards the ring, up to six degrees off the nose (TURN), and something within a couple of degrees of that line pulls them in.
   assist(from, dir, cone = NEAR, reach = 2600, large = 1) { const g = this.g; let best = null, s = cone; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone) continue; const wp = g.weakOf(u, v1), d = v2.copy(wp).sub(from).length(); if (d > reach || d < 20) continue; if (lead(from, g.player.vel, u, BOLT, v3, u.vel, u.acc, wp) < 0) continue; const c = v3.dot(dir) + Math.min(.0006, u.radius * .4 / d * .02), wide = Math.atan(u.radius / d); const off = Math.max(0, (Math.acos(clamp(c, -1, 1)) - wide * .6) * (u.k.small ? 1 : large)); if (off < Math.acos(clamp(s, -1, 1))) { s = Math.cos(off); best = u; v4.copy(v3); } } return best; }
-  twin() { const g = this.g, p = g.player, B = p.blaster || STOCK, n = B.n; this.wait = B.wait; this.heat += B.heat; if (this.heat >= 1) { this.heat = 1; this.jam = true; g.play2('novaend', 'uiback', .7); return; } const T = this.assist(p.pos, p.fwd), dir = T ? v4 : v4.copy(p.fwd); for (let k = 0; k < n; k++) { const i = n === 1 ? 0 : k / (n - 1) * 2 - 1; p.point(i * 2.4, i ? -.35 : -.7, -2, v5); this.shoot(v5, dir, T, B.bolt * (p.power || 1)); } g.play2('bolt', 'enemygun', .75, .06); g.shakeBy(.07); }
+  twin() { const g = this.g, p = g.player, B = p.blaster || STOCK, n = B.n; this.wait = B.wait; this.heat += B.heat; if (this.heat >= 1) { this.heat = 1; this.jam = true; g.play2('novaend', 'uiback', .7); return; } g.sight(TURN, v6); const T = this.assist(p.pos, v6), dir = T ? v4 : v4.copy(v6); for (let k = 0; k < n; k++) { const i = n === 1 ? 0 : k / (n - 1) * 2 - 1; p.point(i * 2.4, i ? -.35 : -.7, -2, v5); this.shoot(v5, dir, T, B.bolt * (p.power || 1)); } g.play2('bolt', 'enemygun', .75, .06); g.shakeBy(.07); }
   shoot(pos, dir, target, dmg, home = 1) { let b = null; for (const q of this.bolts) if (!q.on) { b = q; break; } if (!b) return; const g = this.g; b.on = true; b.pos.copy(pos); b.prev.copy(pos); b.vel.copy(g.player.vel).addScaledVector(dir, BOLT.speed); b.life = BOLT.life; b.target = target; b.dmg = dmg; b.home = home; b.cx.copy(pos); b.n = 0; }
   fly(dt) {
     const g = this.g, w = g.world, W = g.weapons; for (const b of this.bolts) {
@@ -36,7 +36,7 @@ export class Nova {
   }
   // The lance: everything on the line, near to far, until the ground stops it.
   lance(k) {
-    const g = this.g, p = g.player; this.heat = Math.min(.98, this.heat + .22 + .2 * k); const T = this.assist(p.pos, p.fwd, Math.cos((2.4 + k) / 57.3), REACH, .3), dir = v4.copy(T ? v4 : p.fwd); if (T) dir.copy(g.weakOf(T, v1)).addScaledVector(v2.subVectors(T.vel, p.vel), .03).sub(p.pos).normalize(); const a = p.point(0, -.4, -9, new Vector3()), b = new Vector3().copy(a).addScaledVector(dir, REACH); if (g.world.hit(a, b, v3)) b.copy(v3); const wide = 4 + 7 * k, hits = []; const power = (90 + 270 * k * k) * (p.blaster || STOCK).lance * (p.power || 1) * (g.surge || 1);
+    const g = this.g, p = g.player; this.heat = Math.min(.98, this.heat + .22 + .2 * k); g.sight(TURN, v6); const T = this.assist(p.pos, v6, Math.cos((2.4 + k) / 57.3), REACH, .3), dir = v4.copy(T ? v4 : v6); if (T) dir.copy(g.weakOf(T, v1)).addScaledVector(v2.subVectors(T.vel, p.vel), .03).sub(p.pos).normalize(); const a = p.point(0, -.4, -9, new Vector3()), b = new Vector3().copy(a).addScaledVector(dir, REACH); if (g.world.hit(a, b, v3)) b.copy(v3); const wide = 4 + 7 * k, hits = []; const power = (90 + 270 * k * k) * (p.blaster || STOCK).lance * (p.power || 1) * (g.surge || 1);
     for (const u of g.units) { if (u.team !== 1 || u.gone || !u.alive) continue; const q = u.pos, i = u.strike(a.x - q.x, a.y - q.y, a.z - q.z, b.x - q.x, b.y - q.y, b.z - q.z, u.k.small ? wide + 3 : wide, HIT); if (i >= 0) hits.push([HIT.t, u, i]); } hits.sort((x, y) => x[0] - y[0]); let n = 0; for (const [t, u, i] of hits) { let part = i; if (!u.k.small) part = this.best(u, a, b, wide + 5, i); v5.lerpVectors(a, b, t); g.weapons.damage(u, p, power, v5.clone(), 'lance', part); if (++n >= 24) break; }
     if (g.fx.lance) g.fx.lance(a, b, k); else { g.fx.beam(a, b, .5 + 1.6 * k, TINT, .28); g.fx.beam(a, b, .25 + .4 * k, 0xffffff, .16); g.fx.flash(a, 20 * k); } g.play2('lance', 'missile', 1); g.impact(n || k > .8 ? 'medium' : 'small', null); p.f.q -= .05 * k; g.stats.lances = (g.stats.lances || 0) + 1; g.stats.best1 = Math.max(g.stats.best1 || 0, n); if (n >= 5) g.chat('line', 'HALE', [`${n} with one shot!`, 'Right through the lot of them.'], 12);
     if (this.arcs && hits.length) this.arc(hits[0][1], 60 + 80 * k, 5);

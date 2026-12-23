@@ -7,6 +7,8 @@ export const VIEWS = ['cockpit', 'chase', 'target'];
 
 export class Rig {
   constructor(g) { this.g = g; this.view = 'cockpit'; this.cine = null; this.q = new Quaternion(); this.head = new Vector3(); this.hv = new Vector3(); this.yaw = this.pitch = this.lean = 0; this.fov = 64; this.arm = 20; this.eye = new Vector3(0, 1.1, -4.6); this.snap = true; this.photo = null; this.kick = 0; this.calm = false; }
+  // Recoil: a push against the seat that the neck gives way to.
+  punch(k) { if (this.calm) k *= .3; const r = this.g.rnd; this.hv.z += .3 * k; this.hv.x += (r() - .5) * .16 * k; this.hv.y += (r() - .45) * .2 * k; }
   get inside() { return this.view === 'cockpit' && !this.cine && !this.photo; }
   get mode() { return this.photo ? 'photo' : this.cine ? 'cine' : this.view === 'cockpit' ? 'cockpit' : 'chase'; }
   next() { this.cut(); this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length]; if (this.view === 'target' && !this.g.selected) this.view = 'cockpit'; this.snap = true; }
