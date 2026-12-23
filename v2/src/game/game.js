@@ -32,6 +32,9 @@ export const UPGRADES = [
   { id: 'armour', part: 'shield', name: 'Armour and shield', text: ['A tougher skin and a deeper shield.', 'Tougher again, shield comes back sooner.', 'She will bring you home from almost anything.'] },
 ];
 
+// Models by leg, on top of what every flight shows (FIRST in models.js).
+const NEED = [['hive'], ['sam'], ['anvil'], ['sam'], ['destroyer'], [], ['siphon'], [], ['obsidian', 'meteor']];
+
 export class Game {
   constructor({ engine, world, fx, sound, input, hud = null, models = null, seed = 0 }) {
     Object.assign(this, { engine, world, fx, sound, input, hud, models }); this.fns = {}; let s = seed; this.rnd = seed ? () => (s = (s * 48271) % 2147483647) / 2147483647 : Math.random;
@@ -42,9 +45,20 @@ export class Game {
   }
   on(n, f) { (this.fns[n] ||= []).push(f); return this; }
   emit(n, a) { const F = this.fns[n]; if (F) for (const f of F) f(a); return !!F?.length; }
-  async load(onProgress = () => {}) {
-    if (!this.models) this.models = await import('./models.js'); const mine = JET[store.progress.hangar?.jet] || JET.sb3d, names = this.models.MODELS?.filter(n => n !== 'cockpit' || mine.cockpit === n); await this.models.loadModels((k, n) => typeof k === 'number' ? onProgress('Fuelling the jet', k) : onProgress(k, n), names); this.vis.warm([['sb3d', 2], ['viper', 5], ['missile', 8]]);
-    await this.board();
+  // The models, with every material lit by the fires around it. Whoever needs one asks here.
+  async shelf() { if (!this.models) { this.models = await import('./models.js'); this.models.litWith?.((m, pit) => this.fx.litBy?.(m, pit)); } return this.models; }
+  // What every flight shows comes first and makes the game ready. The rest of the fleet follows by itself, the next mission's part of it ahead of the others.
+  load() {
+    return this.loaded ||= (async () => {
+      const M = await this.shelf(), mine = JET[store.progress.hangar?.jet] || JET.sb3d, first = this.first = [...new Set([...(M.FIRST || []).filter(n => n !== 'cockpit'), mine.model, mine.cockpit])];
+      await M.loadModels(() => {}, first); this.vis.warm([['sb3d', 2], ['viper', 5], ['missile', 8]]); await this.board();
+      const next = this.story.indexOf(clamp(store.progress.unlocked | 0, 0, 4)), order = [...new Set([...NEED.slice(next), ...NEED].flat())]; this.rest = (async () => { for (const n of order) await M.loadModels(() => {}, [n]); return order; })();
+    })().catch(e => { this.loaded = null; throw e; });
+  }
+  // What one leg of the campaign, or 'roam', cannot start without. onProgress(0..1)
+  async need(leg, onProgress = () => {}) {
+    const own = leg === 'roam' ? NEED.flat() : NEED[leg] || [], M = await this.shelf(), first = this.loaded && this.first || M.FIRST || [], all = [...new Set([...first, ...own])]; let go = false;
+    await Promise.all([this.load(), M.loadModels(k => { if (go || k < 1) onProgress(k); go = true; }, all)]); return all;
   }
   // The pilot's view of one jet, built once: the glass, the stick and three live screens.
   pit(name) {
@@ -59,14 +73,14 @@ export class Game {
   }
   // Free roam: the same sky without a script. o: { mode, city, sky, jet, levels, run }
   async roam(o = {}) {
-    this.playing = false; o = this.roamO = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; const R = this.free ||= new Roam(this); await this.board(o.jet, o.levels); this.level = 0; this.up = { engine: 0, weapons: 0, armour: 0 }; this.stats.deaths = 0; this.gifts = new Set(); this.reset(); this.campaign = R; this.score = 0; this.fresh(); await this.world.begin(o.city);
+    this.playing = false; o = this.roamO = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; const R = this.free ||= new Roam(this); await this.board(o.jet, o.levels); this.level = 0; this.up = { engine: 0, weapons: 0, armour: 0 }; this.stats.deaths = 0; this.gifts = new Set(); this.reset(); this.campaign = R; this.score = 0; this.fresh(); await Promise.all([this.need('roam'), this.world.begin(o.city)]);
     this.skyline.clear(); this.fit(); this.gear(); this.refill(1); R.begin(o); this.playing = true; this.paused = false; this.mus('cruise'); this.settle(); return this;
   }
 
   // --- a flight, from start to finish -----------------------------------------------------------------------------------
   async start(level = 0, upgrades = null, o = {}) {
     this.playing = false; this.campaign = this.story; this.state.roam = null; await this.board(o.jet); this.level = clamp(level | 0, 0, 4); this.up = { engine: 0, weapons: 0, armour: 0 }; if (Array.isArray(upgrades)) for (const u of upgrades) { const k = u.id || u; if (k in this.up) this.up[k] = Math.min(3, this.up[k] + 1); } else if (upgrades) for (const k in this.up) this.up[k] = clamp(upgrades[k] | 0, 0, 3);
-    this.reset(); this.score = o.score || 0; const leg = o.leg ?? this.campaign.indexOf(this.level), L = LEGS[leg], phase = o.phase ?? (L.phases[0].id === 'leave' ? 1 : 0); await this.world.begin(L.region); this.skyline.clear(); this.fit(); this.refill(1); this.fresh(); this.campaign.city = null; this.gifts.clear(); for (const l of LEGS) if (l.kind === 'mission' && l.level < this.level && l.gift) this.gifts.add(l.gift); this.gear(); this.campaign.enter(leg, phase, true); if (this.gifts.has('wingman')) this.wing('with'); this.checkpoint(true); this.playing = true; this.paused = false; this.sound.music(L.kind === 'transit' ? 'cruise' : 'combat'); this.settle(); return this;
+    this.reset(); this.score = o.score || 0; const leg = o.leg ?? this.campaign.indexOf(this.level), L = LEGS[leg], phase = o.phase ?? (L.phases[0].id === 'leave' ? 1 : 0); await Promise.all([this.need(leg), this.world.begin(L.region)]); this.skyline.clear(); this.fit(); this.refill(1); this.fresh(); this.campaign.city = null; this.gifts.clear(); for (const l of LEGS) if (l.kind === 'mission' && l.level < this.level && l.gift) this.gifts.add(l.gift); this.gear(); this.campaign.enter(leg, phase, true); if (this.gifts.has('wingman')) this.wing('with'); this.checkpoint(true); this.playing = true; this.paused = false; this.sound.music(L.kind === 'transit' ? 'cruise' : 'combat'); this.settle(); return this;
   }
   // Clear the sky.
   reset() { this.weapons.clear(); this.fx.clear(); for (const u of this.units) u.gone = true; this.vis.clear(); this.units.length = 0; this.units.push(this.player); this.director.reset(); this.director.max = 2; this.director.gap = 6; this.boss = null; this.selected = null; this.lock = 0; this.over = null; this.slow = 1; this.lines.length = 0; this.radio = null; this.radioT = 0; this.claims = {}; this.stopTill = this.lapseTill = 0; this.streak = 0; this.lastKill = this.sinceWave = -99; this.heat = 0; this.fireT = this.underT = -99; this.clockAt = null; this.nova.reset(); this.scars.length = 0; this.world.power?.(); this.jam = 0; this.dash = false; this.trans = null; this.wp.on = false; this.auto = 0; this.wingman = null; this.awayT = 0; this.combo = 1; this.comboT = 0; this.rig.cine = null; this.rig.snap = true; this.lap = 0; this.player.f.thin = 0; this.player.f.ram = 0; this.acc = 0; this.tones(); this.finale = 0; }
@@ -83,7 +97,7 @@ export class Game {
   mus(name, instead) { this.sound.music(instead && !this.sound.moods?.includes(name) ? instead : name); }
   // Back in the air within the same frame, from the last checkpoint.
   restart() { if (this.campaign.free) return this.roam({ ...this.roamO, run: null }); const s = this.save; if (!s) return this.start(this.level, this.up); const deaths = (this.stats.deaths || 0) + 1; this.reset(); this.level = s.level; this.score = s.score; this.stats = { ...s.stats, feats: [...s.stats.feats], deaths }; this.fit(); this.refill(1); this.gifts = new Set(s.gifts); this.gear(); this.nova.fill = s.nova; this.campaign.city = s.city ? { ...s.city } : null; for (const q of s.scars) this.scars.push({ ...q }); this.campaign.enter(s.leg, s.phase, true); if (this.gifts.has('wingman') && LEGS[s.leg].id !== 'obsidian') this.wing('with'); this.playing = true; this.paused = false; this.score_(LEGS[s.leg]); this.settle(); return this; }
-  stop() { this.playing = false; this.free?.quit(); this.campaign = this.story; this.state.roam = null; this.reset(); this.tones(); this.engine.overlay.visible = false; this.vis.hideAll(); }
+  stop() { this.playing = false; this.free?.quit(); this.world.shower?.(0, 0, true); this.campaign = this.story; this.state.roam = null; this.reset(); this.tones(); this.engine.overlay.visible = false; this.vis.hideAll(); }
   // What the saved cities have given so far.
   gear() { const G = this.gifts, N = this.nova, K = this.kit; N.arcs = G.has('storm') || !!K?.blaster.arcs; N.gain = (G.has('power') ? 1.8 : 1) * (K?.nova ?? 1); this.navy = G.has('navy') ? 1 : 0; }
   settle() { this.player.f.sync(); this.rig.update(.016, .016); this.frameEnd(.016); }
@@ -377,7 +391,8 @@ export class Game {
     if (W) env.wind.set(W[0] * .5, 0, W[1] * .5); env.gust = L?.storm ? 5.5 : L?.id === 'fjord' ? 1.6 : .7; f.ram += (((this.dash || f.spec.dash && p.pos.y - this.floor > 400) && !this.walls && f.wetness > .5 && f.mach > .95 ? 1 : 0) - f.ram) * (1 - Math.exp(-sdt * .8)); this.engine.rumble = Math.max((this.engine.rumble || 0) * Math.exp(-dt * 14), f.buffet * .8 + f.ram * .22 + f.wetness * .06 + (this.lap ? 0 : env.gust * .03));
     if (p.alive && p.pos.y - this.floor < 16 && this.floor <= .2 && f.tas > 120 && (this.wake = (this.wake || 0) + sdt) > .05) { this.wake = 0; this.fx.splash(v1.set(p.pos.x - p.vel.x * .06, .3, p.pos.z - p.vel.z * .06), .55 + (16 - p.pos.y) * .05); }
     if (f.boom) { this.sound.play('sonic', { gain: .8 }); this.shakeBy(.5); this.fx.ring(p.pos, 26, 0xc8d8ff, .5); } for (const u of this.units) if (u.f && u.f.boom && u !== p) this.sfx('sonic', u.pos, .8);
-    if (L?.storm && (this.bolt = (this.bolt ?? 4) - sdt) <= 0) { this.bolt = 2.4 + this.rnd() * 6; const a = this.rnd() * 6.28, r = 1500 + this.rnd() * 6500; if (!this.vis.strike(v1, v2)) { v1.set(p.pos.x + Math.cos(a) * r, 1500 + this.rnd() * 900, p.pos.z + Math.sin(a) * r); v2.set(v1.x + (this.rnd() - .5) * 700, 0, v1.z + (this.rnd() - .5) * 700); } v2.y = this.world.roof(v2.x, v2.z); this.fx.lightning(v1, v2, .7 + this.rnd() * .6); this.sfx('thunder', v2, 1.6); }
+    if (L?.storm && !this.campaign.lull && (this.sheet = (this.sheet ?? 1) - sdt) <= 0) { this.sheet = 1.2 + Math.random() * 4; const a = Math.random() * 6.28, r = 5000 + Math.random() * 11000; this.fx.sheet?.(p.pos.x + Math.cos(a) * r, 1900 + Math.random() * 1700, p.pos.z + Math.sin(a) * r, .45 + Math.random() * .5); }   // far off the cloud flickers from within
+    if (L?.storm && !this.campaign.lull && (this.bolt = (this.bolt ?? 4) - sdt * (.45 + .55 * (this.world.pour ?? 1))) <= 0) { this.bolt = 2.4 + this.rnd() * 6; const a = this.rnd() * 6.28, r = 1500 + this.rnd() * 6500; if (!this.vis.strike(v1, v2)) { v1.set(p.pos.x + Math.cos(a) * r, 1500 + this.rnd() * 900, p.pos.z + Math.sin(a) * r); v2.set(v1.x + (this.rnd() - .5) * 700, 0, v1.z + (this.rnd() - .5) * 700); } v2.y = this.world.roof(v2.x, v2.z); this.fx.lightning(v1, v2, .7 + this.rnd() * .6); this.sfx('thunder', v2, 1.6); }
     const K = this.clockAt; if (K && K.left < 10.5 && K.left > 0 && Math.ceil(K.left) !== this.ticked) { this.ticked = Math.ceil(K.left); this.play2('count', 'warn', .5); }
     // ground coming up: would a six-g pull still clear it?
     const V = f.tas, sink = -p.vel.y; this.pull = false; if (p.alive && P_low(p) && !this.auto) { const t = 2.1, g = this.world.ground(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t), loss = sink > 0 ? sink * .7 + V * V * (1 - Math.sqrt(Math.max(0, 1 - Math.min(1, sink * sink / (V * V))))) / 49 : 0; this.pull = p.pos.y - loss - (sink > 0 ? 25 : 0) < this.floor || p.pos.y + p.vel.y * t < g - 5 && p.pos.y - this.floor > 0 && g > 12; } if (this.pull && !(this.pullT > this.time)) { this.pullT = this.time + 1.1; this.sound.play('pull', { gain: .9 }); }
@@ -398,7 +413,7 @@ export class Game {
     // how hot it is: shells going out and coming in, how many are close, how much of us is left. Up in a second, down in five.
     const k = clamp((n ? .22 + .09 * Math.min(4, n - 1) : 0) + Math.min(.26, m * .035) + (this.time - this.fireT < 2.5 ? .3 : 0) + (this.time - this.underT < 3 ? .3 : 0) + (p.lockedBy > 0 ? .25 : 0) + (p.hp < p.max * .35 ? .15 : 0), 0, 1); this.heat += (k - this.heat) * (1 - Math.exp(-dt / (k > this.heat ? .7 : 4.5))); S.heat?.(this.heat);
   }
-  voice(dt) { this.others(dt); const f = this.player.f, S = this.sound, o = this.eo ||= { throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, buffet: 0, slow: 1 }; o.throttle = this.player.alive ? f.power : 0; o.burner = this.player.alive ? f.wetness : 0; o.speed = f.tas; o.mach = f.mach; o.g = f.nz; o.inside = this.rig.inside; o.buffet = f.buffet; o.slow = this.slow; S.engine(o); const inb = this.player.lockedBy > 0 && this.player.alive; if (inb !== this.inTone) S.tone('incoming', this.inTone = inb); const st = f.stall > .5 && this.player.alive && this.player.pos.y < 16000; if (st !== this.stTone) S.tone('stall', this.stTone = st); this.paint = Math.max(0, (this.paint || 0) - dt * 2); if (this.paint > .15 && !inb && (this.warnT || 0) < this.time) { this.warnT = this.time + .62 - .46 * Math.min(1, this.paint); const q = this.paintO ||= { gain: 0, pan: 0, rate: 1 }; q.gain = .45 + .35 * Math.min(1, this.paint); q.rate = 1 + .22 * Math.min(1, this.paint); S.play('paint', q); } }
+  voice(dt) { this.others(dt); const f = this.player.f, S = this.sound, wet = this.vis.here || 0; if (wet > .03 || this.wetTone) S.tone('rain', this.wetTone = wet > .03, { gain: wet * (this.rig.inside ? .55 : .3) }); const o = this.eo ||= { throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, buffet: 0, slow: 1 }; o.throttle = this.player.alive ? f.power : 0; o.burner = this.player.alive ? f.wetness : 0; o.speed = f.tas; o.mach = f.mach; o.g = f.nz; o.inside = this.rig.inside; o.buffet = f.buffet; o.slow = this.slow; S.engine(o); const inb = this.player.lockedBy > 0 && this.player.alive; if (inb !== this.inTone) S.tone('incoming', this.inTone = inb); const st = f.stall > .5 && this.player.alive && this.player.pos.y < 16000; if (st !== this.stTone) S.tone('stall', this.stTone = st); this.paint = Math.max(0, (this.paint || 0) - dt * 2); if (this.paint > .15 && !inb && (this.warnT || 0) < this.time) { this.warnT = this.time + .62 - .46 * Math.min(1, this.paint); const q = this.paintO ||= { gain: 0, pan: 0, rate: 1 }; q.gain = .45 + .35 * Math.min(1, this.paint); q.rate = 1 + .22 * Math.min(1, this.paint); S.play('paint', q); } }
   frameEnd(dt) {
     const c = this.engine.camera, f = this.player.f; c.updateMatrixWorld(); c.updateProjectionMatrix(); const k = this.cockpit; if (k) { k.visible = this.rig.inside && this.player.alive; if (k.visible) { v1.copy(this.rig.head).applyQuaternion(f.rQuat); k.position.copy(v1).negate(); k.quaternion.copy(f.rQuat); this.models.setControls(k, clamp(f.de * 2.2, -1, 1), clamp(f.da * 2.4, -1, 1), f.ctl.throttle); } if (this.engine.overlay) this.engine.overlay.visible = k.visible; }
     if (this.screens && this.hud.dirty >= 0) { const t = this.screens[this.hud.dirty]; if (t) t.needsUpdate = true; } this.hs.fill(dt);

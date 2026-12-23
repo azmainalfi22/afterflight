@@ -1,18 +1,18 @@
 // The three displays in the cockpit, drawn on small canvases: moving map, radar and stores, engine and systems.
-// They take turns, so each is redrawn 15 times a second and never two in one frame.
+// They take turns, so each is redrawn 15 times a second, less often on a slow device, and never two in one frame.
 const TAU = Math.PI * 2, N = 512, D2R = Math.PI / 180, { min, max, abs, sin, cos, round, floor, hypot, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const REGION = 40960, PLACES = { spine: [0, 0], sydney: [-44000, 0], melbourne: [0, 44000], sanfrancisco: [44000, 0], newyork: [0, -44000] }, NAMES = { spine: 'The Spine', sydney: 'Sydney', melbourne: 'Melbourne', sanfrancisco: 'San Francisco', newyork: 'New York' };
 const INK = '#d9e6e2', DIM = '#6f8a86', LINE = '#2f4a4a', BACK = '#071013', CYAN = '#7fd8ea', RED = '#ff6a50', AMBER = '#ffc45a', GREEN = '#7dea9a', BLUE = '#8cc8ff';
 
 export class Screens {
   constructor() {
-    this.canvases = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }); this.ctx = this.canvases.map(c => c.getContext('2d', { alpha: false })); this.next = 0; this.t = 0; this.time = 0; this.maps = {}; this.range = 9000; this.n1 = .6; this.egt = 500; this.sweep = 0;
+    this.canvases = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }); this.ctx = this.canvases.map(c => c.getContext('2d', { alpha: false })); this.next = 0; this.t = 0; this.gap = 1 / 46; this.time = 0; this.maps = {}; this.range = 9000; this.n1 = .6; this.egt = 500; this.sweep = 0;
     for (const c of this.ctx) { c.fillStyle = BACK; c.fillRect(0, 0, N, N); }
   }
   map(name) { let m = this.maps[name]; if (!m) { m = this.maps[name] = new Image(); m.decoding = 'async'; m.src = new URL(`../../assets/ui/map-${name}.webp`, import.meta.url).href; } return m.complete && m.naturalWidth ? m : null; }
   // Returns the index of the display drawn this frame, or -1.
   tick(s, dt, col, u) {
-    this.t += dt; this.time += dt; if (this.t < 1 / 46) return -1; const step = min(this.t * 3, .3); this.t = 0; const i = this.next; this.next = (i + 1) % 3; const c = this.ctx[i]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = BACK; c.fillRect(0, 0, N, N); c.lineWidth = 2; c.lineCap = 'butt'; c.textBaseline = 'middle';
+    this.t += dt; this.time += dt; if (this.t < this.gap) return -1; const step = min(this.t * 3, .3); this.t = 0; const i = this.next; this.next = (i + 1) % 3; const c = this.ctx[i]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = BACK; c.fillRect(0, 0, N, N); c.lineWidth = 2; c.lineCap = 'butt'; c.textBaseline = 'middle';
     if (i === 0) this.chart(c, s, u); else if (i === 1) this.radar(c, s, u, step); else this.engine(c, s, u, step); return i;
   }
   txt(c, str, x, y, size, col = INK, align = 'left', bold = false) { c.font = `${bold ? 700 : 400} ${size}px "B612 Mono", monospace`; c.textAlign = align; c.fillStyle = col; c.fillText(str, x, y); }

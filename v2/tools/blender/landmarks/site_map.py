@@ -11,7 +11,7 @@ HMIN, HMAX = -220.0, 3000.0        # same decoding as src/engine/terrain.js
 class Site:
     def __init__(s, city):
         s.city = city; c = CITIES[city]; s.cx, s.cy = merc(c['lat'], c['lon']); s.k = scale(city)
-        a = np.asarray(Image.open(f'{V2}/assets/cities/{city}-h.png').convert('RGB'), np.float32)
+        a = np.asarray(Image.open(f'{V2}/assets/cities/{city}-h.webp').convert('RGB'), np.float32)
         s.H = HMIN + (a[..., 0] * 256 + a[..., 1]) * (HMAX - HMIN) / 65535
     def at(s, lat, lon):
         """Latitude, longitude to local metres (x east, z south)."""

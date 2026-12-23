@@ -15,6 +15,7 @@ The owner's wish: fly anywhere in one world, low beside the tall buildings, and 
 10. The campaign flies the SB-3D exactly as today unless the player picks another jet.
 
 ## How to change things
+- **Weather**: a dry sky gets a shower of about 20 seconds every three to six minutes (`Roam.skies`). A new sky is one record in `weather.js` and one line in `SKIES` (`roam.js`).
 - **A new place**: one line in `SITES` (`places.js`): id, name, x, z, height, and what suits it (`g` launchers, `w` a ship close by, `n` a siphon).
 - **A new attack**: one record in `ATTACKS` (`attacks.js`) with `start`, `step` (true when beaten) and `stop`. It must respect `e.str` and `e.left`: the player may have left and come back.
 - **Balance**: seconds per attack `secs`, the last blow `blow`; growth with the attack number is in `Roam.open`, `Roam.run`, `Roam.beaten`. An attack may ask for `more` seconds late in a run (three shielded aces take a good pilot two to three minutes). A steady bot lasts 20 to 25 minutes, 11 or 12 attacks. After any change to enemies run `roam.test.mjs late`.

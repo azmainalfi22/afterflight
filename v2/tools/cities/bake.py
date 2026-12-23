@@ -3,7 +3,7 @@
   python bake.py <cache dir> <assets/cities> [city ...]
 
 Per city:  <name>.bin.gz   building footprints + heights, roads, bridges, piers, parks, water
-           <name>-h.png    height map (16 bit in R,G), sea floor included
+           <name>-h.webp   height map (16 bit in R,G), sea floor included
            <name>-a.webp   land cover: R built-up, G grass, B woodland
 """
 import sys, os, gzip, json, struct, math
@@ -78,7 +78,7 @@ class City:
         bed = -np.clip(3 + shore * .045, 4, 60); near = nd.distance_transform_edt(~land, return_indices=True)[1]
         H = np.where(land, np.minimum(H, 2.2 + inland * 1.6), np.where(shore < 45, np.minimum(H[near[0], near[1]], 6), bed))    # a lip past the waterline; the crisp edge is cut in the shader
         H = np.where(land & (w > .02), np.minimum(H, 3), H); s.H = H
-        v = np.clip((H - HMIN) / (HMAX - HMIN) * 65535, 0, 65535).astype(np.uint16); Image.fromarray(np.dstack([v >> 8, v & 255, np.zeros_like(v)]).astype(np.uint8)).save(f'{OUT}/{s.name}-h.png', optimize=True)
+        v = np.clip((H - HMIN) / (HMAX - HMIN) * 65535, 0, 65535).astype(np.uint16); Image.fromarray(np.dstack([v >> 8, v & 255, np.zeros_like(v)]).astype(np.uint8)).save(f'{OUT}/{s.name}-h.webp', lossless=True, quality=100, method=6, exact=True)
 
         green = {'grass', 'park', 'pitch', 'cemetery', 'golf_course', 'zoo', 'recreation_ground', 'garden'}
         grass = [g for t in ot for g, _ in s.geoms(*t, 'landcover', lambda p: p.get('class') == 'grass')] + [g for t in ot for g, _ in s.geoms(*t, 'park')] + [g for t in cz for g, _ in s.geoms(*t, 'landcover', lambda p: p.get('class') == 'grass')]

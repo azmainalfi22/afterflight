@@ -51,7 +51,7 @@ export class Visuals {
   warm(list) { for (const [k, n] of list) { const S = this.shelf[k] ||= []; while (S.length < n) { const l = new Look(this.g, k); l.rest(); this.g.engine.scene.add(l.obj); S.push(l); } } }
   take(kind) { const S = this.shelf[kind] ||= []; let l = S.pop(); if (!l) { l = new Look(this.g, kind); this.g.engine.scene.add(l.obj); } l.obj.visible = true; return l; }
   drop(u) { const l = this.used.get(u); if (!l) return; l.rest(); this.used.delete(u); (this.shelf[l.kind] ||= []).push(l); u.look = null; }
-  clear() { this.burning.clear(); this.wet = this.wisp = 0; for (const u of [...this.used.keys()]) this.drop(u); for (const b of this.g.nova.bolts) b.tr = -1; if (this.gates) this.gates.count = 0; }
+  clear() { this.burning.clear(); this.wet = this.wisp = this.here = this.glass = 0; const E = this.g.engine; E.canopy = E.rainHere = 0; E.gusty = 1; for (const u of [...this.used.keys()]) this.drop(u); for (const b of this.g.nova.bolts) b.tr = -1; if (this.gates) this.gates.count = 0; }
   // Back to the menu: nothing of the fight may stay in the sky behind it.
   hideAll() { this.clear(); if (this.far) this.far.visible = false; for (const F of this.flock ? [this.flock.near, this.flock.far] : []) if (F) { F.begin(); F.end(); } for (const b of this.g.nova.bolts) b.tr = -1; }
 
@@ -77,7 +77,7 @@ export class Visuals {
       if (u.rock && l.rock) l.rock.pos.copy(o.position);
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
-    S.near.end(); S.far?.end(); this.omen(dt); this.bolts(a, dt); this.stepGates(dt); this.charging(); this.sky(); this.fires(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
+    S.near.end(); S.far?.end(); this.omen(dt); this.bolts(a, dt); this.stepGates(dt); this.charging(); this.sky(dt); this.fires(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
   }
   // A drone is four metres wide. From afar you see its burning engine, which never gets smaller than a few pixels; the ones that dive on the city burn red.
   ember(u, at, cam) {
@@ -94,9 +94,14 @@ export class Visuals {
   }
   charging() { const g = this.g, l = this.used.get(g.player), C = l?.charge; if (!C) return; const at = g.rig.inside ? AHEAD : MUZZLE; for (let i = 0; i < 2; i++) C.pos[i].set(...at[i]); C.set(g.player.alive ? g.nova.charge : 0); }
 
-  // Rain under the storm, shreds of cloud while we are inside one. The mood says what the air holds, the height says whether we are in it.
-  sky() {
-    const g = this.g, m = g.world.mood, y = g.engine.camera.position.y; if (!m) return; const base = m.cloud[0], top = m.cloud[1], wet = (m.rain || 0) * (1 - smooth(base + 900, base + 2600, y)), full = g.engine.quality === 'low' ? .6 : 1; const r = wet > .02 ? Math.round(wet * full * 25) / 25 : 0; if (r !== this.wet) g.fx.rain(this.wet = r);
+  // Rain under the thick clouds, shreds of cloud while we are inside one. The mood says how hard it rains, the cloud map says whether it rains here.
+  // The canopy gets wet in a second or two and is blown dry again after the shower, sooner the faster we fly.
+  sky(dt = 0) {
+    const g = this.g, E = g.engine, m = g.world.mood, c = E.camera.position, y = c.y; if (!m) return; const base = m.cloud[0], top = m.cloud[1], full = E.q.lite ? .4 : g.engine.quality === 'low' ? .6 : 1, on = m.rain > .02 && y < top ? E.clouds?.rainAt?.(c.x, y, c.z) ?? 0 : 0; this.here = (this.here || 0) + (on - (this.here || 0)) * (1 - Math.exp(-dt * 1.6)); if (this.here < .01) this.here = 0;
+    const r = Math.round(this.here * full * 25) / 25; if (r !== this.wet) g.fx.rain(this.wet = r); const f = g.player?.f, v = f?.tas || 0; this.glass = clamp((this.glass || 0) + (this.here > .06 ? this.here * .7 : -(.05 + v * .0006)) * dt, 0, 1); E.rainHere = this.here;
+    // gusts: the rain sways, the jet leans a little into them
+    const t = g.time, k = this.here * (g.campaign.leg?.storm ? 1 : .6); E.gusty = 1 + k * (.45 * Math.sin(t * .83) * Math.sin(t * .37 + 1) + .2 * Math.sin(t * 2.9)); if (k > .1 && !g.lap) E.rumble = Math.max(E.rumble || 0, k * .16 * Math.max(0, Math.sin(t * .61) * Math.sin(t * .23 + 2)));
+    E.canopy = g.rig.inside && this.glass > .01 ? this.glass : 0; if (E.canopy && v > 1) { v1.copy(g.player.vel).applyQuaternion(q1.copy(E.camera.quaternion).invert()); const h = Math.tan(E.camera.fov * Math.PI / 360), w = Math.max(-v1.z, v * .2); (E.flow ||= { x: .5, y: .5, v: 1 }).x = .5 + clamp(v1.x / w / h / E.camera.aspect * .5, -2, 2); E.flow.y = .5 + clamp(v1.y / w / h * .5, -2, 2); E.flow.v = v / 230; }
     const w = y > base - 150 && y < top + 250 && m.cloud[2] + (m.fog?.[3] || 0) > .02 ? 1 : 0; if (w !== this.wisp) { this.wisp = w; g.fx.wisps(w, null, true); }
   }
   // Places that were hit keep burning, with smoke that is seen across the city. After the win they go out one by one.
@@ -126,7 +131,7 @@ export class Visuals {
   // The fortress far off in the sky of every mission. It keeps its place among the clouds however far you fly, so it always seems out of reach.
   omen(dt) {
     const g = this.g, at = g.playing && !g.boss ? g.campaign.omen : null; let o = this.far; if (!at) { if (o) o.visible = false; return; }
-    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; o.wide = 420; if (o.userData.parts?.shield) o.userData.parts.shield.visible = false; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
+    if (!o) { if (g.models.has && !g.models.has('obsidian')) return; try { o = g.models.make('obsidian'); } catch { return; } this.far = o; o.wide = 420; if (o.userData.parts?.shield) o.userData.parts.shield.visible = false; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
     const c = g.engine.camera.position, R = 3600, w = g.wp;     // near enough to stay in front of the clouds
     if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
     o.visible = true; o.position.copy(c).addScaledVector(v1, R); const size = 2 * R * Math.tan(at[2] / 114.6) * (g.campaign.leg.climb ? .8 + 1.2 * clamp((c.y - 2000) / 19000, 0, 1) : 1); o.scale.setScalar(size / o.wide); o.rotation.set(.12, Math.atan2(-v1.x, -v1.z) + 2.5, 0);

@@ -22,9 +22,9 @@ One ocean, five regions, each a 40,960 m square. All flights between cities cros
 |---|---|---|
 | `spine` | 0, 0 | in between |
 | `sydney` | -44000, 0 | dawn |
-| `melbourne` | 0, 44000 | thunderstorm |
+| `melbourne` | 0, 44000 | thunderstorm, rain in spells |
 | `sanfrancisco` | 44000, 0 | golden hour, fog on the bay |
-| `newyork` | 0, -44000 | night |
+| `newyork` | 0, -44000 | night, wet streets |
 
 `src/world/world.js`, class `World`:
 - `world.regions[name] = { x, z }`, `world.place(name, lx, lz) -> {x, z}` (local city metres to world)
@@ -40,6 +40,33 @@ One ocean, five regions, each a 40,960 m square. All flights between cities cros
 - `engine.overlay` the cockpit. Has its own depth range (0.05 to 60 m). Its origin is the camera position, axes are world axes.
 - `engine.camera`, `engine.render(dt, focusVector3)`, `engine.look` grading, `engine.pFinal.u.uFxP` = (aberration, hurt 0..1, blackout 0..1, motion blur), `engine.shake`.
 - `engine.soft` uniforms for soft particles: `{ uDepth, uNF, uRes }`.
+
+### Weather
+
+Rain is a moment, never a state. A mood in `src/game/weather.js` says what is possible in a place (`rain`, `wet`, `dark` cloud bases, `deck` how closed the sky is); `World.weather` lets a spell of about 20 seconds come over, then it moves off for about a minute, the clouds open and what is left hangs as curtains far away.
+
+- `world.shower(k, seconds)` sends one spell over a sky that is dry by itself. A campaign phase asks for one with `rain: k`; free roam does it every three to six minutes (`Roam.skies`). Everything fades in and out, nothing switches.
+- Where: Melbourne is the storm and clears after the win (mood `after`), a `squall` crosses the fjord, New York is wet from rain that has just stopped and gets one drizzle at the siphon's heart, "Sun and showers" can be chosen in free roam. Sydney and San Francisco are dry.
+- It only rains under thick cloud, and a spell brings its own: `uCell` is a rain cloud that grows on the player's way, goes along for a while and is left behind, so a short shower never misses. `rainAt` exists twice with the same sums: in the shader of `clouds.js` for the curtains and the rainbow, and on the CPU (`clouds.rainAt`) for drops, canopy and sound around the player. Change both.
+- The canopy (`canopy` in the last pass of `engine.js`): beads run away from where the air comes from, dry in about six seconds, and stay out of the middle, where the sight is. The composite pass leaves alpha 0 for the world outside and the cockpit writes 1, so water never lies on the frame.
+- Wet ground writes how wet it is into the alpha of the scene picture (1 dry, 0 puddle, 1.5 a river at night); the composite pass turns that into mirror images by following the ray through the picture (`q.mirror` steps per quality; 0 or missing turns mirrors, river lights and the glow of the night air off). Costs nothing while `uWet` is 0.
+- Lightning: `fx.lightning` (a bolt) and `fx.sheet` (a glow deep in a far cloud). `uBolt` lights the whole world for that instant. One soft rise and fall, dimmer when it strikes close by; "Flashes: Softer" and reduced motion turn it down further.
+- Light of explosions, bolts and flares: aircraft and ships get the eight strongest lights (`fx.litBy`), the cockpit gets their sum as one light that rises fast and fades softly (`Lights.cabin`). `clouds.sunAt` dims the sun on the jet while it flies in the shadow of a cloud, `townAt` lights it from below over a city at night.
+
+## Loading
+
+- `index.html` shows the loading page before any script runs; `Menu` takes the same markup over. `main.js` `loader(title, parts)` moves its needle by weight, `steady()` draws behind it until frames come evenly, then the page fades.
+- The title needs only Sydney, the Spine, the light and the effects. Everything else comes behind it (`ahead()`), or when a flight asks: `game.need(leg | 'roam', onProgress)` waits for exactly the models that leg shows (`NEED` in `game.js`). Code that opens from the title must not take a model for granted: `await M.loadModels(tell, [name])`.
+- Nothing may hold the page still for long: `engine.build(models)` shaders, `engine.upload(textures)`, `engine.debut()` the first picture of a place in small portions, `engine.idle()` waits for the graphics card without blocking.
+- Models are packed: after an export from Blender run `node tools/models/pack.mjs`. Height maps are lossless `.webp`.
+- `sw.js` keeps the files on the device, `files.json` names them with their hashes. **Run `node tools/page.mjs` before every commit that changes a file of the game**, `node tools/page.mjs check` says whether it was forgotten. On localhost the worker stays off, unless the address has `?keep`.
+
+## Levels of detail (`QUALITY` in `engine.js`)
+
+- `lite, low, medium, high, ultra`. `px` caps the pixels drawn, `every` = [sky, air, sea, cloud shadow] says in which frame each is worked out again.
+- Shaders built at `lite` see `#define LITE` (`defines()` in `gpu.js`): fewer steps, one tap instead of nine. Give every new per-pixel effect a cheap or empty LITE branch, or a value in `QUALITY` that is 0 there.
+- `suit()` in `main.js` times the real picture behind the loading page and picks the level, `pace()` keeps it: first fewer pixels, then a lower level (`tune()`, made ready in the background), last a steady 30 frames a second. The answer is remembered in the settings (`level`).
+- The cockpit's outline goes into the depth buffer first (`mask()`), so what it hides costs nothing. Buildings below a pixel or two are not drawn (`src/world/sizes.js`).
 
 ## Effects (`src/world/fx.js`), class `FX`
 

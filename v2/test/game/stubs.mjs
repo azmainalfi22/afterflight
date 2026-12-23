@@ -4,7 +4,7 @@ import { heights, roofs } from './terrain.mjs'; import { carve } from '../../src
 const N = 2048, S = 40960, R = { spine: { x: 0, z: 0 }, sydney: { x: -44000, z: 0, city: true }, melbourne: { x: 0, z: 44000, city: true }, sanfrancisco: { x: 44000, z: 0, city: true }, newyork: { x: 0, z: -44000, city: true } };
 import { existsSync, readFileSync } from 'node:fs';
 const boxes = n => { const f = new URL(`../../assets/landmarks/${n}.glb`, import.meta.url); if (!existsSync(f)) return []; const b = readFileSync(f), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return (j.scenes[0].extras?.collide || []).map(q => ({ ...q, x: q.x + R[n].x, z: q.z + R[n].z, c: Math.cos(q.yaw || 0), s: Math.sin(q.yaw || 0), r: Math.hypot(q.hx, q.hz) + 4 })); };
-const cache = {}, load = n => cache[n] ||= n === 'spine' ? { H: carve(heights('terrain/height.png')) } : { H: heights(`cities/${n}-h.png`), r: roofs(n), boxes: boxes(n) };
+const cache = {}, load = n => cache[n] ||= n === 'spine' ? { H: carve(heights('terrain/height.webp')) } : { H: heights(`cities/${n}-h.webp`), r: roofs(n), boxes: boxes(n) };
 export class World {
   constructor(kind = 'flat') { this.kind = kind; this.regions = R; this.collide = []; this.calls = { travel: 0, mood: 0 }; this.slot = [null, null]; this.t = { height: (x, z) => this.height(x, z) }; }
   async begin(n) { this.slot = [n === 'spine' ? null : n, 'spine']; this.solid(n); } travel(a, b) { this.calls.travel++; this.slot[0] = b; this.solid(b); } solid(n) { this.collide = this.kind !== 'flat' && R[n]?.city ? load(n).boxes : []; } update() {} setMood(a, b, t) { this.calls.mood++; if (!(t >= 0 && t <= 1) && t !== undefined) throw new Error('mood blend ' + t); }

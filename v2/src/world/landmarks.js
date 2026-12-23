@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three';
+import { glb } from '../engine/glb.js';
 import { U } from '../engine/gpu.js';
 import { COMMON, HEIGHT, CITY, LIGHTS as FLASHES, CLOUD_SHADOW } from '../engine/glsl.js';
 
@@ -79,10 +79,10 @@ const LAMP = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: HOOK
 const size = new THREE.Vector2();
 function measure(r, scene, cam) { const t = r.getRenderTarget(), h = t ? t.height : r.getDrawingBufferSize(size).y; HOOK.uPx.value = .5 * 2 / (cam.projectionMatrix.elements[5] * h); }     // half a pixel, as metres per metre of distance
 
-const loader = new GLTFLoader(), cache = new Map();
+const cache = new Map();
 /** City-local group: metres, y above the sea. userData.collide: boxes; userData.bridges: spans the map must leave out; userData.sites: circles where nothing else may stand or grow. */
-export function loadLandmarks(city) {
-  if (!cache.has(city)) cache.set(city, loader.loadAsync(new URL(`../../assets/landmarks/${city}.glb`, import.meta.url).href).then((gltf) => {
+export function loadLandmarks(city, onProgress) {
+  if (!cache.has(city)) cache.set(city, glb(new URL(`../../assets/landmarks/${city}.glb`, import.meta.url).href, onProgress, 1024).then((gltf) => {
     const g = gltf.scene, seen = new Set(); g.name = 'landmarks-' + city;
     g.traverse((o) => { if (!o.isMesh && !o.isPoints) return; o.onBeforeRender = measure; if (o.isPoints) { o.material = LAMP; return; } o.receiveShadow = true; if (!seen.has(o.material)) { seen.add(o.material); dress(o.material); } });
     g.userData.collide ||= []; g.userData.bridges ||= []; g.userData.sites ||= []; return g;

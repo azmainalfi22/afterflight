@@ -56,8 +56,12 @@ vec2 skyUV(vec3 d, float r){
   return vec2(mix(.5 / 192., 1. - .5 / 192., u), mix(.5 / 144., 1. - .5 / 144., v));
 }
 vec3 skyColor(vec3 d){ return texture(uSkyLUT, skyUV(d, RG + max(uCamPos.y, 10.) * .001)).rgb * uSunE; }
-vec3 ambientUp(){ return texelFetch(uAmbientTex, ivec2(0), 0).rgb * uSunE; }
-vec3 ambientSide(){ return texelFetch(uAmbientTex, ivec2(1, 0), 0).rgb * uSunE; }
+uniform float uDeck; uniform vec3 uBolt;   // closed cloud overhead 0..1; lightning, for the instant it lasts
+vec3 greyed(vec3 a, float k){ return mix(a, dot(a, vec3(.25, .60, .15)) * vec3(.60, .66, .74), uDeck * k) + uBolt; }
+vec3 ambientUp(){ return greyed(texelFetch(uAmbientTex, ivec2(0), 0).rgb * uSunE, 1.); }
+vec3 ambientSide(){ return greyed(texelFetch(uAmbientTex, ivec2(1, 0), 0).rgb * uSunE, .7); }
+// What a mirror sees up there: under a closed deck the grey of its base instead of the blue behind it.
+vec3 skyMirror(vec3 d){ vec3 s = skyColor(d); return uDeck > 0. ? mix(s, ambientUp() * .30, uDeck * smoothstep(.0, .22, d.y)) : s; }
 `;
 
 export const INTEGRATE = /* glsl */`
@@ -131,6 +135,9 @@ float roofMass(vec2 xz, float lod){ vec2 u = (xz - uCityBox.xy) / uCityBox.zw, e
 float cityShadow(vec3 p, vec3 n){
   if (uCityOn <= 0. || uSunDir.y < 0.) return 1.; vec4 q = uCityVP * vec4(p + n * 1.6, 1.); vec3 c = q.xyz * .5 + .5; vec2 e = abs(q.xy); float k = smoothstep(.98, .86, max(e.x, e.y)); if (k <= 0. || c.z >= 1.) return 1.;
   vec2 t = 1. / vec2(textureSize(uCityDepth, 0)); float s = 0.; c.z -= .0006;
+  #ifdef LITE
+  return mix(1., texture(uCityDepth, vec3(c.xy, c.z - .0012)), k);
+  #endif
   s += texture(uCityDepth, vec3(c.xy + t * vec2(-.8, -.3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.3, -.8), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(.8, .3), c.z)) + texture(uCityDepth, vec3(c.xy + t * vec2(-.3, .8), c.z));
   return mix(1., s * .25, k);
 }
