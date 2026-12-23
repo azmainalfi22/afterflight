@@ -48,11 +48,11 @@ class App {
     g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
     this.roaming();
     const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); }
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.ahead().then(() => this.stay());
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.stay(); this.ahead().then(() => this.stay(true));
   }
-  // What came before sw.js was at work is handed to it, so that the next start needs no download. An installed game fetches the rest of the world too, one file after the other, and then flies without a connection.
-  async stay() {
-    const W = navigator.serviceWorker; if (!W || !await W.getRegistration()) return; const w = (await W.ready).active, own = ['fullscreen', 'standalone'].some(k => matchMedia(`(display-mode: ${k})`).matches) && !navigator.connection?.saveData;
+  // What came before sw.js was at work is handed to it, so that the next start needs no download: once with the title, for those who leave soon, and again when the jets are here. Then an installed game fetches the rest of the world too, one file after the other, and then flies without a connection.
+  async stay(late = false) {
+    const W = navigator.serviceWorker; if (!W || !await W.getRegistration()) return; const w = (await W.ready).active, own = late && ['fullscreen', 'standalone'].some(k => matchMedia(`(display-mode: ${k})`).matches) && !navigator.connection?.saveData;
     w.postMessage(own ? { all: true } : { keep: [...performance.getEntriesByType('resource').map(r => r.name), ...['assets/cities/sydney', 'assets/terrain/', 'src/world/', 'vendor/'].map(f => new URL(f, document.baseURI).href)] });
   }
   // On a phone a flight takes the whole screen, sideways. The browser allows it only straight after a tap.
