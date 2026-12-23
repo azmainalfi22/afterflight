@@ -1,4 +1,4 @@
-# NOVASTRA: how the parts fit
+# AFTERFLIGHT: how the parts fit
 
 **Read `docs/SAVE-THE-WORLD.md` too: it sets the story, the stakes and the blaster, and wins where the two disagree.**
 
@@ -148,6 +148,11 @@ Measure before and after changing any of this, all in `test/game`: `player.test.
 - `game.campaign.drive(dt)` may fly the player's jet itself for one physics step (the slipstream). `game.state.roam` feeds `src/ui/roamhud.js`.
 - Events: `roamover`, `roamkeep` (state worth saving), `race`, `sight`, `map`. Saved: `store.progress.hangar`, `store.progress.roam`.
 - `src/ui/hangar.js` adds the pages `roam`, `jets`, `worldmap`, `roamend` to the Menu, and the `Stage` the jets stand on.
+
+## Sideways (`src/ui/side.js`)
+
+- `wide(on)` takes the whole screen and locks it to landscape where the browser can. Where it cannot (iPhone, browsers inside other apps), `html.side` turns `body` by 90 degrees while the window is upright. `store.settings.wide` remembers the choice, and `index.html` sets the class before the first picture.
+- Because of that nothing may ask the window for its size: styles use the container `game` (`@container game`, `cqw`, `cqh`), and code reads fingers and places through `spot(e)`, `moved(e)` and `box(el)`.
 
 ## Menus (`src/ui/menu.js`), `index.html`, `style.css`
 

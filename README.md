@@ -1,6 +1,6 @@
-# NOVASTRA
+# AFTERFLIGHT
 
-**The world is your battlefield.** Play it now: https://azmainalfi22.github.io/novastra/
+**The world is your battlefield.** Play it now: https://azmainalfi22.github.io/afterflight/
 
 Fly the SB-3D through one connected world and save four real cities: Sydney, Melbourne, San Francisco and New York. Then climb to the edge of space and stop Obsidian.
 
@@ -16,8 +16,8 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 
 ## Links
 
-- Play: https://azmainalfi22.github.io/novastra/
-- The original game this grew out of, Space Blaster 3D: https://azmainalfi22.github.io/novastra/classic/
+- Play: https://azmainalfi22.github.io/afterflight/
+- The original game this grew out of, Space Blaster 3D: https://azmainalfi22.github.io/afterflight/classic/
 
 ## Controls
 
@@ -53,7 +53,7 @@ Every key can be changed in the settings. A gamepad works too.
 
 ### On a phone
 
-Turn it sideways. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target.
+A flight lies sideways by itself, even when the phone's rotation is locked: hold the phone sideways and fly. The button on the title page does the same for the menus. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target.
 
 | Button | What it does |
 | --- | --- |
@@ -77,7 +77,7 @@ How strongly the jet answers (Aim speed), the help and the automatic gun are in 
 - Flight uses real aerodynamics: lift, drag, stall, thin air, and the g the pilot feels.
 - All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.
-- The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app: Install the game, on the title page. On an iPhone that is Share, then Add to Home Screen, and it is the way to a full screen. An installed game also flies without a connection.
+- The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app: Install the game, on the title page. On an iPhone that is Share, then Add to Home Screen, and it takes away the browser's bars. An installed game also flies without a connection.
 - Auto detail times the real picture while the loading page is up, goes down until it fits and up as long as there is room, and tries again after five days. What a phone has to spare after that goes into a finer picture, up to every dot of its screen. In flight a phone that gets warm gives back dots first, then a level. `Lightest` is made for older phones and laptops.
 
 ## Run it on your own computer
@@ -97,16 +97,19 @@ node test/game/flight.test.mjs
 node test/game/roam.test.mjs
 node test/roam-page.cjs out
 node test/keep.cjs
+node test/turn.cjs
 node tools/page.mjs check
 node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 360 low
 ```
 
-The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version. The last one starts the real page and lets a simple test pilot fly the first mission.
+The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version, and `turn.cjs` the sideways mode as an iPhone, an Android phone and a browser inside another app do it. The last one starts the real page and lets a simple test pilot fly the first mission.
 
 `test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 
 ## Credits
 
 Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS. Coastlines on the globe: Natural Earth.
+
+Code by others: three.js and meshoptimizer (MIT licence), earcut (ISC licence). Type: B612 and B612 Mono (SIL Open Font License 1.1). Their licences are next to the files in `vendor/` and `assets/fonts/`.
 
 The enlarging step for phones follows the method of AMD FidelityFX Super Resolution 1 (MIT licence), written anew for this game.

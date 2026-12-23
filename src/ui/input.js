@@ -13,6 +13,7 @@
 //
 // Pointer lock can be refused (some embeds, some phones). Then the pointer's place on the page aims instead.
 import { store } from './store.js';
+import { side, spot, box } from './side.js';
 
 export const ACTIONS = {
   up: 'Nose up', down: 'Nose down', left: 'Turn left', right: 'Turn right', rollLeft: 'Roll left', rollRight: 'Roll right', yawLeft: 'Rudder left', yawRight: 'Rudder right',
@@ -134,16 +135,16 @@ export class Input {
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
     const P = store.progress.used ||= {}, b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}${P[a] >= KNOWN && a !== 'gift' ? ' known' : ''}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${WORD[a] ? `<em>${WORD[a]}</em>` : ''}${a === 'missile' ? '<b></b>' : ''}</button>`;
-    u.innerHTML = `<p class="turn">Turn the phone sideways to fly.</p><div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('target')}${b('boost')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('flare')}${b('view', 'small')}${b('pause', 'small')}`;
+    u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('target')}${b('boost')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('flare')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     // The ring appears under the thumb, wherever that lands, and lets itself be dragged along: turning back answers at once, however far the thumb had wandered.
     let sid = null, ox = 0, oy = 0, r = null; const R = 60, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; }, base = () => { for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };
-    stick.addEventListener('pointerdown', e => { if (sid !== null && stick.hasPointerCapture(sid)) return; sid = e.pointerId; stick.setPointerCapture(sid); r = stick.getBoundingClientRect(); ox = e.clientX; oy = e.clientY; base(); stick.classList.add('on'); });
-    stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; let x = e.clientX - ox, y = e.clientY - oy; const m = Math.hypot(x, y); if (m > R) { const k = 1 - R / m; ox += x * k; oy += y * k; x -= x * k; y -= y * k; base(); } T.x = x / R; T.y = -y / R; place(x, y); });
+    stick.addEventListener('pointerdown', e => { if (sid !== null && stick.hasPointerCapture(sid)) return; sid = e.pointerId; stick.setPointerCapture(sid); r = box(stick); const p = spot(e); ox = p.x; oy = p.y; base(); stick.classList.add('on'); });
+    stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; const p = spot(e); let x = p.x - ox, y = p.y - oy; const m = Math.hypot(x, y); if (m > R) { const k = 1 - R / m; ox += x * k; oy += y * k; x -= x * k; y -= y * k; base(); } T.x = x / R; T.y = -y / R; place(x, y); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, e => { if (e.pointerId === sid) end(); });
     u.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // or an iPhone takes a thumb near the edge for "back", and two quick taps for zoom
-    const pull = e => { const r = lever.getBoundingClientRect(); T.lever = clamp(1 - (e.clientY - r.top - 18) / (r.height - 36), 0, 1); grip.style.bottom = `calc(${T.lever} * (100% - 36px))`; };
+    const pull = e => { const r = box(lever); T.lever = clamp(1 - (spot(e).y - r.top - 18) / (r.height - 36), 0, 1); grip.style.bottom = `calc(${T.lever} * (100% - 36px))`; };
     lever.addEventListener('pointerdown', e => { lever.setPointerCapture(e.pointerId); pull(e); }); lever.addEventListener('pointermove', e => { if (lever.hasPointerCapture(e.pointerId)) pull(e); }); this.showLever = v => { grip.style.bottom = `calc(${v} * (100% - 36px))`; };
     for (const k of u.querySelectorAll('.tb')) {
       const a = k.dataset.a, up = () => { k.classList.remove('on'); if (a in T) T[a] = 0; };
@@ -154,7 +155,7 @@ export class Input {
   }
   async askTilt() { try { if (typeof DeviceOrientationEvent === 'undefined') return false; if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return false; if (!this.tilting) window.addEventListener('deviceorientation', this.onTilt); this.tilting = true; this.touch.zero = null; return true; } catch { return false; } }
   tilt(e) {
-    if (e.beta === null || e.gamma === null) return; const T = this.touch, D = Math.PI / 180, b = e.beta * D, g = e.gamma * D, an = (screen.orientation?.angle ?? window.orientation ?? 0) * D;
+    if (e.beta === null || e.gamma === null) return; const T = this.touch, D = Math.PI / 180, b = e.beta * D, g = e.gamma * D, an = ((screen.orientation?.angle ?? window.orientation ?? 0) + (side() ? 90 : 0)) * D;
     const gx = Math.cos(b) * Math.sin(g), gy = -Math.sin(b), gz = -Math.cos(b) * Math.cos(g), sx = gx * Math.cos(an) - gy * Math.sin(an) , sy = gx * Math.sin(an) + gy * Math.cos(an);   // gravity in screen axes
     const roll = Math.asin(clamp(sx)), lean = Math.atan2(-sy, -gz); T.zero ??= lean; T.zero = ease(T.zero, lean, .0008); T.tiltX = clamp(roll / .5); T.tiltY = clamp((lean - T.zero) / .4);
   }

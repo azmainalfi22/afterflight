@@ -1,6 +1,6 @@
 // Keeps the game on the device. files.json (written by tools/page.mjs) names every file of the game with its hash; each is stored under that hash, so a start fetches only what has changed since the last one.
 // This worker itself hardly ever changes. A new version of the game is a new files.json: it is made ready in the background and taken only when a page starts, so that one flight never mixes two versions, and never half of one.
-const CACHE = 'novastra', HOME = 'index.html', TYPE = { js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', webmanifest: 'application/manifest+json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', jpg: 'image/jpeg', glb: 'model/gltf-binary', woff2: 'font/woff2' };
+const CACHE = 'afterflight', HOME = 'index.html', TYPE = { js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', webmanifest: 'application/manifest+json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', jpg: 'image/jpeg', glb: 'model/gltf-binary', woff2: 'font/woff2' };
 const at = f => new URL(f, self.location).href, key = (f, L) => at(`${f}?h=${L[f]}`), base = new URL('./', self.location).pathname, code = f => !f.startsWith('assets/') || f.startsWith('assets/fonts/'), box = () => caches.open(CACHE);
 const name = url => { const u = new URL(url); return u.origin === self.location.origin && u.pathname.startsWith(base) ? decodeURIComponent(u.pathname.slice(base.length)) || HOME : null; };
 

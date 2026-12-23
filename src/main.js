@@ -14,12 +14,13 @@ import { Stage } from './ui/hangar.js';
 import { RoamHud } from './ui/roamhud.js';
 import { moneyFor, rankOf } from './game/roam.js';
 import { LEGS } from './game/campaign.js';
+import { touch, wide, moved } from './ui/side.js';
 
 
 const $ = (id) => document.getElementById(id), view = $('view'), S = store.settings;
 
 // The level to begin with: what this device settled on last time, else a careful guess from the name of its graphics chip. suit() then times the real picture behind the loading screen.
-const LEVELS = Object.keys(QUALITY), touch = matchMedia('(pointer: coarse)').matches; let chip = '';
+const LEVELS = Object.keys(QUALITY); let chip = '';
 // The highest level Auto tries. On a phone memory sets the limit: a browser there closes a page that takes too much. Safari does not say how much there is, but an iPhone fast enough for a level has the memory for it.
 const room = navigator.deviceMemory ?? 8, TOP = !touch ? LEVELS.length - 1 : room < 4 ? 1 : room < 6 ? 2 : 3;
 function guess() {
@@ -35,8 +36,10 @@ class App {
     this.menu = new Menu({ input: this.input, sound: this.sound }); this.sound.volume(S.master, S.music); this.last = this.asked = 0; this.mode = 'boot'; this.timed = {}; this.wait = 7; this.rose = 99; this.relax(); this.gauge(); this.tour = { t: 0, i: 0 };
     for (const [o, n] of [[window, 'resize'], [window, 'orientationchange'], [globalThis.visualViewport, 'resize']]) o?.addEventListener(n, () => this.measure()); if (globalThis.ResizeObserver) new ResizeObserver(() => this.measure()).observe(view);
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); });
+    // Swiped out of the whole screen: a flight waits, and takes it back when it goes on. On the title page it stays as the player left it.
+    document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) return; if (touch && this.mode === 'play') this.pause(); else if (this.menu.open === 'title') { S.wide && wide(false); this.menu.render(); } else if (this.menu.open === 'pause') this.menu.render(); });
     view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'lost'; this.menu.show('error', { title: 'The graphics card stopped responding', text: 'Load the page again. If it keeps happening, close other tabs or lower the detail in Settings.' }); });
-    view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { h.yaw -= e.movementX * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - e.movementY * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
+    view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { const m = moved(e); h.yaw -= m.x * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - m.y * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
     store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.half = false; this.timed = {}; this.cut = null; if (this.auto) S.level = null; this.tune(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
   }
   async boot() {
@@ -60,8 +63,6 @@ class App {
   }
   // An iPhone that is turned says so while it still gives the old width, and then nothing more: the picture was drawn as a square and pulled wide. So the canvas itself is asked, after every sign of a change and four times a second.
   measure() { const e = this.engine, w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight, d = devicePixelRatio || 1, c = e.css; this.asked = 0; if (w !== c[0] || h !== c[1] || d !== c[2]) e.resize(w, h, d); this.hud.refit(w, h); }
-  // On a phone a flight takes the whole screen, sideways. The browser allows it only straight after a tap.
-  whole() { if (!touch || document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
   // While the title plays, the jets arrive and are made ready, so that a flight starts at once. No screen says so: nothing waits for it.
   async ahead() { const g = this.game, e = this.engine; try { await g.load(); const M = g.models; await e.build(M.roots(g.first)); await e.upload(M.textures(g.first)); const i = LEVELS.indexOf(e.quality); if (this.spare && this.auto && !i && (S.level?.top ?? 9)) await this.tune(LEVELS[1]); const later = await g.rest; await e.build(M.roots(later)); if (!e.q.lite) await e.upload(M.textures(later)); } catch (x) { console.error(x); } }
 
@@ -94,7 +95,7 @@ class App {
   gauge() { const k = this.engine.quality; limit.size = k === 'lite' ? 512 : k === 'low' || touch ? 1024 : 4096; this.hud.display.gap = k === 'lite' ? 1 / 18 : k === 'low' ? 1 / 30 : 1 / 46; }
   // Every flight begins here, a mission or free roam.
   async takeoff(title, leg, region, go) {
-    this.whole(); this.leave(); this.shop = null; this.mode = 'load'; this.sound.start(); const g = this.game, e = this.engine, at = this.loader(title, { fleet: 4, city: 4, light: 1, frames: 3 }); await breath();
+    if (touch) wide(); this.leave(); this.shop = null; this.mode = 'load'; this.sound.start(); const g = this.game, e = this.engine, at = this.loader(title, { fleet: 4, city: 4, light: 1, frames: 3 }); await breath();
     try {
       const [names] = await Promise.all([g.need(leg, k => at('fleet', k, 'Fuelling the jets')), this.world.begin(region, k => at('city', k, 'Raising the city'))]); at('fleet'); at('city'); await go(); at('light', .3, 'Checking the light'); await e.build(g.models.roots(names)); if (leg !== 'roam') await e.upload(g.models.textures(names)); at('light');
       g.update(0); await this.steady(() => { g.update(0); e.render(0, g.focus); }, k => at('frames', k, 'Ready'), 2600, g.focus); at.over = true;
@@ -121,7 +122,7 @@ class App {
   brief() { const g = this.game, R = g.campaign?.free && g.free; return { objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
   hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
-  resume() { this.game.fit(); this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
+  resume() { if (touch && S.wide) wide(); this.game.fit(); this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
   debrief(r, won) { this.hold('debrief', { ...r, won, best: store.progress.best[r.level] || 0 }); }
   camera_() { this.hold('photo', { fov: 45 }); this.game.photo({ fov: 45 }); }
   // Photo mode moves the sun: up in the morning, down in the evening.
@@ -136,7 +137,7 @@ class App {
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief' || m === 'ending', still = m === 'pause';
     if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
-    if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'novastra.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
+    if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'afterflight.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
     if (m === 'play') { this.hud.draw(this.game.state, dt); this.glass.draw(this.game.state.roam, dt); } else { this.hud.clear?.(); this.glass?.clear(); } this.pace(raw); this.tell(raw);
   }
   // Hold the frame rate: first the resolution gives a little, then the level. At the lightest one an even 30 frames a second comes before a blurred picture. A hidden tab is not a slow one; a crawling one gets help at once.
