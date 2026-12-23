@@ -160,7 +160,7 @@ void main(){
     vec3 cl = sunAtAlt(9800.) * (hg(cs, .72) * .9 + hg(cs, 0.) * .5) + ambT * .5; vec4 ap = aerial(vUv, tc * .001);
     ci = saturate(ci); L += T * ci * (cl * ap.a + ap.rgb); T *= 1. - ci * .75; if (wsum <= 0.) md = tc; } } }
   oC = vec4(min(L, vec3(900.)), T); oD = vec4(md, wsum, 0., 1.);
-}`.replaceAll('STEPS', String(steps)).replaceAll('SHAFTS', String(Math.max(7, Math.round(steps / 6)))).replaceAll('RAIN_LO', RAIN_LO.toFixed(2)).replaceAll('RAIN_HI', RAIN_HI.toFixed(2)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPix: { value: .004 } });
+}`.replaceAll('STEPS', String(steps)).replaceAll('SHAFTS', String(Math.max(5, Math.round(steps / 6)))).replaceAll('RAIN_LO', RAIN_LO.toFixed(2)).replaceAll('RAIN_HI', RAIN_HI.toFixed(2)), { ...this.u, uDepth: { value: null }, uRay: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uNF: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() }, uJit: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPix: { value: .004 } });
     this.pTemporal ||= new Pass(/* glsl */`
 uniform sampler2D uCur, uCurD, uHist; uniform vec3 uRay[4]; uniform mat4 uPrevVP; uniform vec2 uRes; uniform float uBlend; out vec4 o;
 void main(){
