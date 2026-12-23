@@ -6,7 +6,7 @@ import { Vector3, Quaternion } from 'three';
 import { store } from '../ui/store.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), q1 = new Quaternion(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const TURN = .42, BANK = 1.12;            // rad/s with the stick right over, and how far it banks for that
+const TURN = .52, BANK = 1.12;            // rad/s with the stick right over, and how far it banks for that
 const ray = (h, e, out) => out.set(Math.sin(h) * Math.cos(e), Math.sin(e), -Math.cos(h) * Math.cos(e));
 
 export class Help {
@@ -45,7 +45,7 @@ export class Help {
   // ax, ay: the stick. Sideways is how fast it turns, up and down how steep it climbs or dives: half a stick is half of it, and letting go is straight and level.
   // Writes turn, climb and bank for the flight computer, and into g.aim where the jet will point in a moment: the pilot's head and the ring go there.
   steer(dt, ax, ay) {
-    const g = this.g, p = g.player, f = p.f, c = f.ctl, F = f.fwd, V = Math.max(80, f.tas), m = Math.hypot(ax, ay), h = Math.atan2(F.x, -F.z), el = Math.asin(clamp(F.y, -1, 1)), path = Math.asin(clamp(p.vel.y / V, -1, 1)), space = !!g.campaign.leg?.climb || f.thin > .4, low = el - (this.trim += (clamp(el - path, -.1, .25) - this.trim) * (1 - Math.exp(-dt / .7))), top = TURN * clamp(310 / V, .55, 1);
+    const g = this.g, p = g.player, f = p.f, c = f.ctl, F = f.fwd, V = Math.max(80, f.tas), m = Math.hypot(ax, ay), h = Math.atan2(F.x, -F.z), el = Math.asin(clamp(F.y, -1, 1)), path = Math.asin(clamp(p.vel.y / V, -1, 1)), space = !!g.campaign.leg?.climb || f.thin > .4, low = el - (this.trim += (clamp(el - path, -.1, .25) - this.trim) * (1 - Math.exp(-dt / .7))), agile = clamp(.55 * f.spec.gMax / 9 + .45 * f.spec.roll / 235, .72, 1.25), top = TURN * agile * clamp(310 / V, .55, 1);
     let turn = ax * top, climb = space ? ay * .34 : clamp((ay * (ay > 0 ? .85 : .7) - low) * 2.2, -.36, .4);
     const k = this.goal(dt), o = this.dir; this.chase -= dt;
     if (!k) { this.w *= Math.exp(-dt * 8); this.key = null; this.lh = this.lv = 0; }
@@ -63,11 +63,17 @@ export class Help {
       const want = this.hold > 0 ? 0 : k * (1 - smooth(.12, .32, against) * smooth(.1, .3, this.no)) * Math.max(this.chase > 0 || this.out > 0 || this.w > .5 ? 1 : 1 - smooth(.8, 1, off), smooth(.12, .3, m)); this.w += (want - this.w) * (1 - Math.exp(-dt * (want > this.w ? 4 : 14)));
       turn += (clamp(dh * 3 + this.lh, -top, top) - turn) * this.w; climb += (clamp(de * 3 + this.lv, -.36, .4) - climb) * this.w;
     }
-    const q = 1 - Math.exp(-dt / .11); this.turn += (turn - this.turn) * q; this.climb += (climb - this.climb) * q; const r = this.turn / top, bank = Math.sign(r) * Math.pow(Math.min(1, Math.abs(r)), .8) * BANK; this.bank += (bank - this.bank) * (1 - Math.exp(-dt / .16));
+    const q = 1 - Math.exp(-dt / .11); this.turn += (turn - this.turn) * q; this.climb += (climb - this.climb) * q; const r = this.turn / top, bank = Math.sign(r) * Math.pow(Math.min(1, Math.abs(r)), .8) * BANK; this.bank += (bank - this.bank) * (1 - Math.exp(-dt * agile / .16));
     c.mode = 'hand'; c.turn = this.turn; c.climb = this.climb; c.bank = this.bank; ray(h + this.turn * .5, clamp(el + this.climb * .5, -1.5, 1.5), g.aim);
   }
   // The ground and large ships in the way have the last word: whatever skim() did to the direction, done to the climb.
   heed(y) { const c = this.g.player.f.ctl; if (c.mode === 'hand' && Math.abs(c.aim.y - y) > 1e-4) c.climb = clamp((Math.asin(clamp(c.aim.y, -1, 1)) - this.g.player.f.pitchAngle) * 3, -.5, .6); }
+
+  // The first flight with thumbs: three lines, one after the other, and never again.
+  coach(dt) {
+    const P = store.progress; if (P.taught || !this.thumbs) return; const n = this.lesson | 0; if ((this.lt = (this.lt || 0) + dt) < (n ? 7.5 : 2)) return; this.lt = 0;
+    if (n > 2) { P.taught = true; store.save(); return; } this.lesson = n + 1; this.g.note(['Left thumb steers. Push towards an enemy and the jet turns onto it.', 'Let go and it flies level. Target brings you round to the nearest enemy.', 'The gun fires by itself on target. Press Missile when it lights up.'][n], 5.5, true);
+  }
 
   // Speed: fast to get there, matched once behind something, and in a turn the speed at which the jet turns best. Whoever touches the throttle has it for a while.
   engine(dt) {

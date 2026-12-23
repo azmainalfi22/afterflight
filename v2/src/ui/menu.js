@@ -45,7 +45,7 @@ const SETTINGS = {
   ],
   Keys: 'keys',
   Picture: [
-    ['quality', 'Detail', 'choice', [['auto', 'Auto'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Auto times your device and keeps the picture smooth. Lightest is for phones and older laptops.'], ['hud', 'HUD colour', 'choice', [['green', 'Green'], ['amber', 'Amber'], ['blue', 'Blue'], ['white', 'White']]], ['units', 'Units', 'choice', [['aviation', 'Knots and feet'], ['metric', 'Km/h and metres']]], ['shake', 'Camera shake', 'range', 0, 1, .05, v => v ? Math.round(v * 100) + '%' : 'off'], ['reduceFlash', 'Flashes', 'choice', [[false, 'Full'], [true, 'Softer']]], ['reducedMotion', 'Motion in menus and blur', 'choice', [[false, 'Full'], [true, 'Reduced']]], ['speed', 'Show the speed', 'choice', [[false, 'Off'], [true, 'On']], 'One line at the top: pictures a second, how fine they are, and your graphics chip.'],
+    ['quality', 'Detail', 'choice', [['auto', 'Auto'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Auto times your device and keeps the picture smooth. Lightest is for older phones and laptops.'], ['hud', 'HUD colour', 'choice', [['green', 'Green'], ['amber', 'Amber'], ['blue', 'Blue'], ['white', 'White']]], ['units', 'Units', 'choice', [['aviation', 'Knots and feet'], ['metric', 'Km/h and metres']]], ['shake', 'Camera shake', 'range', 0, 1, .05, v => v ? Math.round(v * 100) + '%' : 'off'], ['reduceFlash', 'Flashes', 'choice', [[false, 'Full'], [true, 'Softer']]], ['reducedMotion', 'Motion in menus and blur', 'choice', [[false, 'Full'], [true, 'Reduced']]], ['speed', 'Show the speed', 'choice', [[false, 'Off'], [true, 'On']], 'One line at the top: pictures a second, how fine they are, and your graphics chip.'],
   ],
   Sound: [['master', 'Volume', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['music', 'Music', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['captions', 'Radio captions', 'choice', [[true, 'On'], [false, 'Off']]]],
 };
@@ -62,14 +62,14 @@ export class Menu {
     this.ready = Promise.all([loadMissions(), fetch(new URL('../../assets/ui/charts.json', import.meta.url)).then(r => r.json()).then(c => { this.charts = c; }).catch(() => {}), document.fonts?.load('700 40px B612')]).then(() => { if (this.open) this.render(); });
   }
   on(n, f) { (this.fns[n] ||= []).push(f); return this; }
-  // The browser offers to install the game: the title then has a row for it.
+  // The browser offers to install the game: the title then has a row for it. An iPhone never offers, there the row says how it is done.
   offers() { addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.offer = e; if (this.open === 'title') this.render(); }); addEventListener('appinstalled', () => { this.offer = null; if (this.open === 'title') this.render(); }); }
-  async x_install() { const o = this.offer; if (!o) return; this.offer = null; await o.prompt(); if (this.open === 'title') this.render(); }
+  async x_install() { const o = this.offer; if (!o) return this.toast('Tap the Share button of your browser, then Add to Home Screen. Start the game from there and it fills the whole screen.', 9000); this.offer = null; await o.prompt(); if (this.open === 'title') this.render(); }
   emit(n, a) { for (const f of this.fns[n] || []) f(a); }
   beep(n, gain = .7) { this.sound?.play?.(n, { gain }); }
 
   // --- moving between pages ------------------------------------------------------------------------------------------------
-  show(name, data = {}) {
+  show(name, data = {}) { if (name !== this.open) this.note?.classList.remove('on');
     if (name === 'loading' && this.open === 'loading') { this.data = data; return this.progress(); } const from = this.open;
     if (name === 'settings' || name === 'credits') { if (from && from !== name) this.stack.push([from, this.data]); } else this.stack.length = 0; if (data.level !== undefined) this.level = data.level;
     if (from === 'loading') this.lift(); this.open = name; this.data = data; if (name === 'photo') this.photo = { fov: data.fov || 60, hours: data.hours || 0, hud: false }; this.root.classList.add('on'); this.render(true);
@@ -82,7 +82,7 @@ export class Menu {
     for (const b of this.page.querySelectorAll('.body, .card')) { const f = () => b.classList.toggle('more', b.scrollHeight - b.scrollTop - b.clientHeight > 6); b.addEventListener('scroll', f, { passive: true }); f(); }                       // a soft edge where there is more to read
     const all = this.focusables(), t = (!fresh && all.find(e => e.dataset.act + (e.dataset.v || '') === keep)) || this.page.querySelector('[data-first]') || all[0]; t?.focus({ preventScroll: true, focusVisible: this.keyboard ?? false });
   }
-  toast(t) { this.note.textContent = t; this.note.classList.add('on'); clearTimeout(this.nt); this.nt = setTimeout(() => this.note.classList.remove('on'), 2600); }
+  toast(t, ms = 2600) { this.note.textContent = t; this.note.classList.add('on'); clearTimeout(this.nt); this.nt = setTimeout(() => this.note.classList.remove('on'), ms); }
   get cities() { return store.progress.cities || {}; }
   safe(i) { const m = MISSIONS[i], v = this.cities[m.id]; return v === undefined ? 0 : m.people * v; }
   status(i) { const m = MISSIONS[i], u = store.progress.unlocked, v = this.cities[m.id], t = cityState(v); if (m.up) return u > i ? 'Gone' : u === i ? 'Charging' : 'Waiting'; return t === 'lit' ? 'Lit' : t === 'damaged' ? 'Damaged' : t === 'dark' ? 'Dark, standing' : i === u ? 'Under attack' : i < u ? 'Safe' : 'Holding out'; }
@@ -117,7 +117,7 @@ export class Menu {
   nav(d) {
     const a = document.activeElement, all = this.focusables(), h = d === 'left' || d === 'right', s = d === 'left' || d === 'up' ? -1 : 1; if (!all.includes(a)) return all[0]?.focus();
     if (h && a.type === 'range') { s > 0 ? a.stepUp() : a.stepDown(); a.dispatchEvent(new Event('input', { bubbles: true })); return; } if (h && a.type === 'radio') { const g = [...this.page.querySelectorAll(`input[name="${a.name}"]`)], n = g[g.indexOf(a) + s]; if (n) { n.checked = true; n.focus(); n.dispatchEvent(new Event('input', { bubbles: true })); } return; }
-    const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best = null, m = 1e9; for (const e of all) { if (e === a) continue; const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, along = (h ? dx : dy) * s, side = h ? Math.max(0, Math.abs(dy) - (r.height + q.height) / 2) : Math.max(0, Math.abs(dx) - (r.width + q.width) / 2); if (along < 4) continue; const w = along + side * 3; if (w < m) { m = w; best = e; } }
+    const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best = null, m = 1e9; for (const e of all) { if (e === a) continue; const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, along = (h ? dx : dy) * s, side = h ? Math.max(0, Math.abs(dy) - (r.height + q.height) / 2) : Math.max(0, Math.abs(dx) - (r.width + q.width) / 2); if (along < .5) continue; const w = along + side * 3; if (w < m) { m = w; best = e; } }
     if (best) { best.focus({ focusVisible: true }); best.scrollIntoView({ block: 'nearest' }); this.beep('ui', .35); }
   }
 
@@ -132,7 +132,7 @@ export class Menu {
   p_title() {
     const u = store.progress.unlocked, all = u >= MISSIONS.length, m = MISSIONS[Math.min(u, MISSIONS.length - 1)], s = store.settings;
     return `<section class="front" aria-labelledby="h"><h1 id="h" class="mark" aria-label="Space Blaster 3D"><svg viewBox="0 0 640 308" aria-hidden="true"><defs>${['a', 'b'].map(k => `<mask id="cut-${k}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="700" height="360"><rect x="-20" y="-20" width="700" height="360" fill="#fff"/><g class="cuts" stroke="#000"></g></mask>`).join('')}</defs><g mask="url(#cut-a)"><text x="-3" y="72" class="t1">Space Blaster</text></g><g mask="url(#cut-b)"><text x="-10" y="298" class="t2">3D</text></g></svg></h1>
-      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly the whole world, or defend it')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', s.mouseAim ? 'Point and follow' : 'Direct stick')}${this.offer ? row('install', 'Install the game', 'Its own icon, full screen') : ''}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
+      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly the whole world, or defend it')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', this.input?.s.device === 'touch' ? `Flying help ${s.help ? 'on' : 'off'}` : s.mouseAim ? 'Point and follow' : 'Direct stick')}${this.offer || navigator.standalone === false ? row('install', 'Install the game', 'Its own icon, full screen') : ''}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
   }
   // The name is painted on like airframe stencil: closed letters need a bridge to hold their middles.
   a_title() {
