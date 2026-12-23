@@ -6,13 +6,15 @@ import { Clouds } from './clouds.js';
 import { Ocean } from './ocean.js';
 import { Terrain } from './terrain.js';
 
-// px: the most pixels the world is drawn with. every: how many frames sky, air, sea and cloud shadows may go without a refresh.
+const phone = +!!globalThis.matchMedia?.('(pointer: coarse)').matches;
+
+// px: the most pixels the world is drawn with, out: the most the finished picture is enlarged to, both as [large screen, phone]: a phone is held close, and its graphics chip is better than its size suggests. every: how many frames sky, air, sea and cloud shadows may go without a refresh.
 export const QUALITY = {
-  lite: { lite: true, scale: .8, px: .42e6, msaa: 0, cloud: .27, steps: 26, fft: 64, trees: 0, detail: 1.7, leaf: 640, shadow: 512, mb: 0, cityMap: 2048, cityShadow: 1024, cityDetail: 1500, cars: 1500, sea: 100, every: [8, 2, 2, 9] },
-  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, mirror: 5, sea: 160, px: 1.3e6, every: [4, 1, 2, 6] },
-  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, mirror: 12, sea: 220, px: 2.1e6, every: [2, 1, 1, 3] },
-  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, mirror: 18, sea: 300, px: 3.8e6, every: [1, 1, 1, 3] },
-  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, mirror: 26, sea: 300, px: 8.3e6, every: [1, 1, 1, 3] },
+  lite: { lite: true, scale: .8, px: [.42e6, .66e6], out: [0, 1.1e6], msaa: 0, cloud: .27, steps: 26, fft: 64, trees: 0, detail: 1.7, leaf: 640, shadow: 512, mb: 0, cityMap: 2048, cityShadow: 1024, cityDetail: 1500, cars: 1500, sea: 100, every: [8, 2, 2, 9] },
+  low: { scale: phone ? .9 : .75, out: [0, 1.7e6], msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, mirror: 5, sea: 160, px: [1.3e6, 1.3e6], every: [4, 1, 2, 6] },
+  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, mirror: 12, sea: 220, px: [2.1e6, 1.7e6], out: [0, 1.7e6], every: [2, 1, 1, 3] },
+  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, mirror: 18, sea: 300, px: [3.8e6, 2.6e6], out: [0, 0], every: [1, 1, 1, 3] },
+  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, mirror: 26, sea: 300, px: [8.3e6, 3.8e6], out: [0, 0], every: [1, 1, 1, 3] },
 };
 
 // Light maps are stored with lossy compression, and lamps shine sixty times brighter than their texture: what is almost black there must be black.
@@ -145,6 +147,16 @@ export class Engine {
       { uT: { value: null }, uHeat: { value: null }, uHeatK: { value: 0 }, uBloom: { value: null }, uLum: { value: null }, uDepth: S.uDepth, uNF: S.uNF, uRes: S.uRes, uRay: S.uRay, uSun: this.pRays.u.uSun, uLook: { value: new THREE.Vector4() }, uFxP: { value: new THREE.Vector4(.0045, 0, 0, 1) }, uTint: { value: new THREE.Color() }, uLift: { value: new THREE.Color(0, 0, 0) }, uHurt: { value: new THREE.Color(.35, .01, .0) }, uPrevVP: { value: new THREE.Matrix4() }, uBloomK: { value: .06 }, uMB: { value: 8 }, uSunV: { value: 0 }, uRainK: { value: new THREE.Vector4() }, uAttach: { value: 60 }, uEV: { value: new THREE.Vector2(.02, 60) } });
     this.pFxaa = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o; float l(vec3 c){ return dot(c, vec3(.3, .59, .11)); } void main(){ vec3 M = texture(uT, vUv).rgb, a = texture(uT, vUv + vec2(-.5, -.5) * uPx).rgb, b = texture(uT, vUv + vec2(.5, -.5) * uPx).rgb, c = texture(uT, vUv + vec2(-.5, .5) * uPx).rgb, d = texture(uT, vUv + vec2(.5, .5) * uPx).rgb; float A = l(a), B = l(b), C = l(c), D = l(d), m = l(M), mn = min(m, min(min(A, B), min(C, D))), mx = max(m, max(max(A, B), max(C, D)));
         if (mx - mn < max(.03, mx * .1)){ vec3 bl = (a + b + c + d) * .25; o = vec4(M + (M - bl) * .22, 1.); return; } vec2 g = vec2(-((A + B) - (C + D)), (A + C) - (B + D)); g *= 1. / (min(abs(g.x), abs(g.y)) + max((A + B + C + D) * .03, .008)); g = clamp(g, -8., 8.) * uPx; vec3 r1 = .5 * (texture(uT, vUv - g / 6.).rgb + texture(uT, vUv + g / 6.).rgb), r2 = r1 * .5 + .25 * (texture(uT, vUv - g * .5).rgb + texture(uT, vUv + g * .5).rgb); float q = l(r2); o = vec4(q < mn || q > mx ? r1 : r2, 1.); }`, { uT: { value: null }, uPx: { value: new THREE.Vector2() } });
+    // Enlarges the finished picture to what the screen can show. Each new dot looks at twelve old ones, finds which way the edge between them runs and blends along it, not across it. The method is that of AMD's FidelityFX Super Resolution 1.
+    this.pGrow = new Pass(/* glsl */`uniform sampler2D uT; out vec4 o; ivec2 B, E; vec3 at(int x, int y){ return texelFetch(uT, clamp(B + ivec2(x, y), ivec2(0), E), 0).rgb; } float l(vec3 c){ return c.g + .5 * (c.r + c.b); }
+      vec2 dir; float len; void edge(float w, float a, float b, float c, float d, float e){ float x = d - b, y = e - a; dir += vec2(x, y) * w; x = saturate(abs(x) / max(max(abs(d - c), abs(c - b)), 1e-4)); y = saturate(abs(y) / max(max(abs(e - c), abs(c - a)), 1e-4)); len += (x * x + y * y) * w; }
+      vec3 sum; float all; vec2 stretch; float lob, far; void tap(vec2 d, vec3 c){ vec2 v = vec2(dot(d, dir), dot(d, vec2(-dir.y, dir.x))) * stretch; float q = min(dot(v, v), far), b = .4 * q - 1., a = lob * q - 1.; b *= b; a *= a; b = 1.5625 * b - .5625; sum += c * b * a; all += b * a; }
+      void main(){ E = textureSize(uT, 0) - 1; vec2 p = vUv * vec2(E + 1) - .5, f = floor(p); B = ivec2(f); p -= f;
+        vec3 b = at(0, -1), c = at(1, -1), e = at(-1, 0), F = at(0, 0), g = at(1, 0), h = at(2, 0), i = at(-1, 1), j = at(0, 1), k = at(1, 1), m = at(2, 1), n = at(0, 2), q = at(1, 2); float lf = l(F), lg = l(g), lj = l(j), lk = l(k);
+        dir = vec2(0.); len = 0.; edge((1. - p.x) * (1. - p.y), l(b), l(e), lf, lg, lj); edge(p.x * (1. - p.y), l(c), lf, lg, l(h), lk); edge((1. - p.x) * p.y, lf, l(i), lj, lk, l(n)); edge(p.x * p.y, lg, lj, lk, l(m), l(q));
+        float r = dot(dir, dir); if (r < 1. / 32768.) dir = vec2(1., 0.); else dir /= sqrt(r); len = len * .5; len *= len; stretch = vec2(1. + (1. / max(abs(dir.x), abs(dir.y)) - 1.) * len, 1. - .5 * len); lob = .5 - .29 * len; far = 1. / lob; sum = vec3(0.); all = 0.;
+        tap(vec2(0, -1) - p, b); tap(vec2(1, -1) - p, c); tap(vec2(-1, 0) - p, e); tap(-p, F); tap(vec2(1, 0) - p, g); tap(vec2(2, 0) - p, h); tap(vec2(-1, 1) - p, i); tap(vec2(0, 1) - p, j); tap(vec2(1, 1) - p, k); tap(vec2(2, 1) - p, m); tap(vec2(0, 2) - p, n); tap(vec2(1, 2) - p, q);
+        o = vec4(clamp(sum / all, min(min(F, g), min(j, k)), max(max(F, g), max(j, k))), 1.); }`, { uT: { value: null } });
     this.resize(innerWidth, innerHeight, devicePixelRatio || 1);
   }
 
@@ -173,17 +185,17 @@ export class Engine {
   async upload(list) { let n = 0; for (const x of list) { this.r.initTexture(x); if (++n % 3 === 0) await this.idle(); } }
 
   resize(w, h, dpr) {
-    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, this.q.px / (w * h * px * px)));
-    this.r.setPixelRatio(1); this.r.setSize(Math.round(w * px * cap), Math.round(h * px * cap), false); this.full = [Math.round(w * px * cap), Math.round(h * px * cap)]; this.camera.aspect = this.near.aspect = w / h; this.alloc();
+    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, this.q.px[phone] / (w * h * px * px))), own = Math.min(dpr, 2), out = Math.max(px * cap, own * Math.sqrt(Math.min(1, this.q.out[phone] / (w * h * own * own))));
+    this.r.setPixelRatio(1); this.r.setSize(Math.round(w * out), Math.round(h * out), false); this.full = [Math.round(w * px * cap), Math.round(h * px * cap)]; this.camera.aspect = this.near.aspect = w / h; this.alloc();
   }
   alloc() {
     const W = this.W = Math.max(64, Math.round(this.full[0] * this.dyn)), H = this.H = Math.max(64, Math.round(this.full[1] * this.dyn)); this.dispose();
     const depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType); depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
-    this.sceneRT = rt(W, H, { depthBuffer: true, depthTexture, samples: this.q.msaa }); this.compRT = rt(W, H, { depthBuffer: true, samples: 0 }); this.ldr = rt(W, H, { type: THREE.UnsignedByteType });
+    this.sceneRT = rt(W, H, { depthBuffer: true, depthTexture, samples: this.q.msaa }); this.compRT = rt(W, H, { depthBuffer: true, samples: 0 }); this.ldr = rt(W, H, { type: THREE.UnsignedByteType }); this.fine = W < this.r.domElement.width * .96 ? rt(W, H, { type: THREE.UnsignedByteType }) : null;
     this.raysRT = rt(W >> 2, H >> 2); this.bloom = []; for (let i = 0, w = W, h = H; i < 6; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); this.bloom.push(rt(w, h)); }
     this.clouds.resize(Math.max(32, Math.round(W * this.q.cloud)), Math.max(32, Math.round(H * this.q.cloud))); this.shared.uRes.value.set(W, H); this.shared.uDepth.value = depthTexture;
   }
-  dispose() { for (const t of [this.sceneRT, this.compRT, this.ldr, this.raysRT, ...(this.bloom || [])]) if (t) { t.depthTexture?.dispose(); t.dispose(); } }
+  dispose() { for (const t of [this.sceneRT, this.compRT, this.ldr, this.fine, this.raysRT, ...(this.bloom || [])]) if (t) { t.depthTexture?.dispose(); t.dispose(); } }
   // Everything whose shader has a lighter version, as [material, the mesh it is on, drawn alone or in the scene].
   *liteable() {
     for (const o of [this, this.ocean, this.terrain]) for (const q of Object.values(o)) if (q instanceof Pass && q.material.fragmentShader.includes('def LITE')) yield [q.material, q.mesh, true];
@@ -260,7 +272,7 @@ export class Engine {
     for (let i = 5; i > 0; i--) { this.pUp.u.uT.value = this.bloom[i].texture; this.pUp.u.uPx.value.set(1 / this.bloom[i].width, 1 / this.bloom[i].height); this.pUp.render(r, this.bloom[i - 1]); }
     yield;
     const p = this.pFinal.u, l = this.look; p.uT.value = this.compRT.texture; p.uBloom.value = this.bloom[0].texture; p.uLum.value = b.texture; p.uLook.value.set(l.exposure, l.contrast, l.sat, l.vignette); p.uTint.value.copy(l.tint); p.uLift.value.copy(l.lift); p.uBloomK.value = l.bloom / 3; p.uEV.value.fromArray(l.ev || [.02, 60]); p.uPrevVP.value.copy(this.prevVP); p.uMB.value = this.noBlur ? 0 : this.q.mb; p.uFxP.value.w = Math.min(1, dt > 0 ? .011 / dt : 0); p.uSunV.value = edge; { const w = this.flow; p.uRainK.value.set((this.canopy || 0) * (this.noBlur ? .5 : 1), w ? w.x : .5, w ? w.y : .5, w ? Math.min(1.6, w.v) : 1); }
-    this.pFinal.render(r, this.ldr); this.pFxaa.u.uT.value = this.ldr.texture; this.pFxaa.u.uPx.value.set(1 / this.W, 1 / this.H); this.pFxaa.render(r, null);
+    this.pFinal.render(r, this.ldr); this.pFxaa.u.uT.value = this.ldr.texture; this.pFxaa.u.uPx.value.set(1 / this.W, 1 / this.H); this.pFxaa.render(r, this.fine); if (this.fine) { this.pGrow.u.uT.value = this.fine.texture; this.pGrow.render(r, null); }
     this.prevVP.copy(this.vp); this.frame++; r.info.reset(); c.quaternion.copy(level);
   }
 }

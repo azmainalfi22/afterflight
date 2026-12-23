@@ -34,7 +34,7 @@ class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); });
     view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'lost'; this.menu.show('error', { title: 'The graphics card stopped responding', text: 'Load the page again. If it keeps happening, close other tabs or lower the detail in Settings.' }); });
     view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { h.yaw -= e.movementX * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - e.movementY * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
-    store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.half = this.timed = false; if (this.auto) S.level = null; this.tune(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
+    store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.half = this.timed = false; this.cut = null; if (this.auto) S.level = null; this.tune(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
   }
   async boot() {
     const m = this.menu, e = this.engine, at = this.loader('Starting the engine', { city: 5, sky: 1, light: 2, fire: 1, frames: 3 }); at('sky', .1, 'Mapping the coastline'); await breath();
@@ -68,14 +68,16 @@ class App {
   }
   // Draws behind the loading screen until frames come evenly: whatever a graphics card does for the first time, it does slowly.
   async steady(draw, say, most = 2600, focus) {
-    await this.engine.debut(.016, focus, k => say(k * .4)); const t0 = performance.now(); let was = t0, even = 0, best = 1e3; for (let i = 0; i < 120 && even < 6; i++) { draw(); await this.engine.idle(); const t = performance.now(); best = Math.min(best, t - was); even = t - was < 45 ? even + 1 : 0; was = t; say(.4 + Math.max(even / 6, (t - t0) / most) * .45); if (t - t0 > most && i > 1) break; }
+    await this.pulse(); await this.engine.debut(.016, focus, k => say(k * .4)); const t0 = performance.now(); let was = t0, even = 0, best = 1e3; for (let i = 0; i < 120 && even < 6; i++) { draw(); await this.engine.idle(); const t = performance.now(); best = Math.min(best, t - was); even = t - was < 45 ? even + 1 : 0; was = t; say(.4 + Math.max(even / 6, (t - t0) / most) * .45); if (t - t0 > most && i > 1) break; }
     if (this.auto && !this.timed) { this.timed = true; await this.suit(draw, best, say, focus); }
   }
-  // Which level suits this device? The real picture is timed once, before anyone sees it: some frames handed over together, then the wait until they are done. Later starts remember the answer.
+  // How often this screen shows a new picture when nothing is drawn. A phone that saves its battery allows only 30 a second: that is no slow graphics chip, and a smaller picture would not help.
+  async pulse() { const T = []; let was = 0; for (let i = 0; i < 9; i++) { const t = await new Promise(r => { requestAnimationFrame(r); setTimeout(() => r(0), 120); }); if (was && t) T.push(t - was); was = t; } T.sort((a, b) => a - b); this.capped = T[2] > 25; }
+  // Which level suits this device? The real picture is timed once, before anyone sees it: a few frames handed over together, then many, each time with the wait until they are done. The difference leaves out the waiting itself. Later starts remember the answer.
   async suit(draw, one, say, focus) {
-    const e = this.engine, clock = async () => { const n = 6; await e.idle(); const t = performance.now(); for (let i = 0; i < n; i++) draw(); await e.idle(); return Math.max(1, performance.now() - t - 8) / n; };
-    let c = one > 60 ? one : await clock(); for (let n = 0; n < 2 && c > 14 && e.quality !== 'lite'; n++) { say(.88 + n * .05); const k = LEVELS[Math.max(0, LEVELS.indexOf(e.quality) - (c > 34 ? 2 : 1))]; await e.prepare(k); e.setQuality(k); this.gauge(); await e.idle(); await e.debut(.016, focus); draw(); await e.idle(); c = await clock(); }
-    this.relax(); if (c > 14) { this.half = c > 26; e.setScale(Math.max(this.least(), Math.sqrt((this.half ? 28 : 14) / c))); await e.debut(.016, focus); draw(); await e.idle(); } this.spare = c < 5; this.keep();
+    const e = this.engine, run = async n => { await e.idle(); const t = performance.now(); for (let i = 0; i < n; i++) draw(); await e.idle(); return performance.now() - t; }, clock = async () => { const a = await run(2); return a > 200 ? a / 2 : Math.max(1, (await run(10) - a) / 8); }, most = this.capped ? 28 : 14;
+    let c = one > 90 ? one : await clock(); for (let n = 0; n < 2 && c > most && e.quality !== 'lite'; n++) { say(.88 + n * .05); const k = LEVELS[Math.max(0, LEVELS.indexOf(e.quality) - (c > most * 2.4 ? 2 : 1))]; await e.prepare(k); e.setQuality(k); this.gauge(); await e.idle(); await e.debut(.016, focus); draw(); await e.idle(); c = await clock(); }
+    this.relax(); if (c > most) { this.half = c > 20; e.setScale(Math.max(this.least(), Math.sqrt((this.half || this.capped ? 28 : 14) / c))); await e.debut(.016, focus); draw(); await e.idle(); } this.spare = c < 5; this.keep();
   }
   // top: a level above it has been tried on this device and was too slow.
   keep(top = S.level?.top) { S.level = { chip, q: this.engine.quality, top }; store.save(); }
@@ -127,19 +129,24 @@ class App {
     if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
     if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
-    if (m === 'play') { this.hud.draw(this.game.state, dt); this.glass.draw(this.game.state.roam, dt); } else { this.hud.clear?.(); this.glass?.clear(); } this.pace(raw);
+    if (m === 'play') { this.hud.draw(this.game.state, dt); this.glass.draw(this.game.state.roam, dt); } else { this.hud.clear?.(); this.glass?.clear(); } this.pace(raw); this.tell(raw);
   }
-  // Hold the frame rate: first the resolution gives, then the level, and at the lightest one an even 30 frames a second replaces an uneven 40. A hidden tab is not a slow one; a crawling one gets help at once.
+  // Hold the frame rate: first the resolution gives a little, then the level. At the lightest one an even 30 frames a second comes before a blurred picture. A hidden tab is not a slow one; a crawling one gets help at once.
   pace(raw) {
     if (raw > 1.5 || this.tuning) return; raw = Math.min(raw, .12); this.cost += (raw * 1000 - this.cost) * Math.min(.5, raw * (raw > .05 ? 4 : 2.4));
-    const e = this.engine, c = this.cost, aim = this.half ? 33.4 : 16.7, least = this.least(); this.slow = c > aim * 1.22 ? this.slow + raw : 0; this.fast = c < aim * 1.03 ? this.fast + raw : 0;
+    const e = this.engine, c = this.cost, slow = this.half || this.capped, aim = slow ? 33.4 : 16.7, least = this.least(); this.slow = c > aim * 1.22 ? this.slow + raw : 0; this.fast = c < aim * 1.03 ? this.fast + raw : 0; this.since += raw;
     if (this.slow > (c > 50 ? .5 : .9)) {
-      if (e.dyn > least + .02) e.setScale(Math.max(least, e.dyn * Math.max(.8, Math.sqrt(aim / c)))); else if (this.auto && e.quality !== 'lite') { const i = LEVELS.indexOf(e.quality) - 1; this.keep(i); this.tune(LEVELS[i]); return; } else if (!this.half) { this.half = true; e.setScale(Math.max(least, Math.min(1, e.dyn * Math.sqrt(29 / c)))); } this.relax();
+      // Fewer dots and not a bit faster: then something else sets the pace, a battery saver or the processor. The picture gets its dots back.
+      const cut = this.cut; this.cut = null; if (cut && this.since < 6 && c > cut.c * .94 && !slow) { this.half = true; e.setScale(cut.d); this.relax(); return; }
+      if (e.dyn > least + .02) { this.cut = { c, d: e.dyn }; e.setScale(Math.max(least, e.dyn * Math.max(.8, Math.sqrt(aim / c)))); } else if (this.auto && e.quality !== 'lite') { const i = LEVELS.indexOf(e.quality) - 1; this.keep(i); this.tune(LEVELS[i]); return; } else if (!this.half) { this.half = true; e.setScale(Math.max(this.least(), Math.min(1, e.dyn * Math.sqrt(29 / c)))); } this.relax();
     }
     if (this.fast > 7 && e.dyn < 1 && !this.half) { this.fast = 0; e.setScale(Math.min(1, e.dyn + .1)); }
   }
-  relax() { this.cost = this.half ? 33.4 : 16.7; this.slow = this.fast = 0; }
-  least() { return this.engine.q.lite ? .7 : .62; }
+  relax() { this.cost = this.half || this.capped ? 33.4 : 16.7; this.slow = this.fast = this.since = 0; }
+  // The smallest picture allowed, as a part of the full one. On a phone it never gets as small as to look blurred, unless even 30 frames a second are too many.
+  least() { const e = this.engine, [w, h] = e.full; return touch ? Math.min(1, Math.sqrt((this.half ? .4e6 : .55e6) / (w * h))) : e.q.lite ? .7 : .62; }
+  // For the setting "Show the speed": what this device manages, in one line to read out or to photograph.
+  tell(raw) { const d = this.dial ||= { n: 0, t: 0, el: document.body.appendChild(Object.assign(document.createElement('p'), { className: 'speed' })) }; d.el.hidden = !S.speed; if (!S.speed) return; d.n++; d.t += raw; if (d.t < .5) return; const e = this.engine, c = view; d.el.textContent = `${Math.round(d.n / d.t)} frames a second, drawn ${e.W} x ${e.H}, shown ${c.width} x ${c.height}, ${e.quality}${this.half ? ', held at 30' : ''}${this.capped ? ', screen at 30' : ''}, ${chip || 'chip unknown'}`; d.n = d.t = 0; }
 }
 function fail(e, menu = window.app?.menu) { console.error(e); window.fail = e?.stack || String(e); const t = document.createElement('canvas').getContext('webgl2') ? undefined : 'This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration turned on.'; if (menu) menu.show('error', { text: t }); else $('ui').textContent = t || 'The game could not start. Load the page again.'; }
 try { const app = window.app = new App(); await app.boot(); window.ready = true; } catch (e) { fail(e); }
