@@ -59,7 +59,7 @@ export class Visuals {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
     const S = this.flock ||= this.herd(); S.near.begin(); S.far?.begin();
     for (const u of g.units) {
-      if (u.gone) continue; if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.model || u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
+      if (u.gone) continue; if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); this.ember(u, v1, cam); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.model || u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
       const o = l.obj, f = u.f; if (f) { o.position.copy(f.rPos); o.quaternion.copy(f.rQuat); } else { o.position.lerpVectors(u.prev, u.pos, a); o.quaternion.copy(u.quat); if (u.tilt) { e1.set(u.tilt.x, 0, u.tilt.z); o.quaternion.multiply(q1.setFromEuler(e1)); } if (u.spin) o.quaternion.multiply(q1.setFromAxisAngle(v1.set(.4, .8, .3).normalize(), g.time * u.spin)); }
       o.visible = !(u.player && g.rig.inside); const d2 = o.position.distanceToSquared(cam), near = d2 < 3.6e7;
       if (f) {
@@ -78,6 +78,11 @@ export class Visuals {
     }
     for (const m of g.weapons.missiles) if (m.obj) { m.obj.obj.position.lerpVectors(m.prev, m.pos, a); q1.setFromUnitVectors(v1.set(0, 0, -1), m.dir); m.obj.obj.quaternion.copy(q1); m.obj.plume?.set(m.burning ? 1 : 0, m.burning ? .6 : 0); }
     S.near.end(); S.far?.end(); this.omen(dt); this.bolts(a, dt); this.stepGates(dt); this.charging(); this.sky(); this.fires(dt); const n = g.world.mood?.night ?? 0; if (Math.abs(n - (this.night ?? -1)) > .01) setNight(this.night = n);
+  }
+  // A drone is four metres wide. From afar you see its burning engine, which never gets smaller than a few pixels; the ones that dive on the city burn red.
+  ember(u, at, cam) {
+    const d = at.distanceTo(cam); if (!u.alive || d < 90 || d > 4600) return; const dive = u.brain?.dive, far = smooth(90, 420, d) * (1 - smooth(3200, 4600, d)), k = far * (dive ? 1.4 + .6 * Math.sin(this.g.time * 17 + u.id) : 1), r = Math.max(1.6, d * (dive ? .021 : .016));
+    v3.copy(at).addScaledVector(u.fwd, -1.9); if (dive) this.g.fx.shine(v3, r, 70 * k, 7 * k, 3 * k, 'star'); else this.g.fx.shine(v3, r, 40 * k, 12 * k, 2 * k, 'star');
   }
   herd() { const g = this.g, M = g.models, mk = n => { try { return M.make(n); } catch { return null; } }; const near = new Flock(mk('wasp') || stand('wasp'), 128).into(g.engine.scene), far = mk('wasp_lod'); return { near, far: far && M.has && far.children.length && !/Cone/.test(far.children[0].geometry?.type || '') ? new Flock(far, 128).into(g.engine.scene) : null }; }
   // Nova bolts are tracers of light that are steered along with the shot they belong to.

@@ -9,7 +9,8 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 - **Campaign**: five missions and the flights between them, one story from first light over Sydney to the edge of space.
 - **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
 - **Hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings. What you earn buys jets and better parts.
-- **Three levels of enemy**: easy, normal and hard, in the settings.
+- **Enemies that work together**: one comes from the front while another hooks round behind you. They bait you, break off when they burn, and learn how you fly.
+- **Three levels of difficulty**: easy, normal and hard, in the settings.
 
 ## Links
 
@@ -46,7 +47,7 @@ Gamepad and touch work too. Every key can be changed in the settings.
 - The cities come from real street maps and real ground heights, baked into small files and unpacked while you fly. There is no loading screen between cities.
 - Aircraft, cockpit and landmarks are modelled in Blender by scripts in `tools/blender`.
 - Flight uses real aerodynamics: lift, drag, stall, thin air, and the g the pilot feels.
-- All sound and music is made in the browser while you play.
+- All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.
 
 ## Run it on your own computer
@@ -69,7 +70,7 @@ node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 3
 
 The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page. The last one starts the real page and lets a simple test pilot fly the first mission.
 
-`test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
+`test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 
 ## Credits
 

@@ -79,13 +79,28 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 
 ## Audio (`src/ui/audio.js`), class `Sound`
 
-All synthesised with WebAudio. `sound.start()` after a user gesture; `sound.engine({throttle, burner, speed, mach, g, inside})` per frame; `sound.play(name, {gain, pan, dist, rate})` with names `gun, enemygun, missile, hit, hurt, boom, bigboom, flare, sonic, lock, lost, warn, pull, ui, uiback, radio, thunder, splash, upgrade, win, lose, whoosh`; `sound.tone(name, on)` with `seek, locked, incoming, stall`; `sound.music(state)` with `menu, cruise, combat, boss, win, off`; `sound.volume(master, music)`.
+All synthesised with WebAudio (`synth.js`, one recipe per sound; `music.js` plays the score). `sound.start()` after a user gesture; `sound.volume(master, music)`.
+
+- Per frame: `engine({throttle, burner, speed, mach, g, inside})`; `foe({gain, pan, dist, rate})` the engine of the nearest other jet, or `foe(null)`; `heat(0..1)` how fierce the fight is, which opens or closes the layers of the combat music; `accent()` a drum on a kill that matters.
+- `play(name, {gain, pan, dist, rate, id})`. Ours: `gun, bolt, lance, nova, missile, flare, dry, jam`. What our shots do: `hit, crit` (a vital part), `soft` (a shield), `clang` (armour), `kill`. Theirs: `enemygun` (`id` keeps one voice per gun, three at most), `tell` (about to fire), `paint` (a laser on us), `crack` (a near miss), `hurt`. World: `boom, bigboom, sonic, whoosh, thunder, splash`. Voice and signals: `lock, lost, warn, pull, saymissile, saybingo, radio, ui, uiback`. The table `SFX` in `audio.js` holds level, bus, number at once and shortest gap.
+- `tone(name, on)` with `seek, locked, incoming, stall`; `music(state)` with `menu, cruise, combat, threat, boss, finale, nova, saved, win, off`.
+
+To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:30` writes down every sound of a simulated flight, and `node test/audio-mix.cjs <out> <out>/sydney/sound.json` renders it through the real mixer to a WAV with its loudness.
 
 ## Game (`src/game/`)
 
 - `flight.js` the flight model (forces, moments, fly-by-wire), used by the player and all enemies
 - `weapons.js` guns, missiles, flares, damage; `enemies.js` AI; `boss.js`; `campaign.js` missions, transits, radio script
 - `game.js`, class `Game`: `new Game({ engine, world, fx, sound, input, hud })`, `await game.load()`, `game.start(level, upgrades)`, `game.update(dt)`, `game.state`, `game.on(event, fn)` with `win, lose, checkpoint, upgrade, campaign`
+
+### How a fight works
+
+- **Aiming.** The gun sits in a mount (`jets.js`, `gun.mount`) that swings towards the ring and snaps onto the lead mark once it is close enough (`hard.snap`, wider on easy). Pad, keys and touch also get a slight pull towards the mark (`magnet` in `game.js`). `Rig.punch` in `cameras.js` is the kick you feel when firing and when something blows up close by.
+- **The director** (`Director` in `enemies.js`) hands out the parts: one attacks from the front, one hooks round behind, the others stay wide and cross ahead of the player. It watches which way the player likes to turn, attacks harder when nothing was shot for a while and eases off after heavy damage. It also learns: when two have died nose to nose, the next ones climb out of it, and against someone who lives off missiles they drop flares sooner.
+- **A fighter** picks from states such as `attack, defend, extend, yoyo, drag` (bait for a partner) and `flee` (smoking, once). Its first burst misses on purpose, so the player is warned.
+- **Drones** (`swarm.js`) circle what they came for. Every few seconds a handful leaves the ring and weaves across the player's nose, on a leash round their goal. `pace()` in `campaign.js` sends a small flock head on when the next target is far off. From afar each shows its burning engine; one that dives on the city burns red (`ember` in `visuals.js`).
+
+Measure before and after changing any of this: `duel.mjs` (one against several), `fights.mjs` (whole missions), both in `test/game`.
 
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 
