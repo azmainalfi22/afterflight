@@ -27,7 +27,7 @@ const STATES = {
 };
 const SOFT = new Set(['menu', 'saved']), HARD = new Set(['combat', 'boss', 'finale']);
 // How much of each layer is there when nothing happens, and in the middle of it.
-const LIFT = { pad: [1.15, .85], drum: [.5, 1.18], ost: [.55, 1.12], bass: [.7, 1.12], brass: [.3, 1.25], tick: [.25, 1.25], choir: [.8, 1.08], braam: [.6, 1.1], pulse: [.85, 1.12] };
+const LIFT = { pad: [1, .85], drum: [.28, 1.26], ost: [.36, 1.22], bass: [.5, 1.18], brass: [.2, 1.35], tick: [.15, 1.3], choir: [.65, 1.15], braam: [.45, 1.2], pulse: [.65, 1.18] };
 const LAYERS = ['pad', 'piano', 'low', 'pulse', 'horn', 'drum', 'ost', 'bass', 'brass', 'tick', 'choir', 'braam', 'clock'];
 const SEND = { bass: 0, clock: .25, tick: .12, ost: .4, drum: .45, braam: .6, pulse: .7 };                // low and fast things stay dry, or they turn to mud
 const OST = [0, 0, 7, 0, 4, 0, 0, 6, 0, 0, 7, 0, 4, 5, 4, 2], ACC = [1, .45, .8, .45, .9, .45, .5, .8, .95, .45, .8, .45, .9, .6, .75, .6];
