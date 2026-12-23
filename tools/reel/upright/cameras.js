@@ -7,3 +7,5 @@ SHOTS.empire.cam = (t, { back }) => ({ pos: back(M(-5, -2, t / 3.4), 8, 44), at:
 SHOTS.nova.cam = (t, { back, F }) => ({ pos: back(M(-3, 3, F.R / 3.2), 6, 40), at: back(-1, 15, -90), fov: 54 });
 SHOTS.liberty.cam = (t, { P, L }) => ({ pos: L([M(-4862, -4838, t / 3.6), 38, M(4803, 4778, t / 3.6)]), at: L([-4590, 76, 4522]).lerp(P, .05), fov: M(25, 22, E(0, 3.6, t)) });
 SHOTS.gate.cam = (t, { back }) => ({ pos: back(M(-5, 4, E(0, 3.6, t)), 7, 44), at: back(M(3, 0, t / 3.8), M(24, 13, t / 3.8), -90), fov: M(52, 56, E(2, 3.6, t)) });
+SHOTS.bridge.t0 = 1.45;
+SHOTS.liberty.cam = (t, { P, L }) => ({ pos: L([M(-4862, -4838, t / 3.6), 38, M(4803, 4778, t / 3.6)]), at: L([-4579, 76, 4533]).lerp(P, .05), fov: M(25, 22, E(0, 3.6, t)) });
