@@ -22,7 +22,9 @@ const CITY_GROUND = /* glsl */`
 uniform vec4 uSuburb;                      // roof red, garden green, street brightness, haze of lights
 uniform sampler2D uLaneTex; uniform float uLanes;   // 1 white middle lines, 2 yellow ones
 float stripe(float x, float h, float w){ float q = max(h, w * .7); return (1. - smoothstep(q * .7, q * 1.3, abs(x))) * h / q; }
-vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
+// How much water stands on level ground, 0 dry .. 1 a puddle. It collects in the low spots, and they are the last to dry.
+float puddles(vec2 P, float dist){ float a = texture(uNoise2D, P / 23.).r * .55 + texture(uNoise2D, P / 71.).g * .45; return smoothstep(.80 - .36 * uWet, .92 - .36 * uWet, a + .06) * smoothstep(6000., 1500., dist); }
+vec4 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   vec4 nt = texture(uNormalTex, uv), m = cityMap(P); vec3 x = texture(uAuxTex, uv).rgb; float dist = length(uCamPos - W);
   vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); vec3 V = (uCamPos - W) / dist;
   float water = m.a * smoothstep(.45, .55, m.b); if (water > .5 && h < 9.) discard;
@@ -36,7 +38,7 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   vec3 alb = mix(sub, mix(grass, tree, smoothstep(.3, .6, n0.a + n1.g * .3)), saturate(wild * 1.2)); alb = mix(alb, grass, x.g * .9); alb = mix(alb, tree, x.b);
   // surveyed core
   vec3 yard = mix(mix(vec3(.16, .152, .142), vec3(.24, .23, .21), n1.r), mix(grass, tree, .5), smoothstep(.45, .7, n1.g + uSuburb.y * .35 - .12) * uSuburb.y); vec3 core = mix(yard, mix(grass * 1.1, tree, smoothstep(.45, .65, n1.g) * .6), smoothstep(.3, .7, m.g));
-  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); vec3 tar = vec3(.060, .061, .064) * (.8 + .4 * n2.r), line = vec3(0); float lines = 0., lampK = 0., lampP = 0., near = m.a * smoothstep(4200., 2600., dist);
+  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); vec3 tar = vec3(.060, .061, .064) * (.8 + .4 * n2.r), line = vec3(0); float lines = 0., lampK = 0., lampP = 0., shine = 0., near = m.a * smoothstep(4200., 2600., dist);
   core = mix(core, vec3(.27, .26, .25), walk * .7);
   if (uLanes > 0. && near > 0.){           // lanes, kerbs and pavements, true to each street
     vec2 lu = (P - uCityBox.xy) / uCityBox.zw, sz = vec2(textureSize(uLaneTex, 0)); float g = floor(texelFetch(uLaneTex, ivec2(lu * sz), 0).g * 255. + .5), k = floor(g / 64.);
@@ -45,19 +47,22 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
       float mid = k > 2.5 ? stripe(ao - .22, .08, w) : stripe(off, .09, w) * (k > 1.5 ? 1. : dash), lane = (k > 1.5 ? stripe(ao - 3.6, .075, w) * dash : 0.) + (k > 2.5 ? stripe(ao - 7.1, .075, w) * dash : 0.) + (k > 1.5 ? stripe(ao - hw + .5, .07, w) : 0.);
       lines = saturate(mid + lane) * near * clean * (.55 + .45 * n3.r); line = mix(vec3(.62), vec3(.62, .43, .06), uLanes > 1.5 ? mid / max(mid + lane, .01) : 0.); float exact = smoothstep(hw + .2 + w, hw - w, ao);
       tar *= 1. - .16 * clean * smoothstep(.55, .1, abs(abs(mod(ao, 3.5) - 1.75) - .8)) + .3 * (n3.g - .5); vec2 sl = abs(fract(vec2(al, off) / 1.5) - .5); vec3 pave = vec3(.30, .29, .275) * (.85 + .3 * n3.b) * (1. - .2 * smoothstep(.46, .5, max(sl.x, sl.y)) * smoothstep(.3, .05, w)); core = mix(core, pave, near * smoothstep(hw + 2.6, hw + 2.2, ao)); core = mix(core, vec3(.42), near * clean * stripe(ao - hw - .15, .15, w) * .7); road = mix(road, mix(max(exact, road), exact, clean), near);
-      float lz = (abs(fract(al / 34. + step(0., off) * .5) - .5) * 34.), lx = ao - hw + 1.; lampK = near; lampP = mix(.2, 1.0 * exp(-(lz * lz + lx * lx * 1.3) / 48.) + .07, clean); }
+      float lz = (abs(fract(al / 34. + step(0., off) * .5) - .5) * 34.), lx = ao - hw + 1.; lampK = near; lampP = mix(.07 + .30 * exp(-lx * lx / 37.), 1.0 * exp(-(lz * lz + lx * lx * 1.3) / 48.) + .07, clean);
+      if (uWet > 0. && uNight > 0.){           // wet tar draws every street lamp out into a long streak towards the eye
+        vec2 A = vec2(cos(a), sin(a)), B = vec2(-A.y, A.x) * sign(slope + 1e-4), v2 = V.xz / max(length(V.xz), .02); float m = min(8. * length(V.xz) / max(V.y, .08), 15.); vec2 q = A * (fract((al - dot(A, v2) * m) / 34. + step(0., off) * .5) - .5) * 34. + B * (sign(off) * lx - dot(B, v2) * m); float s1 = dot(q, v2), s2 = dot(q, vec2(-v2.y, v2.x)), sd = max(1.1, dist * .0016); shine = exp(-s2 * s2 / (sd * sd)) * exp(-s1 * s1 / (m * m * .22 + 4.)) * .8 / sd * clean; } }
   }
   core = mix(core, tar, road); core = mix(core, line, lines * road); alb = mix(alb, core, m.a);
   float beach = smoothstep(4.2, 2.6, h) * smoothstep(.97, .995, N.y) * wild; alb = mix(alb, vec3(.44, .38, .27), beach * .8); float cliff = smoothstep(.86, .72, N.y) * wild; alb = mix(alb, vec3(.17, .145, .12), cliff);
-  alb *= mix(1., .55, uWet); N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .25 * exp(-dist / 3000.));
+  float pud = uWet > 0. ? puddles(P, dist) * smoothstep(.965, .995, N.y) : 0., hard = mix(st * (1. - wild) * .8 * mix(1., .15, smoothstep(1500., 7000., dist)), max(road, walk * .85), m.a), film = uWet * mix(.10, .52, hard) * (1. - lines * .4), wetK = max(film, pud * mix(.25, 1., hard)) * (1. - beach) * smoothstep(.80, .97, N.y); alb *= mix(1., mix(.62, .40, hard), uWet);
+  N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .25 * exp(-dist / 3000.));
   float sh = terrainShadow(P) * cloudShadow(W) * cityShadow(W, vec3(0, 1, 0)), nl = saturate(dot(N, uSunDir)); vec3 sun = sunAtAlt(h) * sh, amb = mix(ambientSide() * .5, ambientUp(), N.y * .5 + .5) / (1. + .020 * roofMass(P, 1.) + .022 * roofMass(P, 3.));
   vec3 col = alb / PI * (sun * nl + amb) + alb * pointLights(W, N);
-  if (uWet > 0. || water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); vec3 s = skyColor(Rf); if (water > .5) col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., s, F); else col = mix(col, s, F * uWet * (.25 + .6 * road)); }
+  if (water > .5){ vec3 Rf = reflect(-V, vec3(0, 1, 0)); float F = .02 + .98 * pow(1. - saturate(V.y), 5.); col = mix(vec3(.012, .026, .026) * (sun * uSunDir.y + amb) / PI * 3., skyMirror(Rf), F); wetK = 0.; }
   if (uNight > 0.){                        // sodium and LED street light, pooled at the lamps up close, a glow from afar
     vec2 g = P / 27.; vec2 gi = floor(g), gf = fract(g) - .5 - (hash22(gi) - .5) * .5; float gp = fwidth(g.x) + fwidth(g.y), pool = mix(exp(-dot(gf, gf) * 14.) * 1.7, .38, smoothstep(.2, 1., gp)); pool = mix(mix(pool, .2, m.a * .8), lampP, lampK); float hue = hash12(floor(P / 400.));
-    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3) * cityPower(P); col += lamp * r * pool * .62 * nk;
-    float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * 60.); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 3., .055, smoothstep(.15, .8, gp)) * nk * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
-  return col;
+    vec3 lamp = mix(vec3(1., .56, .22), vec3(1., .84, .62), step(.45, hue)); float r = mix(st * uSuburb.z * (1. - wild) * (1. - x.g), smoothstep(.2, .7, m.r) * (.6 + .45 * smoothstep(.62, .95, m.r)), m.a); float nk = uNight * mix(uNight, 1., .3) * cityPower(P); col += lamp * (r * pool * (alb * 6.5 + .07) + shine * uWet * road * .65) * nk;   // it falls on the street, so tar, paint and pavement show in it
+    float spark = step(.80 + .15 * wild, hash12(gi + 9.1)) * exp(-dot(gf, gf) * mix(520., 60., smoothstep(120., 1100., dist))); col += lamp.bgr * .0 + mix(lamp, vec3(1., .9, .75), .5) * mix(spark * 3., .055, smoothstep(.15, .8, gp)) * nk * (1. - x.g) * (1. - x.b) * mix(1. - wild * .97, .4, m.a); }
+  return vec4(col, 1. - wetK);
 }
 `;
 
@@ -116,7 +121,7 @@ export class Terrain {
           xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K - position.y * cell * 1.5, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
       fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`centroid in vec3 vW; centroid in vec2 vP; centroid in float vH; out vec4 o;
         void main(){
-          vec3 rg = regionUV(vP); if (rg.z < 0.) discard; vec2 uv = rg.xy; if (uReg[int(rg.z)].z > .5){ o = vec4(cityGround(vW, vP, vH, uv), 1.); return; } vec4 nt = texture(uNormalTex, uv); vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); float ny = N.y;
+          vec3 rg = regionUV(vP); if (rg.z < 0.) discard; vec2 uv = rg.xy; if (uReg[int(rg.z)].z > .5){ o = cityGround(vW, vP, vH, uv); return; } vec4 nt = texture(uNormalTex, uv); vec3 N = vec3(nt.x * 2. - 1., 0., nt.y * 2. - 1.); N.y = sqrt(max(.02, 1. - dot(N.xz, N.xz))); float ny = N.y;
           vec3 ax = texture(uAuxTex, uv).rgb; float dist = length(uCamPos - vW), nearF = exp(-dist / 5200.);
           vec4 n0 = texture(uNoise2D, vP / 1900.), n1 = texture(uNoise2D, vP / 233.), n2 = texture(uNoise2D, vP / 31.), nw = texture(uNoise2D, vec2(vP.x + vP.y * .3, vH * 2.2) / 610.);
           float m = n0.r * .5 + n1.r * .3 + n2.r * .2, cav = (nt.z - .5) * 2.;

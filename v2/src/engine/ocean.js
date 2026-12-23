@@ -66,16 +66,18 @@ export class Ocean {
           D += textureLod(uD[2], xz / uL[2], max(0., log2(cell / uL[2] * 256.))).xyz * smoothstep(420., 120., r);
           vec3 rg = regionUV(xz); float hb = heightAt(xz); D *= rg.z >= 0. && uReg[int(rg.z)].z > .5 ? mix(.12, 1., smoothstep(-18., -58., hb)) : smoothstep(-.5, -14., hb); vec3 p = vec3(xz.x, 0., xz.y) + D; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vW = p; vDist = r;
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`uniform sampler2D uS[3], uNoise2D; uniform float uL[3], uFoam; uniform vec3 uDeep; uniform vec4 uWakes[6]; in vec3 vW; in vec2 vP; in float vDist; out vec4 o;
+      fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + /* glsl */`uniform sampler2D uS[3], uNoise2D; uniform float uL[3], uFoam; uniform float uRainHere, uWet; uniform vec3 uDeep; uniform vec4 uWakes[6]; in vec3 vW; in vec2 vP; in float vDist; out vec4 o;
         void main(){
           vec3 toC = uCamPos - vW; float dist = length(toC); vec3 V = toC / dist;
           vec4 a = texture(uS[0], vP / uL[0]), b = texture(uS[1], vP / uL[1]), c = texture(uS[2], vP / uL[2]);
           float gust = texture(uNoise2D, vP / 9200. + uTime * .0006).r * .6 + texture(uNoise2D, vP / 2900. - uTime * .001).g * .4; gust = mix(.62, 1.25, smoothstep(.3, .72, gust));
           vec2 sl = a.xy + b.xy * gust + c.xy * gust; float var = max(0., a.z - dot(a.xy, a.xy)) + (max(0., b.z - dot(b.xy, b.xy)) + max(0., c.z - dot(c.xy, c.xy))) * gust * gust + .0009;
           vec3 rg = regionUV(vP); bool town = rg.z >= 0. && uReg[int(rg.z)].z > .5; float h = heightAt(vP), depth = max(town ? 7. : 0., -h), calm = town ? mix(.34, 1., smoothstep(16., 58., depth)) : smoothstep(0., 12., depth); sl *= mix(.35, 1., calm);
+          if (uRainHere > 0.){                             // rain: rings close by, further off a sea that has lost its polish
+            float k = uRainHere * exp(-dist / 3500.); var += .012 * k; if (dist < 380.) for (int i = 0; i < 2; i++){ vec2 q = vP * (i == 0 ? .8 : 1.3) + float(i) * 7.7, id = floor(q), h = hash22(id), f = fract(q) - .5 - (h - .5) * .4; float t = fract(uTime * (.9 + .3 * h.y) + h.x), r = length(f); sl += f / max(r, .02) * sin((r - t * .45) * 46.) * smoothstep(.09, 0., abs(r - t * .45)) * (1. - t) * uRainHere * .75 * smoothstep(380., 90., dist); } }
           vec3 N = normalize(vec3(-sl.x, 1., -sl.y)); float nv = dot(N, V); if (nv < .03){ N = normalize(N + V * (.03 - nv)); nv = max(dot(N, V), .02); }
           float sg = sqrt(var), F = .02 + .98 * pow(1. - nv, 5. * exp(-2.69 * sg)) / (1. + 22.7 * pow(sg, 1.5));
-          vec3 R = reflect(-V, N); R.y = abs(R.y) + sg * .32; R = normalize(R); vec3 sky = skyColor(R);
+          vec3 R = reflect(-V, N); R.y = abs(R.y) + sg * .32; R = normalize(R); vec3 sky = skyMirror(R);
           float cs = cloudShadow(vW) * terrainShadow(vP) * cityShadow(vec3(vP.x, 0., vP.y), vec3(0, 1, 0)); vec3 sunC = sunAtAlt(0.) * cs; vec3 amb = ambientUp();
           sky *= mix(.72, 1., cs);
           // sun glitter: GGX over the slopes the pixel cannot resolve
@@ -97,7 +99,7 @@ export class Ocean {
           foam *= smoothstep(26000., 6000., dist); col = mix(col, vec3(.86) * (sunC * max(uSunDir.y, .05) + amb) / PI, saturate(foam) * .92);
           if (uNight > 0. && town){                         // shore lights smeared down the swell
             vec3 rw = regionUV(vP + R.xz * 900.), rn = regionUV(vP + R.xz * 260.); float g = (rw.z >= 0. ? texture(uAuxTex, rw.xy, 3.).r : 0.) * .5 + (rn.z >= 0. ? texture(uAuxTex, rn.xy, 2.).r : 0.); col += vec3(1., .62, .30) * g * F * uNight * cityPower(vP + R.xz * 500.) * .30 * smoothstep(.32, .02, R.y); }
-          col += pointLights(vW, normalize(mix(vec3(0, 1, 0), H, .5))) * .06; o = vec4(col, 1.);
+          col += pointLights(vW, normalize(mix(vec3(0, 1, 0), H, .5))) * .06; o = vec4(col, uWet > 0. && uNight > .3 && town && dist < 12000. ? 1.5 : 1.);   // 1.5: the composite pass adds the lights of the skyline
         }`,
     });
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;

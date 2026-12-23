@@ -50,14 +50,15 @@ export class FX {
   litBy(mat) { return litByFx(mat, this.lights); }                        // aircraft, ships and landmarks lit by explosions
 
   update(dt) {
-    this.dt = dt; const now = this.now += dt; this.still.update(); this.shared.uT.value = now; this.shared.uDt.value = dt; this.trails.now = now; const w = this.engine.wind; if (w) this.wind.set(w[0], 0, w[1]);
+    this.dt = dt; const now = this.now += dt; this.still.update(); this.shared.uT.value = now; this.shared.uDt.value = dt; this.trails.now = now; const w = this.engine.wind; if (w) { const k = this.engine.gusty || 1; this.wind.set(w[0] * k, 0, w[1] * k); }
     for (const f of this.flares) {
       if (!f.alive) continue; const t = now - f.born, p = f.pos, v = f.vel; if (t > f.life) { f.alive = false; f.trail.end(); continue; }
       if (!f.meteor) { /* the same fall as in Weapons.step */ v.multiplyScalar(Math.exp(-dt * 1.5)); v.y -= 7.845 * dt; } p.addScaledVector(v, dt); this.glows.ring.a.set([p.x, p.y, p.z], f.glow * this.glows.ring.w); this.glows.ring.touch(f.glow); this.lamp.move(f.lamp, p.x, p.y, p.z);
       f.trail.push(p, Math.min(1, (f.life - t) * 1.5)); const n = f.meteor ? 3 : 1; for (let i = 0; i < n; i++) if (Math.random() < dt * 60) { dir(d); const s = f.meteor ? 26 * f.size : 11; this.spark.add(now, rnd(.25, .9), p.x, p.y, p.z, v.x * .85 + d.x * s, v.y * .85 + d.y * s, v.z * .85 + d.z * s, f.meteor ? .16 * f.size : .03, 1.4, 9.8, .02, rnd(1, 1.4), f.meteor ? 70 : 90, 0, true); }
     }
     for (const f of this.fires.values()) this.burnOn(f, dt); this.beams.update(now, dt, this); this.cores.update(now, dt, this); this.edge.update(dt, this.reduceFlash);
-    let flash = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > .8) { b.on = 0; continue; } const s = t - .045, i = s < 0 ? 0 : Math.exp(-s * 16) + .7 * (s > .11 ? Math.exp(-(s - .11) * 20) : 0) + .5 * (s > .23 ? Math.exp(-(s - .23) * 18) : 0); if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 9); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash;
+    let flash = 0, sky = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > 1.1) { b.on = 0; continue; } const s = t - .045, p = (s, r, d) => s < 0 ? 0 : (1 - Math.exp(-s * r)) * Math.exp(-s * d), i = b.far ? 1.5 * p(s, 9, 5) + .9 * p(s - .34, 12, 6) : 1.15 * p(s, 70, 7) + .4 * p(s - .17, 50, 8);   // comes up fast and dies slowly, once more a little: bright, but no flicker
+      if (!b.far) { const p = this.engine.camera.position, d2 = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; sky = Math.max(sky, i * b.on / (1 + d2 / 1.6e7)); } if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 5); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash; this.engine.bolt = sky;
     if (this.shapes.length) { const k = Math.min(.93, flash * 2.6), on = k > .04; if (this.shade) this.shade.uniforms.uDark.value = k; for (const h of this.shapes) for (const m of h.L) m.visible = on && h.o.visible; }
   }
 
@@ -223,13 +224,16 @@ export class FX {
   shieldHit(centre, radius, point, colour = 0x30b0ff, power = 1, vel = null) { C.set(colour); d.subVectors(point, centre).normalize(); this.shields.add(this.now, .75, centre, radius, d.x, d.y, d.z, C.r * 22, C.g * 22, C.b * 22, power, Math.min(2, .5 + .5 * power), vel); this.lamp.add(this.now, .3, point.x, point.y, point.z, C.r * 30000 * power, C.g * 30000 * power, C.b * 30000 * power, 4, 9, .004); }
   lightning(a, b, power = 1) {
     this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; for (let i = 0; i < (F < 1 ? 1 : 3); i++) this.lamp.add(t + i * .11, .3, x, y, z, 3.2e6 * power / (1 + i), 3.7e6 * power / (1 + i), 4.8e6 * power / (1 + i), 260, 18, .003);
-    let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = { on: 0, t: 0, x: 0, y: 0, z: 0 }); s.on = power; s.t = this.now; s.x = a.x; s.y = Math.max(a.y, b.y); s.z = a.z;
+    let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = { on: 0, t: 0, x: 0, y: 0, z: 0 }); s.on = power; s.far = false; s.t = this.now; s.x = a.x; s.y = Math.max(a.y, b.y); s.z = a.z;
   }
+
+  // A flash deep inside a far cloud: no bolt to be seen, the cloud glows up from within.
+  sheet(x, y, z, power = 1) { if (this.reduceFlash) power *= .3; let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = {}); s.on = power; s.far = true; s.t = this.now; s.x = x; s.y = y; s.z = z; }
 
   // ---- weather around the aircraft ----------------------------------------------------------------
   rain(amount, velocity) { this.rainVel = !!velocity; this.weather.setRain(amount, velocity, this.camVel); }
   // `auto`: show them only while the camera really is inside cloud; the shader finds that out by itself.
   wisps(amount, velocity, auto = false) { this.wispVel = !!velocity; this.weather.setWisps(amount, velocity, this.camVel, auto); }
 
-  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp, this.still]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.rain(0); this.wisps(0); }
+  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp, this.still]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.engine.bolt = 0; this.rain(0); this.wisps(0); }
 }
