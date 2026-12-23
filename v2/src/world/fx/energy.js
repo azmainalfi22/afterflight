@@ -57,7 +57,7 @@ export class Lines {
 // Energy shield: the sphere is only seen where something hits it. A wave of light runs out through hexagonal cells.
 const SHIELD_V = /* glsl */`
 in vec4 a0, a1, a2, a3, a4; out vec3 vRel; flat out vec4 vC, vD, vK, vP;
-void main(){ float t = uT - a0.w; if (t < 0. || t >= a1.w) DEAD vec3 c = a0.xyz + a4.xyz * t - uCamPos; float d = length(c), R = a2.w; vC = vec4(c, R); vD = vec4(a1.xyz, t / a1.w); vK = vec4(a2.rgb, a3.x); vP = a3; vec2 g = vec2(position.x * 2. - 1., position.y);
+void main(){ float t = uT - a0.w; if (t < 0. || t >= a1.w) DEAD vec3 c = a0.xyz + a4.xyz * t - uCamPos; float d = length(c), R = a2.w; vC = vec4(c, R); vD = vec4(a1.xyz, t / a1.w); vK = vec4(a2.rgb * mix(1., .07, smoothstep(.07, .38, R / d)), a3.x); /* a jet that passes close by must not fill the view with light */ vP = a3; vec2 g = vec2(position.x * 2. - 1., position.y);
   if (d < R * 1.06){ vec3 F = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), X = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vRel = F + X * g.x / projectionMatrix[0][0] + Y * g.y / projectionMatrix[1][1]; gl_Position = vec4(g, .5, 1.); return; }
   vec3 Z = -c / d, Y = normalize(vec3(0, 1, 0) - Z * Z.y + vec3(1e-3, 0, 1e-3)), X = cross(Y, Z); float s = R / sqrt(max(1e-3, 1. - R * R / (d * d))) * 1.02; vRel = c + (X * g.x + Y * g.y) * s; gl_Position = clipOf(vRel); }`;
 const SHIELD_F = /* glsl */`
