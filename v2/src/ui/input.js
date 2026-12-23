@@ -16,7 +16,7 @@ import { store } from './store.js';
 
 export const ACTIONS = {
   up: 'Nose up', down: 'Nose down', left: 'Turn left', right: 'Turn right', rollLeft: 'Roll left', rollRight: 'Roll right', yawLeft: 'Rudder left', yawRight: 'Rudder right',
-  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', blaster: 'Nova blaster (hold to charge)', missile: 'Fire missile', nova: 'Nova drive', gift: 'Call for help', flare: 'Drop flares', target: 'Next target', view: 'Change view', look: 'Look around', photo: 'Photo mode', pause: 'Pause',
+  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', blaster: 'Nova blaster (hold to charge)', missile: 'Fire missile', nova: 'Nova drive', gift: 'Call for help', flare: 'Dodge', target: 'Next target', view: 'Change view', look: 'Look around', photo: 'Photo mode', pause: 'Pause',
 };
 const KEYS = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], rollLeft: ['KeyA'], rollRight: ['KeyD'], yawLeft: ['KeyZ'], yawRight: ['KeyX'], faster: ['KeyW'], slower: ['KeyS'],
@@ -36,7 +36,7 @@ const curve = (v, dead = .12, power = 1.7) => { const a = Math.abs(v); return a 
 const ICON = {
   fire: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
   missile: '<path d="M12 2c2 2.4 2.6 4.4 2.6 7v7.5l2.9 3V22l-5.5-1.6L6.5 22v-2.5l2.9-3V9C9.4 6.4 10 4.4 12 2z"/>',
-  flare: '<circle cx="12" cy="5" r="2.2"/><path d="M12 9v5M8 8.5l-4 4.5M16 8.5l4 4.5M9.5 12l-3 7M14.5 12l3 7"/>',
+  flare: '<path d="M19.5 9.5A8 8 0 1 0 20 13"/><path d="M20.5 4v5.8h-5.8"/><path d="M12 8.8l1.3 3.4 2.9 1.4-4.2.5-4.2-.5 2.9-1.4z"/>',
   target: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M12 9.5l2.5 2.5-2.5 2.5L9.5 12z"/>',
   blaster: '<path d="M4 12h9M13 7l6 5-6 5M4 7.5h5M4 16.5h5"/>',
   nova: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M18.7 5.3l-2.8 2.8M8.1 15.9l-2.8 2.8"/>',
@@ -47,7 +47,8 @@ const ICON = {
 };
 
 const MAP = '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>';          // in free roam the same button opens the world map
-const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost', blaster: 'Blaster', nova: 'Nova', gift: 'Help', flare: 'Flares' };
+const KNOWN = 8;                                                               // pressed this often, a button no longer needs its name
+const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost', blaster: 'Blaster', nova: 'Nova', gift: 'Help', flare: 'Dodge' };
 
 export class Input {
   constructor(el, { root = document.body } = {}) {
@@ -132,7 +133,7 @@ export class Input {
   // --- touch ---------------------------------------------------------------------------------------------------
   makeTouch() {
     const u = this.touch.ui = document.createElement('div'), T = this.touch; u.className = 'touch off'; u.setAttribute('aria-hidden', 'true');
-    const b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${WORD[a] ? `<em>${WORD[a]}</em>` : ''}${a === 'missile' || a === 'flare' ? '<b></b>' : ''}</button>`;
+    const P = store.progress.used ||= {}, b = (a, c = '') => `<button type="button" tabindex="-1" class="tb tb-${a} ${c}${P[a] >= KNOWN && a !== 'gift' ? ' known' : ''}" data-a="${a}"><svg viewBox="0 0 24 24">${ICON[a]}</svg>${WORD[a] ? `<em>${WORD[a]}</em>` : ''}${a === 'missile' ? '<b></b>' : ''}</button>`;
     u.innerHTML = `<p class="turn">Turn the phone sideways to fly.</p><div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('target')}${b('boost')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('flare')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     // The ring appears under the thumb, wherever that lands, and lets itself be dragged along: turning back answers at once, however far the thumb had wandered.
@@ -146,7 +147,7 @@ export class Input {
     lever.addEventListener('pointerdown', e => { lever.setPointerCapture(e.pointerId); pull(e); }); lever.addEventListener('pointermove', e => { if (lever.hasPointerCapture(e.pointerId)) pull(e); }); this.showLever = v => { grip.style.bottom = `calc(${v} * (100% - 36px))`; };
     for (const k of u.querySelectorAll('.tb')) {
       const a = k.dataset.a, up = () => { k.classList.remove('on'); if (a in T) T[a] = 0; };
-      k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); k.classList.add('on'); if (a in T) T[a] = 1; else this.pending[a] = true; if (this.cfg.vibration) navigator.vibrate?.(8); });
+      k.addEventListener('pointerdown', e => { e.preventDefault(); k.setPointerCapture(e.pointerId); k.classList.add('on'); if ((P[a] = (P[a] || 0) + 1) === KNOWN && a !== 'gift') { k.classList.add('known'); store.save(); } if (a in T) T[a] = 1; else this.pending[a] = true; if (this.cfg.vibration) navigator.vibrate?.(8); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) k.addEventListener(n, up);
     }
     u.addEventListener('contextmenu', e => e.preventDefault());
@@ -167,14 +168,20 @@ export class Input {
     if (any) this.use('pad'); this.actuator = g.vibrationActuator;
     if (!this.playing) { const now = performance.now(), n = r > .6 ? (Math.abs(ax[0]) > Math.abs(ax[1]) ? (ax[0] > 0 ? 'right' : 'left') : (ax[1] > 0 ? 'down' : 'up')) : ''; if (n && now > P.nav) { this.emit('nav', n); P.nav = now + (P.last === n ? 150 : 380); } if (!n) P.nav = 0; P.last = n; }
   }
-  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called ('map' in free roam), locked when a missile would find its way, and what is left.
-  // With the flying help on there is less to press: no throttle lever and no flares, the jet looks after both.
-  power(nova, gift, missiles, flares, locked) {
+  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called ('map' in free roam), locked when a missile would find its way, how many there are,
+  // and the rings round the buttons, all 0..1: reload (next missile), dodge (1 = ready), heat (gun), charge and hot (blaster). now: the action that is right this second, its button glows.
+  // With the flying help on there is less to press: no throttle lever, the jet looks after its speed.
+  power({ nova, gift, missiles, locked, reload, dodge, heat, jammed, charge, hot, shut, now }) {
     const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const set = (k, v, f) => { if (Q[k] !== v) { Q[k] = v; f(v); } }, q = c => u.querySelector(c);
     set('full', nova >= 1, v => q('.tb-nova').classList.toggle('wait', !v)); set('gift', gift || false, v => { const k = q('.tb-gift'), map = v === 'map'; k.classList.toggle('gone', !v); k.querySelector('em').textContent = map ? 'Map' : WORD.gift; k.querySelector('svg').innerHTML = map ? MAP : ICON.gift; }); set('locked', !!locked && missiles > 0, v => q('.tb-missile').classList.toggle('locked', v));
-    set('missiles', missiles, v => { q('.tb-missile b').textContent = v; q('.tb-missile').classList.toggle('empty', !v); }); set('flares', flares, v => { q('.tb-flare b').textContent = v; });
+    set('missiles', missiles, v => { q('.tb-missile b').textContent = v; q('.tb-missile').classList.toggle('empty', !v); });
+    const ring = (n, v, c) => { set('v' + n, Math.round(clamp(v, 0, 1) * 24) / 24, x => q('.tb-' + n).style.setProperty('--v', x)); set('c' + n, c, x => q('.tb-' + n).style.setProperty('--c', x)); };
+    ring('missile', reload, '#f0f6f4'); ring('flare', dodge < 1 ? dodge : 0, '#ffd66a'); ring('fire', heat > .3 ? heat : 0, jammed ? '#ff5c4a' : heat > .75 ? '#ffb046' : '#f0f6f4'); ring('blaster', shut ? hot : charge, shut ? '#ff5c4a' : charge >= 1 ? '#ffffff' : '#96e2ff');
+    set('wait', dodge < 1, v => q('.tb-flare').classList.toggle('empty', v)); set('now', now, v => { this.glow?.classList.remove('now'); this.glow = v ? q('.tb-' + v) : null; this.glow?.classList.add('now'); });
     set('hands', !this.cfg.help || !this.cfg.mouseAim, v => { u.classList.toggle('hands', v); if (!v) this.touch.lever = -1; });
   }
+  // While a film runs there is nothing to press but pause.
+  film(on) { if (this.filmed === on) return; this.filmed = on; this.touch.ui?.classList.toggle('film', on); }
   // strong and weak 0..1. Phones only have one motor.
   rumble(strong, weak = strong, ms = 120) {
     if (!this.cfg.vibration) return; const d = this.s.device;

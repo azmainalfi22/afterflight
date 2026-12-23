@@ -50,8 +50,9 @@ export class Weapons {
   // --- guns ---------------------------------------------------------------------------------------------------------
   // Holds the trigger for one step. pos, dir: muzzle. Shots are spaced by the gun's rate however long the step is.
   fire(unit, gun, pos, dir, vel, dt, held = true) {
-    const T = gun.t; gun.firing = false; gun.heat = Math.max(0, gun.heat - T.cool * dt * (held ? .35 : 1)); if (gun.heat < .35) gun.jam = false; if (!held || gun.jam || gun.ammo <= 0) { gun.due = Math.min(gun.due, 0) + 0; return 0; }
-    gun.due += dt * T.rate; let n = 0; gun.firing = true;
+    // The player's gun (`keen`) never falls silent: too hot, it fires at half its rate until it has cooled. Anyone else's stops.
+    const T = gun.t, hot = gun.jam && gun.keen; gun.firing = false; gun.heat = Math.max(0, gun.heat - T.cool * dt * (hot ? 1.25 : held ? .35 : 1)); if (gun.heat < .35) gun.jam = false; if (!held || gun.jam && !gun.keen || gun.ammo <= 0) { gun.due = Math.min(gun.due, 0) + 0; return 0; }
+    gun.due += dt * T.rate * (gun.jam ? .5 : 1); let n = 0; gun.firing = true;
     while (gun.due >= 1 && gun.ammo > 0) { gun.due -= 1; gun.ammo--; n++; gun.heat += T.heat * (gun.cold ?? 1); if (gun.heat >= 1) { gun.heat = 1; gun.jam = true; } this.shell(unit, T, pos, dir, vel, gun.due / T.rate, gun.count++ % T.every === 0); }
     return n;
   }
@@ -62,7 +63,8 @@ export class Weapons {
     this.life[i] = T.life; this.dmg[i] = T.damage * (unit.power ?? 1); this.drag[i] = T.drag; this.grow[i] = T.big ?? unit.wide ?? (unit.team === 0 && unit.player ? 1.1 : .35); this.fly[i] = T.straight ? 1 : 0; this.team[i] = unit.team; this.from[i] = unit; this.kind[i] = 'gun'; this.fresh[i] = 0;
     this.tr[i] = traced ? this.h.fx.tracer(v3.set(this.x[i], this.y[i], this.z[i]), v4.set(this.vx[i], this.vy[i], this.vz[i]), unit.team === 0 ? 0 : 1, T.straight ? 0 : T.drag, T.straight ? 0 : G) ?? -1 : -1; this.fresh[i] = 0;
   }
-  kill(i) { const n = --this.n; if (this.tr[i] >= 0) this.h.fx.killTracer(this.tr[i]); if (i !== n) { for (const a of [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.cx, this.cy, this.cz, this.life, this.dmg, this.drag, this.grow, this.fresh, this.fly, this.team, this.tr, this.from, this.kind]) a[i] = a[n]; } this.from[n] = null; }
+  // A hit can end a phase, and that clears the sky while the shells are still being gone through: then this one is gone already.
+  kill(i) { if (i >= this.n) return; const n = --this.n; if (this.tr[i] >= 0) this.h.fx.killTracer(this.tr[i]); if (i !== n) { for (const a of [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.cx, this.cy, this.cz, this.life, this.dmg, this.drag, this.grow, this.fresh, this.fly, this.team, this.tr, this.from, this.kind]) a[i] = a[n]; } this.from[n] = null; }
   shells(dt) {
     const U = this.units, fx = this.h.fx, w = this.h.world, look = this.tick & 3, P = this.h.onPass && U.length && U[0].player && U[0].alive ? U[0] : null;
     for (let i = this.n - 1; i >= 0; i--) {
@@ -84,6 +86,7 @@ export class Weapons {
     }
   }
   damage(u, from, amount, pos, type, part) {
+    if (u.ghost && this.h.onGhost?.(u, from, type)) return false;                             // in the middle of a dodge
     // The shields of their best pilots face forward: from the front little gets through, from behind everything does.
     u.faced = false; if (u.guard > 0 && from) { const p = from.pos, q = u.pos, x = p.x - q.x, y = p.y - q.y, z = p.z - q.z; if (x * u.fwd.x + y * u.fwd.y + z * u.fwd.z > .3 * Math.sqrt(x * x + y * y + z * z)) { amount *= .28; u.faced = true; } }
     u.hitBy = from; const dead = u.hurt(amount, part); this.h.onHit?.(u, from, amount, pos, type, part); if (dead) this.h.onKill?.(u, from, type, pos); return dead;

@@ -26,9 +26,9 @@ Tone: brave, warm, short sentences. Civilians are "sheltered" or "at risk", neve
   Hold to charge, release for a lance that goes through a whole line of enemies.
 - **Nova drive**: kills, near misses and low passes fill it. Full: 8 seconds in which time slows for everyone else, bolts home in on
   up to 12 marked targets, and the last bolt sets off a chain reaction. The one move every player will want to film. Slow time through `game.slow`.
-- **Chains**: Wasps explode into each other. A swarm hit well goes up like fireworks. Combo up to x10, held while the player keeps scoring.
+- **Chains**: drones explode into each other. A swarm hit well goes up like fireworks. Combo up to x10, held while the player keeps scoring.
 - **Power cores** drop from elite enemies. Fly through one: repair, missiles, or Nova.
-- Many more small enemies (40 to 80 Wasps at once, instanced and simulated cheaply), few strong ones. Something to shoot within 20 seconds of every start.
+- Many more small enemies (40 to 80 drones at once, instanced and simulated cheaply), few strong ones. Something to shoot within 20 seconds of every start.
 
 ## 4. One hero moment per mission, always with a clock
 1. **Sydney, "First light".** A **hive** carrier comes in low over the heads and releases swarm after swarm at the Harbour Bridge.

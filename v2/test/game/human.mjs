@@ -8,12 +8,12 @@ globalThis.window = globalThis.window || new Node_(); for (const n of ['addEvent
 globalThis.document = Object.assign(doc, { body: new Node_(), documentElement: new Node_(), hidden: false, pointerLockElement: null, exitPointerLock() { doc.pointerLockElement = null; doc.dispatchEvent(new Event('pointerlockchange')); }, createElement: () => new Node_() });
 globalThis.matchMedia = q => Object.assign(new Node_(), { matches: /fine/.test(q) }); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) }; globalThis.innerWidth = W; globalThis.innerHeight = H;
 el.requestPointerLock = () => { doc.pointerLockElement = el; doc.dispatchEvent(new Event('pointerlockchange')); };
-const { Input } = await import('../../src/ui/input.js'), { Game } = await import('../../src/game/game.js'), { LEGS } = await import('../../src/game/campaign.js'), { store } = await import('../../src/ui/store.js');
+const { Input } = await import('../../src/ui/input.js'), { Game } = await import('../../src/game/game.js'), { LEGS } = await import('../../src/game/campaign.js'), { store } = await import('../../src/ui/store.js'), { FOES } = await import('../../src/game/advice.js');
 const ev = (t, o) => Object.assign(new Event(t, { cancelable: true }), o); let input = null;
 export { S, LEGS, store, Game };
-// A desk with a game on it. Everything goes through DOM events.
-export async function desk({ leg = null, seed = 1, world = 'real', settings = {}, up = null, phase, hud = null } = {}) {
-  for (const k in settings) store.settings[k] = settings[k]; input ||= new Input(el, { root: doc.body }); input.s.device = 'mouse';
+// A desk with a game on it. Everything goes through DOM events. Every kind of enemy has been introduced already, so no card slows the clock; meet: as on the very first flight.
+export async function desk({ leg = null, seed = 1, world = 'real', settings = {}, up = null, phase, hud = null, meet = false } = {}) {
+  for (const k in settings) store.settings[k] = settings[k]; if (!meet) for (const k of ['dodge', ...Object.keys(FOES)]) (store.progress.met ||= {})[k] = 1; input ||= new Input(el, { root: doc.body }); input.s.device = 'mouse';
   const g = new Game({ engine: new S.Engine(), world: new S.World(world), fx: new S.FX(), sound: new S.Sound(), input, models: S.models, hud, seed }); await g.load(); const L = leg && LEGS.find(l => l.id === leg);
   if (L) await g.start(L.level, up, { leg: LEGS.indexOf(L), phase: phase ?? (L.phases[0].id === 'leave' ? 1 : 0) }); input.play(true);
   const down = {}, k = { g, input, L, down,

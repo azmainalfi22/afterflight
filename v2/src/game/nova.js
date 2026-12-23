@@ -5,6 +5,7 @@ import { lead } from './weapons.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), v6 = new Vector3(), HIT = { t: 0 };
 const TURN = .11, STOCK = { bolt: 17, n: 2, wait: .13, heat: .085, lance: 1, charge: 1.15 }, NEAR = Math.cos(2.4 / 57.3), BOLT = { speed: 1500, drag: 0, straight: true, life: 1.9 }, TINT = 0x58c8ff, CAP = 160;
+const GLOWS = /^(reactor|heart|core|bay)/;
 export const NOVA_TIME = 8, REACH = 3200;
 
 export class Nova {
@@ -41,8 +42,8 @@ export class Nova {
     if (g.fx.lance) g.fx.lance(a, b, k); else { g.fx.beam(a, b, .5 + 1.6 * k, TINT, .28); g.fx.beam(a, b, .25 + .4 * k, 0xffffff, .16); g.fx.flash(a, 20 * k); } g.play2('lance', 'missile', 1); g.impact(n || k > .8 ? 'medium' : 'small', null); p.f.q -= .05 * k; g.stats.lances = (g.stats.lances || 0) + 1; g.stats.best1 = Math.max(g.stats.best1 || 0, n); if (n >= 5) g.chat('line', 'HALE', [`${n} with one shot!`, 'Right through the lot of them.'], 12);
     if (this.arcs && hits.length) this.arc(hits[0][1], 60 + 80 * k, 5);
   }
-  // A lance goes for the soft part it passes, not the armour in front of it.
-  best(u, a, b, grow, i) { let at = i, s = -1; const keep = u.parts.map(p => p.on); for (let k = 0; k < u.parts.length; k++) { const p = u.parts[k]; if (p.immune || p.dead) continue; for (let j = 0; j < u.parts.length; j++) u.parts[j].on = j === k; const q = u.pos; if (u.strike(a.x - q.x, a.y - q.y, a.z - q.z, b.x - q.x, b.y - q.y, b.z - q.z, grow, v5.h ||= { t: 0 }) >= 0) { const w = p.take + (k ? 1 : 0); if (w > s) { s = w; at = k; } } } for (let j = 0; j < keep.length; j++) u.parts[j].on = keep[j]; return at; }
+  // A lance goes for the soft part it passes, not the armour in front of it. What glows comes before all else: that is what the player let go for.
+  best(u, a, b, grow, i) { let at = i, s = -1; const keep = u.parts.map(p => p.on); for (let k = 0; k < u.parts.length; k++) { const p = u.parts[k]; if (p.immune || p.dead) continue; for (let j = 0; j < u.parts.length; j++) u.parts[j].on = j === k; const q = u.pos; if (u.strike(a.x - q.x, a.y - q.y, a.z - q.z, b.x - q.x, b.y - q.y, b.z - q.z, grow, v5.h ||= { t: 0 }) >= 0) { const w = p.take + (k ? 1 : 0) + (GLOWS.test(p.name) ? 9 : 0); if (w > s) { s = w; at = k; } } } for (let j = 0; j < keep.length; j++) u.parts[j].on = keep[j]; return at; }
   // Melbourne's gift: the bolt jumps on to whatever is near.
   arc(from, dmg, n) { const g = this.g, P = this.points; let at = from.pos, k = 0; P[k++].copy(at); const seen = new Set([from]); while (n-- > 0) { let b = null, best = 420; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || seen.has(u)) continue; const d = u.pos.distanceTo(P[k - 1]); if (d < best) { best = d; b = u; } } if (!b) break; seen.add(b); P[k++].copy(b.pos); this.queue.push({ t: .05 * k, u: b, dmg, type: 'arc' }); } if (k > 1) { if (g.fx.chain) g.fx.chain(P.slice(0, k)); else for (let i = 1; i < k; i++) g.fx.lightning(P[i - 1], P[i], .25); g.play2('chain', 'thunder', .6); } }
 

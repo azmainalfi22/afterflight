@@ -31,4 +31,4 @@ export const VOICES = {
 
 export const cityState = v => v === undefined ? '' : v >= .66 ? 'lit' : v >= .3 ? 'damaged' : 'dark';
 export const people = n => n >= 1e9 ? `${+(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : (Math.round(n / 1000) * 1000).toLocaleString('en');
-export async function loadMissions() { try { const m = await import('../game/campaign.js'), a = m.MISSIONS; if (Array.isArray(a)) for (const x of a) { const y = MISSIONS.find(q => q.id === x.id); if (y && x.story !== false) for (const k of ['objectives', 'threats']) if (x[k]) y[k] = x[k]; } } catch { /* without the campaign the menus still work */ } return MISSIONS; }
+export async function loadMissions() { try { const m = await import('../game/campaign.js'), a = m.MISSIONS; if (Array.isArray(a)) for (const x of a) { const y = MISSIONS.find(q => q.id === x.id); if (y && x.story !== false) for (const k of ['brief', 'objectives', 'threats', 'stars']) if (x[k]) y[k] = x[k]; } } catch { /* without the campaign the menus still work */ } return MISSIONS; }

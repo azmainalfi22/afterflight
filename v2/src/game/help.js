@@ -11,7 +11,7 @@ const ray = (h, e, out) => out.set(Math.sin(h) * Math.cos(e), Math.sin(e), -Math
 
 export class Help {
   constructor(g) { this.g = g; this.dir = new Vector3(); this.reset(); }
-  reset() { this.w = this.hold = this.out = this.side = this.hand = this.wary = this.trim = this.look = this.chase = this.no = this.turn = this.climb = this.bank = this.lh = this.lv = this.H = this.E = 0; this.mine = null; this.key = this.T = null; this.d = 1e9; this.hot = false; }
+  reset() { this.w = this.hold = this.out = this.side = this.hand = this.wary = this.trim = this.look = this.chase = this.no = this.turn = this.climb = this.bank = this.lh = this.lv = this.H = this.E = 0; this.mine = null; this.key = this.T = null; this.d = 1e9; }
   get on() { const s = this.g.input.s; return store.settings.help !== false && !s.direct && s.device !== 'mouse'; }
   get thumbs() { return this.on && this.g.input.s.device === 'touch'; }
 
@@ -22,13 +22,16 @@ export class Help {
   pick(dt) {
     const g = this.g, p = g.player; if (this.mine && !g.valid(this.mine)) this.mine = null; if (this.mine) { if (g.selected !== this.mine) { g.selected = this.mine; g.lock = 0; } return; } if ((this.look -= dt) > 0 && g.selected) return; this.look = .5; let best = 1e18, T = null;
     for (const u of g.units) {
-      if (!g.valid(u)) continue; const w = g.weakOf(u, v1), d = w.distanceTo(p.pos); let k = 1 + v1.sub(p.pos).angleTo(p.fwd) * 2.6 + Math.abs(d - 450) / 130 + (d < 160 ? 2 : 0); if (u.kind === 'hive') k *= u.brain.open < 0 ? 3 : .3; else if (u.brain?.dive && d < 2500) k *= .5; if (u.bonus) k *= 5; if (u.kind === 'siphon' && u.part('heart').immune) k *= 30; if (u.boss) k *= u.parts.some(q => !q.immune && !q.dead) ? .22 : 2;
+      if (!g.valid(u)) continue; const w = g.weakOf(u, v1), d = w.distanceTo(p.pos); let k = 1 + v1.sub(p.pos).angleTo(p.fwd) * 2.6 + Math.abs(d - 450) / 130 + (d < 160 ? 2 : 0); if (u.kind === 'hive') k *= u.brain.open < 0 ? 3 : .3; else if (u.brain?.dive && d < 3800) k *= .28; if (u.bonus) k *= 5; if (u.kind === 'siphon' && u.part('heart').immune) k *= 30; if (u.boss) k *= u.parts.some(q => !q.immune && !q.dead) ? .22 : 2;
       if (g.wp.on && !u.k.small && u.pos.distanceTo(g.wp.pos) < 80) k = Math.min(k, 2 + Math.min(d, 4000) / 1300); else if (u.f && g.wp.on && d > 1800) k *= 1.6; if (u === g.selected) k *= .6; if (k < best) { best = k; T = u; }
     }
     if (T !== g.selected) { g.selected = T; g.lock = 0; }
   }
   // The target button: first "turn me onto it", and when it is ahead already, the next one.
-  next() { const g = this.g, T = g.selected; if (!T || T.pos.clone().sub(g.player.pos).angleTo(g.player.fwd) < .8) { g.nextTarget(); this.mine = g.selected; } else { this.mine = T; g.sound.play('ui', { gain: .4 }); } this.chase = 9; this.hold = 0; }
+  next() { const g = this.g, T = g.selected; if (!T || !(T.k.small && T.brain?.dive) && g.raider() || T.pos.clone().sub(g.player.pos).angleTo(g.player.fwd) < .8) { g.nextTarget(); this.mine = g.selected; } else { this.mine = T; g.sound.play('ui', { gain: .4 }); } this.chase = 9; this.hold = 0; }
+
+  // Round onto this one now, without being asked: after a dodge, at the one who fired.
+  face(T) { this.mine = T; this.chase = 5; this.hold = 0; }
 
   // Where it would like to go. Fills `dir` and returns how much it wants to, 0..1.
   goal(dt) {
@@ -72,10 +75,10 @@ export class Help {
   // The ground and large ships in the way have the last word: whatever skim() did to the direction, done to the climb.
   heed(y) { const c = this.g.player.f.ctl; if (c.mode === 'hand' && Math.abs(c.aim.y - y) > 1e-4) c.climb = clamp((Math.asin(clamp(c.aim.y, -1, 1)) - this.g.player.f.pitchAngle) * 3, -.5, .6); }
 
-  // The first flight with thumbs: three lines, one after the other, and never again.
+  // The first flight with thumbs: two lines, one after the other, and never again. The rest is said by the buttons, which light up.
   coach(dt) {
-    const P = store.progress; if (P.taught || !this.thumbs) return; const n = this.lesson | 0; if ((this.lt = (this.lt || 0) + dt) < (n ? 7.5 : 2)) return; this.lt = 0;
-    if (n > 2) { P.taught = true; store.save(); return; } this.lesson = n + 1; this.g.note(['Left thumb steers. Push towards an enemy and the jet turns onto it.', 'Let go and it flies level. Target brings you round to the nearest enemy.', 'The gun fires by itself on target. Press Missile when it lights up.'][n], 5.5, true);
+    const P = store.progress; if (P.taught || !this.thumbs) return; const n = this.lesson | 0; if (this.g.busy || this.g.radio || this.g.dodge.soon < 4) return; if ((this.lt = (this.lt || 0) + dt) < (n ? 5 : 1)) return; this.lt = 0;
+    if (n > 1) { P.taught = true; store.save(); return; } this.lesson = n + 1; this.g.note(['Left thumb steers. Push towards an enemy and the jet follows it.', 'The gun fires by itself. Press any button that glows.'][n], 5, true);
   }
 
   // Speed: fast to get there, matched once behind something, and in a turn the speed at which the jet turns best. Whoever touches the throttle has it for a while.
@@ -85,11 +88,11 @@ export class Help {
     const e = v - f.tas; c.throttle = clamp(.62 + e * .02, 0, 1); c.burner = S.boost || e > (Math.abs(f.nz) > 3 ? 5 : 45); if (!S.brake) c.brake = e < -50 ? 1 : 0;
   }
 
-  // Would a burst fired now hit? In short bursts, so that the gun never gets too hot.
+  // Would a burst fired now hit?
   shoot() {
-    const g = this.g, p = g.player, T = g.selected, G = p.gun; if (G.heat > .8) this.hot = true; else if (G.heat < .35) this.hot = false; if (this.hot || !T || !g.leadOn || g.wall || g.over || G.ammo === 0) return false;
+    const g = this.g, p = g.player, T = g.selected; if (!T || !g.leadOn || g.wall || g.over) return false;
     const d = T.pos.distanceTo(p.pos); return d < 1250 && g.barrel && g.barrel.angleTo(g.leadDir) < .008 + .7 * T.radius / d;
   }
-  // Flares when a missile is close, with a moment to see it first.
-  flares(dt) { const g = this.g, p = g.player; let near = 1e9; for (const m of g.weapons.missiles) if (m.on && m.target === p) near = Math.min(near, m.dist); this.wary = near < 1500 ? this.wary + dt : 0; return this.wary > .35; }
+  // The safety net: flares when a missile is almost there and nobody has dodged. They fool it more often than not, the dodge always does.
+  flares(dt) { const g = this.g, D = g.dodge; this.wary = D.soon < .62 && !D.on && g.weapons.missiles.some(m => m.on && m.target === g.player) ? this.wary + dt : 0; return this.wary > .06; }
 }

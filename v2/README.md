@@ -31,7 +31,7 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 | Missile | Middle mouse, or E |
 | Nova drive | Q |
 | Call for help | G |
-| Flares | C |
+| Dodge | C |
 | Next target | T |
 | Change view | V |
 | Look around | R |
@@ -41,14 +41,23 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 
 Every key can be changed in the settings. A gamepad works too.
 
+### How to win a fight
+
+- **Red enemies first.** Drones circle until a few of them turn red and dive on the city. Stop all of them and the city recovers a little.
+- **Dodge at the last moment.** A ring closes round your jet before something hits. Dodge just before it shuts: everything goes past you and your next shots do double damage.
+- **Hold Blaster on the big ones,** and let go when their weak spot glows.
+- **Keep a combo going.** The longer it lasts, the harder your guns hit.
+- Every mission has **three stars** to win. The briefing says what for.
+
 ### On a phone
 
 Turn it sideways. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target.
 
 | Button | What it does |
 | --- | --- |
-| Gun | Fires at once |
-| Missile | Lights up red when it will find its way |
+| Gun | Fires at once. The ring shows how hot it is: too hot, it fires slower |
+| Dodge | Rolls out of the way. It lights up when something is about to hit |
+| Missile | Lights up red when it will find its way. New ones come by themselves |
 | Target | Turns you to the enemy, press again for the next one |
 | Boost | Afterburner |
 | Blaster | Hold to charge, let go to fire |

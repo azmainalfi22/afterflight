@@ -12,7 +12,7 @@ const TAU = Math.PI * 2, D2R = Math.PI / 180, { min, max, abs, sin, cos, tan, ro
 const people = n => n >= 1e9 ? `${+(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : `${Math.round(n / 1000) * 1000}`.replace(/(\d)(?=(\d{3})+$)/g, '$1,');
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, t) => a + (b - a) * t;
 export const COLOURS = { green: [104, 255, 150], amber: [255, 190, 92], blue: [140, 216, 255], white: [240, 246, 244] };
-const RED = [255, 92, 74], FOE = [255, 104, 80], AMBER = [255, 196, 84], WHITE = [238, 243, 245], NOVA = [150, 226, 255], rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const RED = [255, 92, 74], FOE = [255, 104, 80], AMBER = [255, 196, 84], GOLD = [255, 226, 122], WHITE = [238, 243, 245], NOVA = [150, 226, 255], rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 export const UNITS = {
   aviation: { v: 1.943844, h: 3.28084, d: 1 / 1852, vn: 'kt', hn: 'ft', dn: 'nm', vMinor: 10, vMajor: 50, hMinor: 100, hMajor: 500, low: 1500 },
   metric: { v: 3.6, h: 1, d: .001, vn: 'km/h', hn: 'm', dn: 'km', vMinor: 20, vMajor: 100, hMinor: 50, hMajor: 200, low: 450 },
@@ -90,16 +90,16 @@ export class Hud {
 
   // --- the frame ------------------------------------------------------------------------------------------------
   draw(s, dt) {
-    const c = this.c, W = this.W, H = this.H, d = this.dpr; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); this.t += dt; this.s = s; const mode = s.mode;
+    this.input?.film?.(s.mode === 'cine'); const c = this.c, W = this.W, H = this.H, d = this.dpr; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); this.t += dt; this.s = s; const mode = s.mode;
     this.col = COLOURS[store.settings.hud] || COLOURS.green; this.css = this.cssFor === this.col ? this.css : rgb(this.cssFor = this.col); this.u = UNITS[store.settings.units] || UNITS.aviation; this.calm = store.settings.reducedMotion || store.settings.reduceFlash;
     this.dirty = mode === 'cockpit' ? this.display.tick(s, dt, this.col, this.u) : -1;
     if (this.v0 >= 0 && dt > 0) this.acc += ((s.speed - this.v0) / dt - this.acc) * min(1, dt * 2.5); this.v0 = s.speed;
     if (mode === 'photo') return; this.hurtK = max(s.hurt || 0, this.hurtK - dt * 1.6); this.gk += (clamp(((s.g ?? 1) - 6.2) / 3.2, 0, 1) - this.gk) * min(1, dt * 1.3);
     if (this.vignettes) { if (this.gk > .02) { c.globalAlpha = this.gk * .8; c.fillStyle = this.vG; c.fillRect(0, 0, W, H); } const r = clamp((-1.2 - (s.g ?? 1)) / 2, 0, 1); if (r > 0) { c.globalAlpha = r * .5; c.fillStyle = this.vRed; c.fillRect(0, 0, W, H); } const h = max(this.hurtK * .7, s.hp < .3 ? (.3 - s.hp) * 1.4 * (this.calm ? .7 : .7 + .3 * sin(this.t * 5)) : 0); if (h > .01) { c.globalAlpha = min(1, h); c.fillStyle = this.vHurt; c.fillRect(0, 0, W, H); } c.globalAlpha = 1; }
-    if (mode === 'cine') { this.radio(s, dt); return; }
+    if (mode === 'cine') { this.message(s, dt); return; }
     this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);
     if (this.phone) this.simple(s); else if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
-    this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); this.radio(s, dt);
+    this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); this.message(s, dt);
   }
   clear() { const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); }
 
@@ -185,8 +185,19 @@ export class Hud {
   target(t, ink, f, k, u, plain) {
     const r = clamp(t.size || 900 / max(60, t.dist) * k * .5, k * .85, k * 3.4), S = t.selected;
     if (S) { ink.box(t.x, t.y, r, r); if (t.locked) { ink.diamond(t.x, t.y, r * 1.42); } } else if (t.kind === 'missile' || t.kind === 'bomb') ink.diamond(t.x, t.y, k * .5); else if (t.kind === 'wasp') { const q = k * .42; ink.line(t.x - q, t.y - r * .7 - q, t.x, t.y - r * .7); ink.line(t.x + q, t.y - r * .7 - q, t.x, t.y - r * .7); } else ink.corners(t.x, t.y, r * .9, r * .9, r * .5);                       // small drones get a tick each: eighty boxes would hide the swarm
-    if (S) { if (!plain) { const y = t.y + r + f.size * .95, x = this.dec(f, t.dist * u.d, 1, t.x - r, y, -1); if (t.name) this.label(t.name, f.size * .95, t.x - r, t.y - r - f.size * .85, -1, this.foe, true); if (t.closure !== undefined && !this.phone) this.int(f, t.closure * u.v, x + f.adv, y, -1); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
+    if (t.raid) { const q = k * .95, y = t.y - r - k * .4; this.red.line(t.x - q, y - q, t.x, y); this.red.line(t.x + q, y - q, t.x, y); this.red.line(t.x - q, y - q * 1.7, t.x, y - q * .7); this.red.line(t.x + q, y - q * 1.7, t.x, y - q * .7); this.told = true; }          // one of an attack run: these first
+    if (S) { const y = t.y + max(r, k * 2) + f.size * 1.05, X = max(t.x - r, this.sl + 10);     // its words stay on the screen, and off the radar and the line of text at the top
+      if (!plain && !(this.phone && y < (X < this.scopeBox + 8 ? this.scopeBox - this.sl + 8 : 56))) { const x = this.dec(f, t.dist * u.d, 1, X, y, -1); if (t.name && t.kind !== 'wasp' && !(this.phone && t.y - r < 90)) this.label(t.name, f.size * .95, X, t.y - r - f.size * .85 - (t.raid ? k * 1.8 : 0), -1, this.foe, true); this.advise(this.s.advice, x + f.adv * .8, y, f.size * 1.08); } if (t.hp !== undefined && t.hp < 1) { ink.line(t.x - r, t.y + r + 3, t.x - r + 2 * r * max(0, t.hp), t.y + r + 3); } }
     if (t.guard > 0) this.ice.line(t.x - r, t.y + r + (S ? 7 : 3), t.x - r + 2 * r * t.guard, t.y + r + (S ? 7 : 3));                       // its energy shield, blue like ours
+  }
+
+  // What to do with it this second. Bright when it is time to press, pale while it is not.
+  advise(A, x, y, size) { if (!A?.t || A.a === 'flare') return; const go = !!A.a, n = this.label(A.t, size, x, y, -1, go ? GOLD : WHITE, true, go ? 1 : .8), k = go && !this.touch && this.input?.label?.(A.a); if (k && k !== 'Not set') this.keycap(k, x + n.w + size * 1.1 + this.measure(k, size * .85, 0).w, y, size * .85); }
+  // Something is about to hit: a ring closes on the sight, and when it is there it is time to dodge. After a perfect one the same ring runs out in gold: double damage.
+  dodge(s, k) {
+    const D = s.dodge, { c, bx, by } = this, R = k * 3.1, w = this.red, one = max(1, this.k); this.asked = false; if (!D) return; if (D.counter > 0) { const v = D.counter / 4.5; w.arc(bx, by, R, -PI / 2, -PI / 2 + v * TAU); w.flush(c, 'rgb(255,214,96)', 3 * one, 1, 1.4); this.text(this.sheet(max(15, k * 1.25), AMBER), '×2', bx + R + k * .7, by, -1); }
+    if (D.on || !D.ready || D.soon > 3.2) return; const now = D.last, q = clamp((D.soon - .5) / 2.7, 0, 1), key = !this.touch && this.input?.label?.('flare'); this.asked = true; w.arc(bx, by, R); w.arc(bx, by, R * (1 + 2.4 * q)); w.flush(c, now ? 'rgb(255,244,190)' : 'rgb(255,84,64)', (now ? 4 : 2.4) * one, 1, 1.6);
+    const z = max(16, k * 1.3) * (now && !this.calm ? 1.12 : 1), y = by + R + z * 1.1, n = this.label('Dodge', z, bx, y, 0, now ? GOLD : RED, true); if (key && key !== 'Not set') this.keycap(key, bx + n.w / 2 + z * 1.4 + this.measure(key, z * .8, 0).w, y, z * .8);
   }
 
   // What the last hit did, where the eye already is: white for the hull, warm and wide for something vital, blue brackets for a shield, grey for armour.
@@ -203,38 +214,40 @@ export class Hud {
     let near = 0; for (let i = 0; i < s.targets.length; i++) {
       const t = s.targets[i]; if (t.tell > 0) { if (t.on) this.claws(t.x, t.y, k, t.tell); else { const a = t.ang, sx = sin(a), sy = -cos(a), q = min(ex * .66 / max(.001, abs(sx)), ey * .72 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q; for (let n = 0; n < 3; n++) { const z = k * (1.2 + n * .5 * t.tell); this.red.line(x + sx * z, y + sy * z, x - sy * z - sx * z * .3, y + sx * z - sy * z * .3); this.red.line(x + sx * z, y + sy * z, x + sy * z - sx * z * .3, y - sx * z - sy * z * .3); } } this.told = true; } if (t.on) { if (!inside || !this.inGlass(t.x, t.y)) this.target(t, ink, f, k, u, false); continue; }
       if (!t.selected && (this.phone || t.kind === 'wasp' && (t.dist > 1500 || ++near > 4))) continue;                              // of a swarm only the closest few get an arrow
-      const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = this.phone ? H * .28 : min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? this.phone ? 1.9 : .95 : .6);   // a chevron on the rim: turn this way
+      const a = t.ang ?? atan2(t.x - cx, cy - t.y), sx = sin(a), sy = -cos(a), q = this.phone ? H * .28 : min(ex * .72 / max(.001, abs(sx)), ey * .8 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * (t.selected ? this.phone ? 1.6 : .95 : .6);   // a chevron on the rim: turn this way
       ink.line(x + sx * z, y + sy * z, x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4); ink.line(x + sx * z, y + sy * z, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); if (t.selected) { ink.line(x - sy * z * .8 - sx * z * .4, y + sx * z * .8 - sy * z * .4, x + sy * z * .8 - sx * z * .4, y - sx * z * .8 - sy * z * .4); this.dec(f, t.dist * u.d, 1, x - sx * k * 2, y - sy * k * 1.8); }
     }
+    // an attack run out of sight: this way
+    const Q = s.raid; if (Q && !Q.on) { const sx = sin(Q.ang), sy = -cos(Q.ang), q = this.phone ? H * .36 : min(ex * .62 / max(.001, abs(sx)), ey * .68 / max(.001, abs(sy))), x = cx + sx * q, y = cy + sy * q, z = k * 1.5; for (let n = 0; n < 2; n++) { const b = n * k * .9, X = x + sx * b, Y = y + sy * b; this.red.line(X + sx * z * .6, Y + sy * z * .6, X - sy * z - sx * z * .3, Y + sx * z - sy * z * .3); this.red.line(X + sx * z * .6, Y + sy * z * .6, X + sy * z - sx * z * .3, Y - sx * z - sy * z * .3); } this.told = true; }
     if (ink.n || ink.m) ink.flush(c, inside ? this.css : 'rgb(255,86,62)', 1.6 * max(1, this.k), 1, inside ? 1 : .6);
     if (this.ice.n) this.ice.flush(c, 'rgb(120,205,255)', 2.6 * max(1, this.k), 1, 1.6);
     if (this.told) { this.told = false; this.red.flush(c, 'rgb(255,60,44)', 2.4 * max(1, this.k), 1, 1.6); }
-    const w = s.waypoint, busy = this.phone && w?.on && this.selected(s); if (w && !(busy && busy.on && hypot(busy.x - w.x, busy.y - w.y) < 90)) { const x = w.on ? w.x : cx + sin(w.ang || 0) * (this.phone ? H * .37 : ex * .66), y = w.on ? w.y : cy - cos(w.ang || 0) * (this.phone ? H * .37 : ey * .74); this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); if (w.name) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
+    const w = s.waypoint, busy = this.phone && w?.on && this.selected(s); if (w && !(busy && busy.on && hypot(busy.x - w.x, busy.y - w.y) < 90)) { const x = w.on ? w.x : cx + sin(w.ang || 0) * (this.phone ? H * .37 : ex * .66), y = w.on ? w.y : cy - cos(w.ang || 0) * (this.phone ? H * .37 : ey * .74); this.ink.diamond(x, y, k * .55); this.ink.arc(x, y, 1); const free = !this.phone || !this.selected(s); if (w.name && free) this.label(w.name, max(11, k * .85), x, y - k * 1.3, 0, WHITE, false, .9); if (free) this.dec(this.sheet(max(10.5, k * .8)), w.dist * u.d, 1, x, y + k * 1.25); }
     // Where the mouse points: the jet flies towards it.
     if (s.aim && !this.phone && !(this.input && this.input.s.direct)) { const { x, y } = s.aim, r = k * .72, X = this.bx, Y = this.by, m = hypot(x - X, y - Y); this.pale.arc(x, y, r); this.pale.arc(x, y, .9); if (m > k * 3) { const a = r / m, b = 1 - k * 1.1 / m; this.dim.dashes(mix(x, X, a), mix(y, Y, a), mix(x, X, b), mix(y, Y, b), clamp(m / 16, 3, 16) | 0); } }
     if (s.hits > .01) this.struck(s, k);
     // A kill is not just another hit: red, larger, and it stays a moment.
     if (s.killed > .01) { const p = s.aim || { x: this.bx, y: this.by }, g = 1 - s.killed, r = k * (.8 + g * 1.1), q = k * 1.25; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.red.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); this.red.flush(c, 'rgb(255,70,50)', 3 * max(1, this.k), min(1, s.killed * 2), 1.4); }
-    if (s.note?.left > 0) { const N = s.note, z = max(13, k * 1.05), L = this.phone && N.text.length > 40 ? N.text.split(/(?<=\.) /) : [N.text], y = this.phone ? max(H * .27, this.radioLow || 0) : cy + min(W, H) * .17; for (let i = 0; i < L.length; i++) this.label(L[i], z, cx, y + i * z * 1.35, 0, N.good ? WHITE : [255, 190, 90], true, min(1, N.left * 4)); } if (s.shoot && !(this.touch && store.settings.autoGun)) { const T = this.selected(s); if (T?.on && (this.calm || this.t * 4 % 1 < .65)) this.label('SHOOT', max(12, k * .95), T.x, T.y - k * 3.1, 0, [255, 240, 160], true, .95); }
+    this.dodge(s, k); const N = s.note; if (N?.left > 0 && N.pop && !this.asked) this.label(N.text, max(14, k * 1.1), cx, this.phone ? this.by + k * 4.6 : cy + min(W, H) * .17, 0, N.good ? WHITE : AMBER, true, min(1, N.left * 4));
     // The small cross is where the barrels look, a few degrees round the nose at most. Once it sits on the lead mark it goes away and the mark itself turns warm: shoot.
     if (s.gun && s.lead && !s.ongun) { const { x, y } = s.gun, q = k * .34; this.pale.line(x - q, y, x + q, y); this.pale.line(x, y - q, x, y + q); }
     if (s.ongun && s.lead) { this.pipper(s, this.red, k, this.selected(s), true); this.red.flush(c, 'rgb(255,222,110)', 2.6 * max(1, this.k), 1, 1.4); }
     // Barrels getting hot: an arc under the ring that fills up, red once they have to cool.
     if (s.aim && (s.heat > .45 || this.jammed)) { const h = clamp(s.heat, 0, 1), J = this.jammed = s.heat >= .999 || this.jammed && s.heat > .35, n = PI * .62 * h, w = this.red; w.arc(s.aim.x, s.aim.y, k * 1.35, PI / 2 - n / 2, PI / 2 + n / 2); w.flush(c, J ? 'rgb(255,70,50)' : h > .75 ? 'rgb(255,176,70)' : 'rgb(236,240,236)', 2.6 * max(1, this.k), J && !this.calm && this.t * 5 % 1 > .6 ? .35 : clamp((h - .4) * 4, .3, 1), 1); }
     // Threat ring: missiles coming at us, the closer the longer.
-    if (s.threats?.length) { const r = min(W, H) * .235; let near = 1e9; for (let i = 0; i < s.threats.length; i++) { const t = s.threats[i], a = t.ang - PI / 2, n = clamp(1 - t.dist / 6000, .1, 1), X = cx + cos(a) * r, Y = cy + sin(a) * r, z = k * (1.1 + n * 1.6), dx = cos(a), dy = sin(a); near = min(near, t.dist); this.red.arc(cx, cy, r, a - .07 - n * .16, a + .07 + n * .16); this.red.line(X - dx * z, Y - dy * z, X - dy * z * .5, Y + dx * z * .5); this.red.line(X - dx * z, Y - dy * z, X + dy * z * .5, Y - dx * z * .5); this.dec(this.sheet(max(11, k * .92), RED), t.dist * u.d, 1, X + dx * k * 1.8, Y + dy * k * 1.5); } const hz = clamp(6000 / near, 2, 9); this.red.flush(c, 'rgb(255,84,64)', 2.2 * max(1, this.k), this.calm || (this.t * hz) % 1 < .62 ? 1 : .35, 1.4); }
+    if (s.threats?.length) { const r = min(W, H) * .235; let near = 1e9; for (let i = 0; i < s.threats.length; i++) { const t = s.threats[i], a = t.ang - PI / 2, n = clamp(1 - t.dist / 6000, .1, 1), X = cx + cos(a) * r, Y = cy + sin(a) * r, z = k * (1.1 + n * 1.6), dx = cos(a), dy = sin(a); near = min(near, t.dist); this.red.arc(cx, cy, r, a - .07 - n * .16, a + .07 + n * .16); this.red.line(X - dx * z, Y - dy * z, X - dy * z * .5, Y + dx * z * .5); this.red.line(X - dx * z, Y - dy * z, X + dy * z * .5, Y - dx * z * .5); if (!this.phone) this.dec(this.sheet(max(11, k * .92), RED), t.dist * u.d, 1, X + dx * k * 1.8, Y + dy * k * 1.5); } const hz = clamp(6000 / near, 2, 9); this.red.flush(c, 'rgb(255,84,64)', 2.2 * max(1, this.k), this.calm || (this.t * hz) % 1 < .62 ? 1 : .35, 1.4); }
     if (this.hurtK > .02 && s.hurtAng !== undefined) { const a = s.hurtAng - PI / 2; this.red.arc(cx, cy, min(W, H) * .3, a - .32, a + .32); this.red.flush(c, 'rgb(255,60,40)', 5 * this.k, min(1, this.hurtK), 2); }
     this.dim.flush(c, this.css, 1.2, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6 * max(1, this.k), .95, .5); this.ink.flush(c, this.css, 1.5 * max(1, this.k));
   }
 
   // --- a phone, both views: only what a glance can take in. Speed and height, the horizon, where the gun points, where to shoot.
   simple(s) {
-    const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(19), f = this.sheet(12), cy = H * .44, off = min(W * .235, H * .54), k = 11, T = this.selected(s);
-    this.int(F, s.speed * u.v, W / 2 - off, cy, 1); this.label(u.vn, 11, W / 2 - off, cy - 17, 1, this.col); this.int(s.agl * u.h < u.low ? this.sheet(19, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1); this.label(u.hn, 11, W / 2 + off, cy - 17, -1, this.col);
+    const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(15), f = this.sheet(12), cy = H * .44, off = min(W * .2, H * .46), k = 11, T = this.selected(s);
+    c.globalAlpha = .85; this.int(F, s.speed * u.v, W / 2 - off - 18, cy, 1); const e = this.int(s.agl * u.h < u.low ? this.sheet(15, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1); c.globalAlpha = 1; this.label(u.vn, 10, W / 2 - off, cy + 1, 1, this.col, false, .8); this.label(u.hn, 10, e + 4, cy + 1, -1, this.col, false, .8);
     this.ladder(s, 45, k * 7, k * 3.4, 40, f, this.dim); this.dim.flush(c, this.css, 1.6, .7, .5);
     pale.arc(bx, by, 9); pale.arc(bx, by, 1.1); for (let i = -1; i <= 1; i += 2) { pale.line(bx + i * 9, by, bx + i * 17, by); pale.line(bx, by + i * 9, bx, by + i * 14); }
     if (T && s.missiles > 0 && T.lock > 0) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, T); this.scope(s, 10, true);
-    ink.flush(c, this.css, 2, 1, .7); pale.flush(c, 'rgb(246,250,250)', 1.8, .95, .6); const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) this.text(this.sheet(20, w[0] === 'BINGO' ? AMBER : RED), w[0], W / 2, H * .66);
+    ink.flush(c, this.css, 2, 1, .7); pale.flush(c, 'rgb(246,250,250)', 1.8, .95, .6); const w = s.warnings; if (w?.length && !(w[0] === 'MISSILE' && s.dodge) && (this.calm || this.t % .36 < .24)) this.text(this.sheet(20, w[0] === 'BINGO' ? AMBER : RED), w[0], W / 2, H * .66);
   }
 
   // --- chase view: numbers move out to the edges --------------------------------------------------------------------------
@@ -248,14 +261,14 @@ export class Hud {
     if (!T) { const x = cx - off - k * 7.6, y0 = cy + th / 2, h = th; dim.line(x, y0, x, y0 - h); dim.line(x - 3, y0 - h * .86, x + 3, y0 - h * .86); const t = s.throttle || 0; c.fillStyle = s.burner ? 'rgb(255,170,80)' : this.css; c.globalAlpha = .85; c.fillRect(x - 2, y0 - h * .86 * t, 4, h * .86 * t); if (s.burner) c.fillRect(x - 2, y0 - h, 4, h * .14); c.globalAlpha = 1; }
     this.headingTape(ink, S, f, cx, 44 * this.k + k * .6, min(W * (this.touch ? .25 : .3), 420 * this.k), s.heading, s); this.stores(s, k, S, f, F); if (!this.touch || H > 560) this.scope(s, k); else this.scope(s, k, true);
     dim.flush(c, this.css, 1.2, .55, .5); ink.flush(c, this.css, 1.5 * max(1, this.k), 1, .7);
-    const w = s.warnings; if (w?.length && (this.calm || this.t % .36 < .24)) this.text(this.sheet(max(18, k * 2), w[0] === 'BINGO' ? AMBER : RED), w[0], cx, cy + H * .2);
+    const w = s.warnings; if (w?.length && !(w[0] === 'MISSILE' && s.dodge) && (this.calm || this.t % .36 < .24)) this.text(this.sheet(max(18, k * 2), w[0] === 'BINGO' ? AMBER : RED), w[0], cx, cy + H * .2);
   }
   // Bottom right: what is left. Shapes first, numbers second.
   stores(s, k, S, f, F) {
     if (this.phone) return; const { c, W, H, ink, dim } = this, up = this.touch ? H * .02 + k * 5.2 : 0, R = W - this.sr - (this.touch ? k * 1.2 : 26 * this.k), w = k * 12; let y = this.touch ? up + k * 2 : H - 26 * this.k - k * 7.2;
     this.label('Gun', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); if (s.ammo < 0) this.endless(ink, R - k * .72, y, k * .32); else this.int(s.ammo < 60 ? this.sheet(max(13, k * 1.3), AMBER) : F, s.ammo, R, y, 1); y += k * .95; dim.line(R - w, y, R, y); if (s.heat > .01) { c.fillStyle = s.heat > .8 ? 'rgb(255,110,80)' : this.css; c.fillRect(R - w, y - 1.5, w * min(1, s.heat), 3); }
     y += k * 1.3; this.label('Missiles', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); const n = min(8, s.maxMissiles || max(4, s.missiles)); for (let i = 0; i < n; i++) { const x = R - (n - 1 - i) * k * .72 - k * .3, on = i < s.missiles, q = on ? ink : dim; q.line(x, y - k * .6, x, y + k * .5); if (on) { q.line(x - k * .2, y + k * .55, x, y + k * .2); q.line(x + k * .2, y + k * .55, x, y + k * .2); } }
-    y += k * 1.45; this.label('Flares', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); this.int(s.flares < 5 ? this.sheet(max(11, k), AMBER) : f, s.flares, R, y, 1);
+    y += k * 1.45; this.label('Dodge', max(10.5, k * .86), R - w, y, -1, WHITE, false, .8); if (s.dodge) { const v = 1 - s.dodge.wait, W2 = k * 3.4; dim.line(R - W2, y, R, y); c.fillStyle = v >= 1 ? this.css : 'rgb(255,196,84)'; c.fillRect(R - W2, y - 1.5, W2 * v, 3); }
     y += k * 1.25; const bar = (v, col, h) => { c.globalAlpha = .28; c.fillStyle = '#04120c'; c.fillRect(R - w - 1, y - 1, w + 2, h + 2); c.fillStyle = col; c.globalAlpha = .22; c.fillRect(R - w, y, w, h); c.globalAlpha = 1; c.fillRect(R - w, y, w * clamp(v, 0, 1), h); };
     if (s.shield !== undefined) { bar(s.shield, 'rgb(140,216,255)', 4 * this.k); y += 4 * this.k + 4; } bar(s.hp, s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)', 7 * this.k);
   }
@@ -270,27 +283,33 @@ export class Hud {
   edges(s, dt) {
     const { c, W, H, col } = this, K = this.k, k = max(12, 14.5 * K), pad = 26 * K, small = this.phone, x = small ? (this.scopeBox || 0) + 14 : pad + this.sl, o = s.objective;
     { const R = this.cornerR; c.fillStyle = this.cornerL; c.fillRect(0, 0, R, R); c.fillStyle = this.cornerRt; c.fillRect(W - R, 0, R, R); }          // a little shade in the top corners, so the words survive a white sky
-    if (o) { let y = pad + k * .4; const room = small ? W * (s.boss ? .36 : .42) - x - 8 : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86, room); y += m.h; } if (o.total > 1) { const n = min(o.total, 12), w = min(16 * K, 150 * K / n), g = 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, 4 * K); } } }
+    // The job in one line. How to do it stays for a few seconds, then it makes room.
+    if (o) {
+      if (o.title !== this.goal) { this.goal = o.title; this.goalT = small ? 8 : 12; } else if (o.detail !== this.goalHow) this.goalT = max(this.goalT, small ? 3.5 : 6); this.goalHow = o.detail; this.goalT = max(0, this.goalT - dt);
+      let y = small ? 20 : pad + k * .4; const room = small ? min(W * .3, 250) : min(W * .3, 330 * K), l = this.label(o.title, k, x, y, -1, WHITE, true, 1, room); y += l.h; if (o.detail && this.goalT > 0) { const m = this.label(o.detail, k * .86, x, y, -1, WHITE, false, .86 * min(1, this.goalT * 2), room); y += m.h; }
+      if (o.total > 1) { const n = min(o.total, 12), w = small ? 7 : min(16 * K, 150 * K / n), g = small ? 3 : 4 * K; for (let i = 0; i < n; i++) { c.fillStyle = i < o.done / o.total * n ? this.css : 'rgba(238,243,245,.3)'; c.fillRect(x + i * (w + g), y - k * .3, w, small ? 3 : 4 * K); } } }
     let X = W - this.sr - (this.phone ? 134 : pad), y = this.phone ? 9 : pad;
     // The city: how much of it still stands, and who is safe in it. What was just lost stays red for a moment.
     if (s.city) {
       const C = s.city, v = clamp(C.integrity, 0, 1), w = this.phone ? 118 : 190 * K; if (this.cityName !== C.name) { this.cityName = C.name; this.cityWas = this.lost = v; } if (v < this.cityWas - .001) this.cityK = 1; this.cityWas = v; this.lost += (v - this.lost) * min(1, dt * (this.cityK > .6 ? 0 : 2.2)); this.cityK = max(0, this.cityK - dt * .8);
       const n = Math.round((C.people || 0) * v / 1e4); if (n !== this.safeN) { this.safeN = n; this.safeTxt = people((C.people || 0) * v) + ' safe'; }
-      this.label(C.name, k, X, y + k * .4, 1, WHITE, true); y += k * 1.15; const h = 6 * K, x0 = X - w; c.globalAlpha = .4; c.fillStyle = '#04120c'; c.fillRect(x0 - 1, y - 1, w + 2, h + 2); c.globalAlpha = 1; c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x0, y, w, h); c.fillStyle = 'rgb(255,92,74)'; c.fillRect(x0, y, w * max(v, this.lost), h); c.fillStyle = v < .3 ? 'rgb(255,146,84)' : v < .6 ? 'rgb(255,206,110)' : 'rgb(238,243,245)'; c.fillRect(x0, y, w * v, h); y += h + k * .8; this.label(this.safeTxt, k * .84, X, y, 1, this.cityK > .05 ? RED : WHITE, false, .9); y += k * .95;
+      this.label(C.name, k, X, y + k * .4, 1, WHITE, true); y += k * 1.15; const h = 6 * K, x0 = X - w; c.globalAlpha = .4; c.fillStyle = '#04120c'; c.fillRect(x0 - 1, y - 1, w + 2, h + 2); c.globalAlpha = 1; c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x0, y, w, h); c.fillStyle = 'rgb(255,92,74)'; c.fillRect(x0, y, w * max(v, this.lost), h); c.fillStyle = v < .3 ? 'rgb(255,146,84)' : v < .6 ? 'rgb(255,206,110)' : 'rgb(238,243,245)'; c.fillRect(x0, y, w * v, h); y += h + k * .8; if (!small) { this.label(this.safeTxt, k * .84, X, y, 1, this.cityK > .05 ? RED : WHITE, false, .9); y += k * .95; }
     }
-    if (s.score !== undefined) {
+    if (small) { const C = s.combo, n = C?.n || 0; if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = 16 + min(n, 10) * .6 + (this.calm ? 0 : this.comboK * 5); y += k * .35; this.text(this.sheet(round(z), AMBER), '×' + n, X, y, 1); this.int(this.sheet(13, WHITE), s.score, X - 46, y, 1, 1, true); if (C.left !== undefined) { c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - 118, y + 13, 118, 2); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - 118 * clamp(C.left, 0, 1), y + 13, 118 * clamp(C.left, 0, 1), 2); } } this.combo = n; }          // the score is there while a combo runs, and otherwise in the pause menu
+    else if (s.score !== undefined) {
       this.int(this.sheet(max(14, (s.city ? 16 : 20) * K), WHITE), s.score, X, y + k * .5, 1, 1, true); const C = s.combo, n = typeof C === 'number' ? C : C?.n || 0;
-      if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(13, (15 + min(n, 10)) * K) * (1 + (this.calm ? 0 : this.comboK * .3)); if (this.phone) this.text(this.sheet(15, AMBER), '×' + n, X - 66, y + k * .5, 1); else this.text(this.sheet(round(z), AMBER), '×' + n, X, y + k * 1.4 + z * .55, 1); if (C.left !== undefined && !this.phone) { const w = 74 * K; c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - w, y + k * 1.55 + z * 1.15, w, 3 * K); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - w * clamp(C.left, 0, 1), y + k * 1.55 + z * 1.15, w * clamp(C.left, 0, 1), 3 * K); } } this.combo = n; this.rightY = y + k * 4;
+      if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(13, (15 + min(n, 10)) * K) * (1 + (this.calm ? 0 : this.comboK * .3)); this.text(this.sheet(round(z), AMBER), '×' + n, X, y + k * 1.4 + z * .55, 1); if (C.left !== undefined) { const w = 74 * K; c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - w, y + k * 1.55 + z * 1.15, w, 3 * K); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - w * clamp(C.left, 0, 1), y + k * 1.55 + z * 1.15, w * clamp(C.left, 0, 1), 3 * K); } } this.combo = n; this.rightY = y + k * 4;
     }
-    const top = s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
+    const top = small ? 14 : s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
     if (b) { const w = min(W * (small ? .24 : .36), 520 * K), y = top + k * 1.5, n = b.phases || 1, g = 4, seg = (w - g * (n - 1)) / n, left = max(0, (b.phase ?? 1) - 1); this.label(b.name, k * .95, W / 2, top + k * .3, 0, WHITE, true); for (let i = 0; i < n; i++) { const X = W / 2 - w / 2 + i * (seg + g), v = i < n - 1 - left ? 1 : i === n - 1 - left ? clamp(b.hp, 0, 1) : 0; c.fillStyle = 'rgba(6,16,20,.55)'; c.fillRect(X - 1, y - 1, seg + 2, 8 * K + 2); c.fillStyle = 'rgba(255,120,92,.25)'; c.fillRect(X, y, seg, 8 * K); c.fillStyle = 'rgb(255,120,92)'; c.fillRect(X, y, seg * v, 8 * K); } }
-    const t = s.transit; if (t) { const w = min(W * .3, 380 * K), y = this.phone ? max(72, top + k * (b ? 3.4 : .8)) : top + k * (b ? 3.4 : .8), X = W / 2 - w / 2, p = clamp(t.progress, 0, 1); this.dim.dashes(X + w * p, y, X + w, y, 14); this.pale.line(X, y, X + w * p, y); this.pale.arc(X, y, 3); this.pale.arc(X + w, y, 3); this.pale.line(X + w * p + 7, y, X + w * p - 5, y - 6); this.pale.line(X + w * p + 7, y, X + w * p - 5, y + 6); this.dim.flush(c, this.css, 1.4, .8, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6, 1, .5); this.label(t.from, k * .88, X - 10, y, 1, WHITE); this.label(t.to, k * .88, X + w + 10, y, -1, WHITE); }
+    const t = s.transit; if (t && !small) { const w = min(W * .3, 380 * K), y = this.phone ? max(72, top + k * (b ? 3.4 : .8)) : top + k * (b ? 3.4 : .8), X = W / 2 - w / 2, p = clamp(t.progress, 0, 1); this.dim.dashes(X + w * p, y, X + w, y, 14); this.pale.line(X, y, X + w * p, y); this.pale.arc(X, y, 3); this.pale.arc(X + w, y, 3); this.pale.line(X + w * p + 7, y, X + w * p - 5, y - 6); this.pale.line(X + w * p + 7, y, X + w * p - 5, y + 6); this.dim.flush(c, this.css, 1.4, .8, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6, 1, .5); this.label(t.from, k * .88, X - 10, y, 1, WHITE); this.label(t.to, k * .88, X + w + 10, y, -1, WHITE); }
   }
 
   // The heroic weapons, bottom right in both views: blaster heat, the Nova drive in eight cells of one second each, and help.
   power(s, dt) {
-    const B = s.blaster, N = s.nova, G = s.gift; this.input?.power?.(N ? (N.on ? 0 : N.fill) : 0, s.roam ? 'map' : !!G?.ready, s.missiles, s.flares, this.selected(s)?.locked); if (this.phone) this.bars(s); if (!B && !N) return;
-    const { c, W, H, dim } = this, K = this.k, k = 14 * K, w = this.phone ? 116 : k * 12, R = W - this.sr - (this.phone ? 14 : 26 * K), small = max(10.5, k * .86); let y = this.phone ? 116 : H - 26 * K - (s.mode === 'chase' ? k * 8.9 : 6);
+    const B = s.blaster, N = s.nova, G = s.gift; const O = this.O ||= {}; O.nova = N ? (N.on ? 0 : N.fill) : 0; O.gift = s.roam ? 'map' : !!G?.ready; O.missiles = s.missiles; O.reload = s.reload || 0; O.locked = this.selected(s)?.locked; O.dodge = s.dodge ? 1 - s.dodge.wait : 1; O.heat = s.heat || 0; O.jammed = !!s.jammed; O.charge = B ? B.charge : 0; O.hot = B ? B.heat : 0; O.shut = !!B?.jam; O.now = s.advice?.a || ''; this.input?.power?.(O);
+    if (this.phone) { this.bars(s, dt); if (B) this.charge(s, B); if (N?.on) this.left(N); return; } if (!B && !N) return;
+    const { c, W, H, dim } = this, K = this.k, k = 14 * K, w = k * 12, R = W - this.sr - 26 * K, small = max(10.5, k * .86); let y = H - 26 * K - (s.mode === 'chase' ? k * 8.9 : 6);
     const key = a => { const n = this.input?.label?.(a); return n && this.device !== 'touch' ? n : ''; };
     if (N) {
       const on = N.on, n = 8, g = 3 * K, cw = (w - g * (n - 1)) / n, h = 9 * K, v = on ? clamp(N.left / 8, 0, 1) : clamp(N.fill, 0, 1), full = !on && v >= 1; this.fullK = full ? this.fullK + dt : 0; y -= h;
@@ -298,31 +317,45 @@ export class Hud {
       y -= k * .85; this.label(full ? 'Nova drive ready' : on ? 'Nova drive' : 'Nova', small, R - w, y, -1, full || on ? NOVA : WHITE, full || on, full || on ? 1 : .8); if (full) this.keycap(key('nova'), R, y, small); y -= k * 1.1;
     }
     if (B) {
-      const jam = B.jam, v = clamp(B.heat, 0, 1); y -= 3 * K; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(R - w - 1, y - 1, w + 2, 3 * K + 2); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(R - w, y, w, 3 * K); c.fillStyle = jam ? 'rgb(255,92,74)' : v > .7 ? 'rgb(255,196,84)' : 'rgb(150,226,255)'; c.fillRect(R - w, y, w * v, 3 * K); y -= k * .85; if (!this.phone) this.label('Blaster', small, R - w, y, -1, WHITE, false, .8); if (jam) this.label('cooling', small, R, y, 1, RED, true); y -= k * 1.35;
-      // Charge: a ring closing around the sight. It has to be where the eye already is.
+      const jam = B.jam, v = clamp(B.heat, 0, 1); y -= 3 * K; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(R - w - 1, y - 1, w + 2, 3 * K + 2); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(R - w, y, w, 3 * K); c.fillStyle = jam ? 'rgb(255,92,74)' : v > .7 ? 'rgb(255,196,84)' : 'rgb(150,226,255)'; c.fillRect(R - w, y, w * v, 3 * K); y -= k * .85; this.label('Blaster', small, R - w, y, -1, WHITE, false, .8); if (jam) this.label('cooling', small, R, y, 1, RED, true); y -= k * 1.35;
+      this.charge(s, B);
+    }
+    if (G) { this.label(G.name, small, R - w, y, -1, G.ready ? this.col : WHITE, G.ready, G.ready ? 1 : .5); if (G.ready) this.keycap(key('gift'), R, y, small); else this.label('used', small, R, y, 1, WHITE, false, .5); }
+    if (N?.on) this.left(N);
+  }
+  // Charge: a ring closing around the sight. It has to be where the eye already is.
+  charge(s, B) {
+    const c = this.c, K = this.k; {
       if (B.charge > .02) { const p = s.aim || s.bore, r = 21 * K, q = clamp(B.charge, 0, 1), a = -PI / 2; this.pale.arc(p.x, p.y, r, a, a + q * TAU); if (q >= 1) for (let i = 0; i < 4; i++) { const b = i * PI / 2 + PI / 4 + (this.calm ? 0 : this.t * 2.2); this.pale.line(p.x + cos(b) * r * 1.15, p.y + sin(b) * r * 1.15, p.x + cos(b) * r * 1.5, p.y + sin(b) * r * 1.5); } this.pale.flush(c, 'rgb(150,226,255)', (q >= 1 ? 3 : 2.2) * max(1, K), 1, 1.6); }
     }
-    if (G && !this.phone) { this.label(G.name, small, R - w, y, -1, G.ready ? this.col : WHITE, G.ready, G.ready ? 1 : .5); if (G.ready) this.keycap(key('gift'), R, y, small); else this.label('used', small, R, y, 1, WHITE, false, .5); }
-    // Eight seconds, along the lower edge of the picture: it closes from both sides.
-    if (N?.on) { const v = clamp(N.left / 8, 0, 1), h = 5 * K; c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(0, H - h, W, h); c.fillStyle = 'rgb(190,240,255)'; c.fillRect(W / 2 * (1 - v), H - h, W * v, h); }
   }
-  bars(s) { const c = this.c, w = 116, x = this.W - this.sr - 14 - w, y = 64; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, w + 2, 13); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x, y, w, 11); c.fillStyle = 'rgb(140,216,255)'; c.fillRect(x, y, w * clamp(s.shield ?? 0, 0, 1), 4); c.fillStyle = s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)'; c.fillRect(x, y + 5, w * clamp(s.hp, 0, 1), 6); }
+  // Eight seconds of Nova, along the lower edge of the picture: it closes from both sides.
+  left(N) {
+    const { c, W, H } = this, K = this.k; { const v = clamp(N.left / 8, 0, 1), h = 5 * K; c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(0, H - h, W, h); c.fillStyle = 'rgb(190,240,255)'; c.fillRect(W / 2 * (1 - v), H - h, W * v, h); }
+  }
+  // Top right on a phone, no words: shield, hull, and how full the Nova drive is.
+  bars(s, dt) { const c = this.c, w = 116, x = this.W - this.sr - 14 - w, y = 64, N = s.nova; if (N) { const v = N.on ? clamp(N.left / 8, 0, 1) : clamp(N.fill, 0, 1), full = v >= 1 && !N.on; this.fullK = full ? this.fullK + dt : 0; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y + 14, w + 2, 5); c.fillStyle = full && !this.calm && this.fullK * 2 % 1 < .5 ? '#ffffff' : 'rgb(96,190,255)'; c.fillRect(x, y + 15, w * v, 3); } c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, w + 2, 13); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x, y, w, 11); c.fillStyle = 'rgb(140,216,255)'; c.fillRect(x, y, w * clamp(s.shield ?? 0, 0, 1), 4); c.fillStyle = s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)'; c.fillRect(x, y + 5, w * clamp(s.hp, 0, 1), 6); }
   keycap(t, x, y, size) { if (!t) return; const c = this.c, m = this.measure(t, size, 0), w = m.w + size * .7; c.fillStyle = 'rgba(8,20,28,.6)'; c.strokeStyle = 'rgba(238,243,245,.8)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x - w, y - size * .72, w, size * 1.4, 3); c.fill(); c.stroke(); this.label(t, size, x - w / 2, y, 0, WHITE, true); }
 
   // The one thing that may come near the middle: what is about to happen, and how long there is to stop it.
   clock(s, dt) {
-    const T = s.threat; if (!T) { this.clockA = 0; return; } this.clockA = min(1, (this.clockA || 0) + dt * 5);
-    const { c, W, H } = this, K = this.k, left = max(0, T.left), hot = left < 15, beat = left % 1, z = round((hot ? 40 : 30) * K * (hot && !this.calm ? 1 + .10 * beat * beat * beat : 1)), f = this.sheet(max(this.phone ? 22 : 24, z), hot ? RED : WHITE), k = max(12, 15 * K); let y = s.mode === 'chase' ? (this.phone ? 50 : 98 * K) : (this.phone ? 8 : 26 * K); if (s.boss) y += 44 * K; if (s.transit) y += 26 * K;
+    // an attack run comes before the clock of the mission: it is always sooner
+    let T = s.threat; const Q = s.raid; if (Q && Q.left < 13) { const R = this.run ||= { title: '', left: 0, total: 12 }; if (this.runAt !== Q.name) { this.runAt = Q.name; R.title = 'Attack on ' + (Q.name ? Q.name.replace(/^The /, 'the ') : 'the city'); } R.left = Q.left; T = R; } this.topLow = s.boss ? 62 : 0; if (!T) { this.clockA = 0; return; } this.clockA = min(1, (this.clockA || 0) + dt * 5);
+    const { c, W, H } = this, K = this.k, left = max(0, T.left), hot = left < 15, beat = left % 1, z = round((hot ? 40 : 30) * K * (hot && !this.calm ? 1 + .10 * beat * beat * beat : 1)), f = this.sheet(max(this.phone ? 22 : 24, z), hot ? RED : WHITE), k = max(12, 15 * K); let y = this.phone ? 6 : s.mode === 'chase' ? 98 * K : 26 * K; if (s.boss) y += 44 * K; if (s.transit && !this.phone) y += 26 * K;
     c.globalAlpha = this.clockA; y += k * .6; this.label(T.title, k, W / 2, y, 0, WHITE, true, this.clockA); y += k * .7 + f.size * .72; const t = Math.ceil(left - .001), m = floor(t / 60), r = t % 60, a = f.adv, x = W / 2 - a * (m > 9 ? 2.3 : 1.8); if (hot && left < 10) this.dec(f, left, 1, W / 2, y); else { const e = this.int(f, m, x, y, -1); f.put(c, 58, e - a * .27, y); this.int(f, r, e + a * .46, y, -1, 2); }
-    const w = 190 * K, v = clamp(left / (T.total || 60), 0, 1); y += f.size * .72; c.globalAlpha = .45 * this.clockA; c.fillStyle = '#04120c'; c.fillRect(W / 2 - w / 2 - 1, y - 1, w + 2, 3 * K + 2); c.globalAlpha = this.clockA; c.fillStyle = hot ? 'rgb(255,92,74)' : 'rgb(238,243,245)'; c.fillRect(W / 2 - w / 2 * v, y, w * v, 3 * K); c.globalAlpha = 1;
+    const w = 190 * K, v = clamp(left / (T.total || 60), 0, 1); y += f.size * .72; this.topLow = y + 8; c.globalAlpha = .45 * this.clockA; c.fillStyle = '#04120c'; c.fillRect(W / 2 - w / 2 - 1, y - 1, w + 2, 3 * K + 2); c.globalAlpha = this.clockA; c.fillStyle = hot ? 'rgb(255,92,74)' : 'rgb(238,243,245)'; c.fillRect(W / 2 - w / 2 * v, y, w * v, 3 * K); c.globalAlpha = 1;
   }
 
-  // Radio captions: who, then what, on a plate dark enough to read over anything.
-  radio(s, dt) {
-    const r = s.radio, on = r && store.settings.captions; if (on && (r.id !== this.rid || r.text !== this.rtext)) { this.rid = r.id; this.rtext = r.text; this.rwho = r.who; } this.radioA = clamp(this.radioA + (on ? dt * 6 : -dt * 4), 0, 1); if (this.radioA <= 0 || !this.rtext) { this.radioLow = 0; return; }
-    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), side = s.mode === 'cockpit' && !this.phone, thumbs = this.phone && s.mode !== 'cine', fit = W <= 760 || H <= 375 ? .82 : 1, hands = !store.settings.help || !store.settings.mouseAim, x0 = this.sl + (hands ? 240 : 196), x1 = W - this.sr - (hands ? 372 : 296) * fit, high = thumbs && x1 - x0 < 200, k = max(13, (side ? 15 : 16) * K), wrap = high ? W * .48 : thumbs ? min(x1 - x0 - k * 1.8, 560) : side ? min(W * .22, 330 * K) : min(W * (this.touch ? .42 : .5), 600 * K), a = this.radioA, m = this.measure(this.rtext, k, wrap), w = m.w + k * 1.8, h = m.h + k * 1.9, x = side ? this.sl + 22 * K + w / 2 : thumbs && !high ? (x0 + x1) / 2 : W / 2, y = high ? 88 : H - (s.mode === 'cine' ? H * .12 : this.phone ? 8 : side ? 22 * K : 34 * K) - h; this.radioLow = high && a > .1 ? y + h + 16 : 0;                       // in the cockpit: lower left, beside the screens. On a phone: between the two thumbs, or above the horizon where they leave no room
-    c.globalAlpha = a * .62; c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x - w / 2, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = this.css || rgb(col); c.fillRect(x - w / 2, y, 3, h); c.globalAlpha = 1;
-    this.label(this.rwho, k * .84, x - w / 2 + k * .95, y + k * .95, -1, col, true, a); this.label(this.rtext, k, x - w / 2 + k * .95, y + k * 2.05, -1, WHITE, false, a, wrap);
+  // One message at a time, and always in the same place. First an enemy nobody has met yet, then how something works, then the radio.
+  // On a phone that is the top, clear of both thumbs; on a big screen below the sight, and the radio lower left beside the screens of the cockpit.
+  message(s, dt) {
+    const C = s.card, N = s.note, r = s.radio, M = this.msg ||= { kind: '', who: '', text: '', how: '' }, cine = s.mode === 'cine'; let on = true;
+    if (C && !cine) { M.kind = 'card'; M.who = C.name; M.text = C.what; M.how = C.how; } else if (N?.left > 0 && !N.pop && !cine) { M.kind = 'note'; M.who = ''; M.text = N.text; M.how = ''; } else if (r && store.settings.captions && !(this.asked && this.phone)) { M.kind = 'radio'; M.who = r.who; M.text = r.text; M.how = ''; } else on = false;
+    this.msgA = clamp((this.msgA || 0) + (on ? dt * 7 : -dt * 5), 0, 1); if (this.msgA <= 0 || !M.text) return;
+    const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), a = this.msgA, card = M.kind === 'card', side = !this.phone && s.mode === 'cockpit' && M.kind === 'radio', k = this.phone ? 14 : max(13, (side ? 15 : 16) * K), p = k * .9, wrap = this.phone ? min(W * .44, 380) : side ? min(W * .22, 330 * K) : min(W * .5, 600 * K), big = k * 1.3, line = k * 1.32;
+    const t = this.measure(M.text, k, wrap), q = M.how ? this.measure(M.how, k, wrap) : null, n = M.who ? this.measure(M.who, card ? big : k * .84, 0) : null, w = max(t.w, q ? q.w : 0, n ? n.w : 0) + p * 2, h = p * 1.5 + (n ? (card ? big * 1.35 : k * 1.15) : 0) + t.h + (q ? q.h + k * .3 : 0), x = side ? this.sl + 22 * K : W / 2 - w / 2, y = cine ? H * .88 - h : this.phone ? max(74, this.topLow || 0) : side ? H - 22 * K - h : M.kind === 'radio' ? H - 34 * K - h : H * .5 + min(W, H) * .2;
+    c.globalAlpha = a * (card ? .74 : .62); c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = card ? rgb(FOE) : M.kind === 'note' ? rgb(GOLD) : this.css || rgb(col); c.fillRect(x, y, 3, h); c.globalAlpha = 1;
+    let Y = y + p * .75 + line * .5; if (n) { this.label(M.who, card ? big : k * .84, x + p, card ? Y + 1 : Y - k * .1, -1, card ? FOE : col, true, a); Y += card ? big * 1.35 : k * 1.15; } this.label(M.text, k, x + p, Y, -1, WHITE, false, a, wrap); if (q) this.label(M.how, k, x + p, Y + t.h + k * .3, -1, GOLD, true, a, wrap);
   }
   measure(str, size, wrap) { const a = this.c.globalAlpha; const l = this.label(str, size, -9999, -9999, -1, WHITE, false, 0, wrap); this.c.globalAlpha = a; return l; }
 }
