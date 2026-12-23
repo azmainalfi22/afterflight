@@ -1,0 +1,115 @@
+# Space Blaster 3D, second edition: how the parts fit
+
+**Read `docs/SAVE-THE-WORLD.md` too: it sets the story, the stakes and the blaster, and wins where the two disagree.**
+
+Plain ES modules, no build step. `three` comes from `vendor/three.min.js` through the import map
+(it also exports `GLTFLoader` and `mergeGeometries`). Everything must run from a static folder at any sub-path,
+so use relative URLs (`new URL('../../assets/x', import.meta.url)`).
+
+## Conventions
+
+- Metres, seconds, radians. `+x` east, `+y` up, `+z` south. Sea level is `y = 0`.
+- Aircraft and missile models: nose along `-Z`, up `+Y`, right wing `+X`, origin at the centre of mass, real size.
+- Radiance is physical-ish: the sun is about 20 units, a lit white wall about 6. Emissive glows: 5 to 60 for lamps and plumes, up to 400 for a flash. Exposure is automatic.
+- `U` (`src/engine/gpu.js`) holds uniforms shared by every shader: `uTime, uSunDir, uCamPos, uSunE, uNight` (0 day .. 1 night) and more. Own shaders spread `...U` into their uniforms.
+- No allocation in per-frame code: reuse vectors, pool objects, one draw call per effect type. `dt` is clamped to 0.05.
+
+## World
+
+One ocean, five regions, each a 40,960 m square. All flights between cities cross the Spine, the mountain islands in the middle.
+
+| region | centre x, z | time and weather |
+|---|---|---|
+| `spine` | 0, 0 | in between |
+| `sydney` | -44000, 0 | dawn |
+| `melbourne` | 0, 44000 | thunderstorm |
+| `sanfrancisco` | 44000, 0 | golden hour, fog on the bay |
+| `newyork` | 0, -44000 | night |
+
+`src/world/world.js`, class `World`:
+- `world.regions[name] = { x, z }`, `world.place(name, lx, lz) -> {x, z}` (local city metres to world)
+- `world.landmark(name) -> Vector3` world position of a landmark (`opera`, `goldengate`, `empire`, ...)
+- `world.ground(x, z)` height of land or water surface (never below 0); `world.roof(x, z)` same but including buildings
+- `world.hit(a, b, out) -> null | 'ground' | 'water' | 'building'` first solid thing on the segment, point in `out`
+- `world.travel(from, to)` streams the next region in; `world.setMood(a, b, t)` blends the light and air of two moods (names in `src/game/weather.js`)
+
+## Engine (`src/engine/engine.js`)
+
+- `engine.scene` opaque things. Use `MeshStandardMaterial`/`MeshPhysicalMaterial`: sun, shadow near the player and sky reflections are already set up. Haze and clouds are added afterwards.
+- `engine.fx` transparent things (smoke, plumes, tracers). Drawn after the clouds, depth-tested. Linear HDR output, no fog of your own.
+- `engine.overlay` the cockpit. Has its own depth range (0.05 to 60 m). Its origin is the camera position, axes are world axes.
+- `engine.camera`, `engine.render(dt, focusVector3)`, `engine.look` grading, `engine.pFinal.u.uFxP` = (aberration, hurt 0..1, blackout 0..1, motion blur), `engine.shake`.
+- `engine.soft` uniforms for soft particles: `{ uDepth, uNF, uRes }`.
+
+## Effects (`src/world/fx.js`), class `FX`
+
+`new FX(engine)`, `fx.update(dt)` once per frame. Positions and velocities are `Vector3` and are copied.
+- `explosion(pos, size = 1, vel)`: size 0.3 hit, 1 fighter, 3 ship, 8 boss. Flash, fireball, smoke, sparks, debris, shock ring, light.
+- `tracer(pos, vel, kind)`, `kind` 0 player 1 enemy; dies by itself after 2.2 s; returns an index, `killTracer(i)`
+- `smoke(pos, vel, size, dark)`; `sparks(pos, dir, n)`; `splash(pos, size)`; `dust(pos, size)`; `muzzle(pos, dir)`; `flare(pos, vel) -> handle{pos, alive}`
+- `trail(kind) -> { push(pos, strength), end() }`, `kind`: `missile`, `contrail` (wing tips), `damage`
+- `plume(parent, positions, radius) -> { set(power, burner) }` jet exhaust and afterburner with shock diamonds, attached to an aircraft
+- `cone(parent, size) -> { set(amount) }` transonic vapour cone; `vapour(parent, spans) -> { set(amount) }` wing condensation under load
+- `beam(a, b, width, colour, life)`, `ring(pos, radius, colour, life)`, `lightning(a, b)`, `flash(pos, power)`
+- `clear()`
+
+## Models (`src/game/models.js`)
+
+`await loadModels(onProgress)` then `make(name) -> Object3D` with `userData.parts` (named nodes). Names: `sb3d` (player), `cockpit`, `viper` (enemy fighter), `wasp` (small drone), `anvil` (bomber), `destroyer`, `sam`, `missile`, `obsidian` (boss), `meteor`.
+Nodes every aircraft has when it makes sense: `nozzle_l/r` (exhaust points), `gun`, `tip_l/r` (wing tips), `pylon_1..n`, `light_l/r/t`; moving parts `aileron_l/r`, `elevon_l/r`, `rudder_l/r`, `flap_l/r`, `airbrake`, `gear`, `vane_l/r`.
+`sb3d` also has `eye` (pilot's eye). `cockpit` is modelled around the eye at its origin and has `stick`, `throttle`, `hud_glass`, `screen_1..3` (UV 0..1 planes that take a canvas texture).
+`obsidian` has `core`, `turret_1..n`, `shield`, `bay_1..n`.
+
+## Landmarks (`src/world/landmarks.js`)
+
+`await loadLandmarks(city) -> Group` in city-local metres (y = metres above sea). `group.userData.collide`: `[{x, y, z, hx, hy, hz, yaw}]` boxes. `group.userData.bridges`: `[{name, a: [x, z], b: [x, z], width}]`, so the map's own flat versions of those bridges are left out. GLBs in `assets/landmarks/<city>.glb`. Lamp and window glows scale with `U.uNight`.
+Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx) * scale`, `z = (my - cy) * scale`); the places whose plain map boxes are already cleared are `LANDMARKS` in `tools/cities/bake.py`.
+
+## Input (`src/ui/input.js`), class `Input`
+
+`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, photo` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist).
+
+## HUD (`src/ui/hud.js`), class `Hud`
+
+`hud.draw(s, dt)` with the frame state the game fills in (`game.state`):
+`mode` (`cockpit|chase|cine|photo`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
+`aim {x,y}` / `bore {x,y}` / `velocity {x,y}` / `lead {x,y}|null` in CSS pixels, `horizon` (project function given),
+`targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
+`warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
+
+## Audio (`src/ui/audio.js`), class `Sound`
+
+All synthesised with WebAudio (`synth.js`, one recipe per sound; `music.js` plays the score). `sound.start()` after a user gesture; `sound.volume(master, music)`.
+
+- Per frame: `engine({throttle, burner, speed, mach, g, inside})`; `foe({gain, pan, dist, rate})` the engine of the nearest other jet, or `foe(null)`; `heat(0..1)` how fierce the fight is, which opens or closes the layers of the combat music; `accent()` a drum on a kill that matters.
+- `play(name, {gain, pan, dist, rate, id})`. Ours: `gun, bolt, lance, nova, missile, flare, dry, jam`. What our shots do: `hit, crit` (a vital part), `soft` (a shield), `clang` (armour), `kill`. Theirs: `enemygun` (`id` keeps one voice per gun, three at most), `tell` (about to fire), `paint` (a laser on us), `crack` (a near miss), `hurt`. World: `boom, bigboom, sonic, whoosh, thunder, splash`. Voice and signals: `lock, lost, warn, pull, saymissile, saybingo, radio, ui, uiback`. The table `SFX` in `audio.js` holds level, bus, number at once and shortest gap.
+- `tone(name, on)` with `seek, locked, incoming, stall`; `music(state)` with `menu, cruise, combat, threat, boss, finale, nova, saved, win, off`.
+
+To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:30` writes down every sound of a simulated flight, and `node test/audio-mix.cjs <out> <out>/sydney/sound.json` renders it through the real mixer to a WAV with its loudness.
+
+## Game (`src/game/`)
+
+- `flight.js` the flight model (forces, moments, fly-by-wire), used by the player and all enemies
+- `weapons.js` guns, missiles, flares, damage; `enemies.js` AI; `boss.js`; `campaign.js` missions, transits, radio script
+- `game.js`, class `Game`: `new Game({ engine, world, fx, sound, input, hud })`, `await game.load()`, `game.start(level, upgrades)`, `game.update(dt)`, `game.state`, `game.on(event, fn)` with `win, lose, checkpoint, upgrade, campaign`
+
+### How a fight works
+
+- **Aiming.** The gun sits in a mount (`jets.js`, `gun.mount`) that swings towards the ring and snaps onto the lead mark once it is close enough (`hard.snap`, wider on easy). Pad, keys and touch also get a slight pull towards the mark (`magnet` in `game.js`). `Rig.punch` in `cameras.js` is the kick you feel when firing and when something blows up close by.
+- **The director** (`Director` in `enemies.js`) hands out the parts: one attacks from the front, one hooks round behind, the others stay wide and cross ahead of the player. It watches which way the player likes to turn, attacks harder when nothing was shot for a while and eases off after heavy damage. It also learns: when two have died nose to nose, the next ones climb out of it, and against someone who lives off missiles they drop flares sooner.
+- **A fighter** picks from states such as `attack, defend, extend, yoyo, drag` (bait for a partner) and `flee` (smoking, once). Its first burst misses on purpose, so the player is warned.
+- **Drones** (`swarm.js`) circle what they came for. Every few seconds a handful leaves the ring and weaves across the player's nose, on a leash round their goal. `pace()` in `campaign.js` sends a small flock head on when the next target is far off. From afar each shows its burning engine; one that dives on the city burns red (`ember` in `visuals.js`).
+
+Measure before and after changing any of this: `duel.mjs` (one against several), `fights.mjs` (whole missions), both in `test/game`.
+
+## Free roam and the hangar (see `docs/FREE-ROAM.md`)
+
+- `jets.js` one record per jet, `loadout(id, levels)` the resolved numbers. `game.board(id)` puts them on the player: `f.spec`, `gun`, `arms`, `blaster`, `sensors`, `sig`, `trait`, `size`, `model`; `game.kit` is the loadout, `game.jet` the record. The campaign uses the same call.
+- `roam.js`, class `Roam extends Campaign`: `game.roam({ mode, city, sky, jet, run })`; `game.campaign` is then the Roam, and `game.story` the campaign. `attacks.js` the seven kinds of attack, `places.js` sites, water, bridges and ring races in local city metres, `roamfx.js` the ring and the slipstream's lights.
+- `game.campaign.drive(dt)` may fly the player's jet itself for one physics step (the slipstream). `game.state.roam` feeds `src/ui/roamhud.js`.
+- Events: `roamover`, `roamkeep` (state worth saving), `race`, `sight`, `map`. Saved: `store.progress.hangar`, `store.progress.roam`.
+- `src/ui/hangar.js` adds the pages `roam`, `jets`, `worldmap`, `roamend` to the Menu, and the `Stage` the jets stand on.
+
+## Menus (`src/ui/menu.js`), `index.html`, `style.css`
+
+Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, photo mode, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").

@@ -1,0 +1,26 @@
+# Free roam and the hangar
+
+The owner's wish: fly anywhere in one world, low beside the tall buildings, and race to wherever a city is being hit. In jets that truly differ.
+
+## The idea
+1. **One world, no loading.** All five regions, free from the first second. `Roam` (`src/game/roam.js`) takes the campaign's place: the same tools (swarms, bombers, clocks, city health), no script.
+2. **Slipstream.** A ring of light stands at the edge of every city. Fly through, or hold the burner over open water: the jet rides a corridor at 2 to 3 km/s with speed lines, 15 to 25 seconds to the next city. Never an empty minute.
+3. **Low is where the points are.** Low pass, near miss, street canyon, under the bridge, between two towers: each has a name, a score, a chain and fills the Nova drive. One ring race per city past its landmarks, with a best time.
+4. **Defend the world.** A director starts attacks at real places. Radio alarm, HUD marker, a red column of light and smoke seen from 40 km, a clock, and a world map (M). While it runs the place burns and the city's health falls.
+5. **Attacks**: drone swarm, hive, bombers, rail gun ship, siphon, Wraith squadron, launcher nest, and mixes. Harder each time; from the fifth on sometimes two at once, so the player must choose.
+6. **The end**: two cities lost ends the run. Summary, rank, money, best run to beat.
+7. **Hangar.** Six jets in `src/game/jets.js`, one plain record each: flight numbers laid over `SPECS.sb3d` in `flight.js`, structure, gun, missiles, blaster, sensors, one trait that changes how it is flown. Five tracks of three levels, bought with money from free roam and the campaign.
+8. The bars in the hangar are measured, not invented: `tools/jetcard.mjs` flies each jet and the test compares.
+9. Only the chosen jet and its cockpit are loaded in flight. New models together stay under 6 MB.
+10. The campaign flies the SB-3D exactly as today unless the player picks another jet.
+
+## How to change things
+- **A new place**: one line in `SITES` (`places.js`): id, name, x, z, height, and what suits it (`g` launchers, `w` a ship close by, `n` a siphon).
+- **A new attack**: one record in `ATTACKS` (`attacks.js`) with `start`, `step` (true when beaten) and `stop`. It must respect `e.str` and `e.left`: the player may have left and come back.
+- **Balance**: seconds per attack `secs`, the last blow `blow`; growth with the attack number is in `Roam.open`, `Roam.run`, `Roam.beaten`. An attack may ask for `more` seconds late in a run (three shielded aces take a good pilot two to three minutes). A steady bot lasts 20 to 25 minutes, 11 or 12 attacks. After any change to enemies run `roam.test.mjs late`.
+- **A jet's numbers**: `jets.js`, then `node tools/jetcard.mjs write`, or the test says that its card lies.
+- **A jet's body**: `tools/blender/aircraft/fleet.py` (shape) and `fleet_paint.py` (colours); its cockpit `pits.py`. All ten files together stay under 6 MB.
+- **Checks**: `node test/game/roam.test.mjs` (half a minute, four processes), `node test/roam-page.cjs out` (the real page, about a minute each half).
+
+## What is saved
+Money, jets, levels, chosen jet; points for rank; best defence; the running defence after every attack (Free roam, "Go on with the last defence"); best ring times; sights flown past.

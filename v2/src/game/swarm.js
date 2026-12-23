@@ -1,0 +1,76 @@
+// Wasps in their dozens, and the hive that carries them. They are points with a heading instead of full aircraft,
+// so a hundred cost less than one fighter. What they do together is the enemy, not what one of them can do.
+import { Vector3 } from 'three';
+import { Gun, GUNS, lead } from './weapons.js';
+import { Mount } from './enemies.js';
+
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, UP = new Vector3(0, 1, 0), t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3();
+const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+
+// Each wasp's own small state. The swarm writes `dir` and `want`, the wasp turns towards them as fast as it can.
+class Wasp {
+  constructor(u, swarm, i) { this.u = u; this.swarm = swarm; this.i = i; this.dir = new Vector3().copy(u.fwd); this.want = 170; this.dive = false; this.rate = 1.9; this.trigger = false; this.gunDir = new Vector3(0, 0, -1); this.home = null; this.seen = 0; this.k = 0; this.bang = 0; this.pass = -1; this.side = 1; this.slot = 0; }
+  act(dt) {
+    const u = this.u, f = u.fwd, d = this.dir, v = u.vel; let V = v.length() || 1; V += clamp(this.want - V, -60 * dt, 70 * dt); const k = Math.min(1, this.rate * dt / Math.max(.05, Math.acos(clamp(f.dot(d), -1, 1)))), ax = v.x, ay = v.y, az = v.z; f.x += (d.x - f.x) * k; f.y += (d.y - f.y) * k; f.z += (d.z - f.z) * k; const l = 1 / (Math.hypot(f.x, f.y, f.z) || 1); f.x *= l; f.y *= l; f.z *= l;
+    v.set(f.x * V, f.y * V, f.z * V); const a = u.acc, q = Math.min(1, dt * 8), i = 1 / dt; a.x += ((v.x - ax) * i - a.x) * q; a.y += ((v.y - ay) * i - a.y) * q; a.z += ((v.z - az) * i - a.z) * q; u.pos.x += v.x * dt; u.pos.y += v.y * dt; u.pos.z += v.z * dt;
+    if (this.trigger && u.gun) { const g = this.swarm.g; if (g.weapons.fire(u, u.gun, u.pos, this.gunDir, v, dt, true) && g.time > this.bang) { this.bang = g.time + .2; g.sfx('enemygun', u.pos, .3, u.id); } }
+  }
+}
+
+export class Swarm {
+  // goal: what they are after. mode: 'ring' round the goal and dive on it, 'chase' the player, 'path' along a line.
+  constructor(g, o = {}) { this.g = g; this.units = []; this.goal = o.goal || null; this.mode = o.mode || (this.goal ? 'ring' : 'chase'); this.radius = o.radius || 620; this.height = o.height || 300; this.every = o.every || 6; this.next = o.first ?? 12; this.guns = Math.min(1, (o.guns ?? .4) * 2.4 * (g.hard?.hurt || 1)); this.onStrike = o.onStrike || (() => {}); this.path = o.path || null; this.floor = o.floor ?? 45; this.t = 0; this.turn = 0; this.lead = new Vector3(); this.divers = o.divers || 1; this.tease = 1; this.flip = 1; }
+  add(x, y, z, heading, v = 170) { const u = this.g.spawn('wasp', x, y, z, heading, v); u.vel.copy(u.fwd).multiplyScalar(v); u.brain = new Wasp(u, this, this.units.length); u.gun = this.guns > 0 ? new Gun('wasp') : null; this.units.push(u); return u; }
+  burst(n, x, y, z, heading, spread = 26, v = 170) { for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt(i + .5) * spread; this.add(x + Math.cos(a) * r, y + Math.sin(i * 1.7) * spread * .8, z + Math.sin(a) * r, heading, v); } return this; }
+  leave() { this.gone = true; this.guns = 0; this.mode = 'chase'; this.goal = null; this.run = 1e9; this.out = null; for (const u of this.units) u.brain.dive = false; }
+  get left() { let n = 0; for (const u of this.units) if (u.alive) n++; return n; }
+  // Decisions, a third of the swarm at a time.
+  think(dt) {
+    const g = this.g, U = this.units, P = g.player, goal = this.goal, w = g.world; this.t += dt; this.next -= dt; const part = this.turn = (this.turn + 1) % 3; if (part === 0 && U.length && !U[0].alive) { let k = 0; for (let i = 0; i < U.length; i++) if (U[i].alive) U[k++] = U[i]; U.length = k; }
+    if (this.mode === 'ring' && this.next <= 0) { let n = 0; for (let j = 0; j < this.divers; j++) { let b = null, best = 1e9; for (const u of U) if (u.alive && !u.brain.dive) { const d = u.pos.distanceTo(goal); if (d < best && d < this.radius * 2.4) { best = d; b = u; } } if (b) { b.brain.dive = true; n++; if (j === 0) g.onIntent?.(b, 'dive'); } } this.next = n ? this.every * (.75 + g.rnd() * .5) : .5; }
+    // Around a ring a jet only chases its own tail: it turns no tighter than they do. So whoever comes among them gets company: every few seconds a handful leave the ring, overtake, and weave across in front of the guns.
+    if (this.mode === 'ring' && (this.tease -= dt) <= 0) { this.tease = 1; if (P.alive && P.pos.distanceTo(goal) < 2500) { t1.copy(P.pos).addScaledVector(P.fwd, 800); let n = 0, side = this.flip = -this.flip; for (; n < 6; n++) { let b = null, best = 2.4e6; for (const u of U) if (u.alive && !u.brain.dive && u.brain.pass < g.time) { const d = u.pos.distanceToSquared(t1); if (d < best) { best = d; b = u; } } if (!b) break; b.brain.pass = g.time + 9; b.brain.side = side; b.brain.slot = n; } if (n) this.tease = 5.5; } }
+    // Hunters come in passes: at you, through you, out the other side, and round again, after as long as a jet needs to come about. A flock that hovered beside you would be no fight at all.
+    if (!goal && this.mode === 'chase') { this.run = (this.run || 0) - dt; let f = null; for (const u of U) if (u.alive) { f = u; break; } if (f && this.run < -4 && f.pos.distanceTo(P.pos) < 420) { this.run = 11; this.out = null; } if (f && this.run > 0 && !this.out) { this.out = new Vector3().copy(this.gone ? t1.copy(f.pos).sub(P.pos) : f.fwd); this.out.y = .04; this.out.normalize(); } }
+    const hunted = P.alive ? P : null, a0 = this.t * .22; if (goal) this.lead.set(goal.x + Math.cos(a0) * this.radius, goal.y + this.height, goal.z + Math.sin(a0) * this.radius);
+    for (let i = part; i < U.length; i += 3) {
+      const u = U[i]; if (!u.alive) continue; const b = u.brain, p = u.pos, d = b.dir; b.trigger = false; b.rate = 1.9;
+      if (b.dive && goal) { t1.copy(goal).sub(p); const l = t1.length(); if (l < 34) { this.onStrike(u); continue; } d.copy(t1).multiplyScalar(1 / l); b.want = 200; b.rate = 2.6; if (l > 420) this.clear(u, 30); continue; }
+      if (b.pass > g.time && p.distanceToSquared(goal || p) > 7.8e6) b.pass = -1;            // never lured away from what they came for
+      if (b.pass > g.time && P.alive) {
+        const F = t2.copy(P.vel), V = F.length() || 1, q = 1 - (b.pass - g.time) / 9, k = b.slot, lat = b.side * (440 - 880 * smooth(.3, .95, q)) + 46 * (k % 3 - 1); F.multiplyScalar(1 / V); t3.crossVectors(F, UP).normalize(); t1.copy(P.pos).addScaledVector(F, 560 + 55 * k).addScaledVector(t3, lat); t1.y += 70 * Math.sin(this.t * 1.1 + k * 1.3); t1.sub(p); const along = t1.dot(F), l = t1.length(); t1.addScaledVector(P.vel, 1.3);
+        d.copy(t1).normalize(); b.want = clamp(V + along * .3, 150, 390); b.rate = 2.8; if (along > 500 && l < 700) d.addScaledVector(t3, (t1.dot(t3) > 0 ? -1 : 1) * .25).normalize();            // past the wings, not through the canopy
+        this.clear(u, this.floor + 30); this.poise(u); continue;
+      }
+      let sx = 0, sy = 0, sz = 0, cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0, n = 0; for (let j = 0; j < U.length; j++) { const q = U[j]; if (j === i || !q.alive) continue; const x = p.x - q.pos.x, y = p.y - q.pos.y, z = p.z - q.pos.z, e = x * x + y * y + z * z; if (e > 90000) continue; n++; cx += q.pos.x; cy += q.pos.y; cz += q.pos.z; ax += q.fwd.x; ay += q.fwd.y; az += q.fwd.z; if (e < 1600) { const k = 26 / Math.max(20, e); sx += x * k; sy += y * k; sz += z * k; } }
+      let gx, gy, gz, near = 1e9; if (this.mode === 'path') { const L = this.path, m = L.length / 2; let k = b.k, best = 1e18; for (let j = k; j < Math.min(k + 30, m); j++) { const e = (L[j * 2] - p.x) ** 2 + (L[j * 2 + 1] - p.z) ** 2; if (e < best) { best = e; k = j; } } b.k = k; const j = Math.min(k + 5, m - 1); gx = L[j * 2] - p.x; gy = w.ground(L[j * 2], L[j * 2 + 1]) + 90 + (i % 4) * 26 - p.y; gz = L[j * 2 + 1] - p.z; if (k > m - 6) { u.gone = true; u.alive = false; continue; } }
+      else if (goal) { const s = i % 7 / 7 * .9, a = a0 + s, r = this.radius * (.85 + .3 * Math.sin(this.t * .6 + i)); gx = goal.x + Math.cos(a) * r - p.x; gy = goal.y + this.height + 70 * Math.sin(this.t * .5 + i * .7) - p.y; gz = goal.z + Math.sin(a) * r - p.z; } else if (this.run > 0 && this.out) { gx = this.out.x * 3000; gy = this.out.y * 3000 + (P.pos.y - p.y) * .3; gz = this.out.z * 3000; } else { gx = P.pos.x + P.vel.x * 1.5 - p.x; gy = P.pos.y + 50 * Math.sin(this.t + i) - p.y; gz = P.pos.z + P.vel.z * 1.5 - p.z; }
+      const l = Math.hypot(gx, gy, gz) || 1; d.set(gx / l, gy / l * 1.3, gz / l); if (n) { d.x += (cx / n - p.x) * .0022 + ax / n * .5 + sx; d.y += (cy / n - p.y) * .0022 + ay / n * .35 + sy; d.z += (cz / n - p.z) * .0022 + az / n * .5 + sz; } b.want = this.mode === 'path' ? this.speed || 190 : this.run > 0 ? 185 : l > 1800 ? 215 : 160;
+      if (hunted) { const px = P.pos.x - p.x, py = P.pos.y - p.y, pz = P.pos.z - p.z; near = Math.hypot(px, py, pz);
+        if (near < 480 && -(px * P.fwd.x + py * P.fwd.y + pz * P.fwd.z) / near > .97) { t2.crossVectors(P.fwd, UP).normalize(); const s = i % 2 ? .9 : -.9; d.x += t2.x * s; d.y += i % 3 - .8; d.z += t2.z * s; b.want = 200; }                                        // scatter a little when aimed at
+        else if (near < 950 * Math.max(.6, P.sig ?? 1) && !(this.run > 0) && u.gun && this.guns > 0 && (i + (this.t * .5 | 0)) % 3 === 0) { d.set(px / near, py / near, pz / near); if (lead(p, u.vel, P, u.gun.t, b.gunDir) > 0 && b.gunDir.dot(u.fwd) > .97 && g.rnd() < this.guns) { b.gunDir.x += (g.rnd() - .5) * .034; b.gunDir.y += (g.rnd() - .5) * .034; b.gunDir.z += (g.rnd() - .5) * .034; b.gunDir.normalize(); b.trigger = true; } } }
+      d.normalize(); this.clear(u, this.floor); this.poise(u);
+    }
+  }
+  // They bank into their turns.
+  poise(u) { t1.copy(u.acc); t1.y += 14; const k = t1.dot(u.fwd); u.up.copy(t1).addScaledVector(u.fwd, -k).normalize(); u.right.crossVectors(u.fwd, u.up); }
+  // Stay above roofs and hills.
+  clear(u, margin) { const g = this.g, p = u.pos, v = u.vel, d = u.brain.dir; let need = -9; for (let t = .5; t < 3; t += .8) { const x = p.x + v.x * t, z = p.z + v.z * t, y = Math.max(g.world.ground(x, z), g.skyline.at(x, z)) + margin, s = (y - p.y) / (180 * t); if (s > need) need = s; } if (need > d.y) { d.y = Math.min(1.4, need + .06); d.normalize(); u.brain.rate = 3.4; } }
+}
+
+// The carrier: slow, low and armoured. Its bays are the way in, its engines buy time.
+export class Hive {
+  constructor(u, g, o) { this.u = u; this.g = g; this.goal = o.goal; this.speed = this.cruise = o.speed || 60; this.alt = o.alt || 430; this.swarm = o.swarm; this.most = o.most || 48; this.bays = u.parts.filter(p => p.name.startsWith('bay')); this.pairs = this.bays.length >> 1; this.engines = u.parts.filter(p => p.name.startsWith('engine')); this.open = -1; this.clock = 4; this.n = 0; this.out = 0; this.onArrive = o.onArrive || (() => {}); this.arrived = false; this.heading = o.heading || 0; u.face(this.heading); this.last = -1; this.glow = 0; for (const b of this.bays) b.immune = true; const e = .02; this.mounts = [new Mount(0, 10, -10, 'turret', [0, 1, 0], 1.6, { err: e, range: 1100 }), new Mount(0, -9, 14, 'turret', [0, -1, 0], 1.5, { err: e, range: 1100 })]; u.onBroken = (_, p) => this.lost(p); }
+  get dist() { return Math.max(0, Math.hypot(this.goal.x - this.u.pos.x, this.goal.z - this.u.pos.z) - 260); }
+  get eta() { return this.dist / Math.max(6, this.speed); }
+  lost(p) { const g = this.g, u = this.u; u.point(p.x, p.y, p.z, t1); g.fx.explosion(t1, 3, u.vel); g.sfx('bigboom', t1, 1.1); g.impact('large', t1); p.immune = true; if (p.name[0] === 'b') { const q = this.bays[this.bays.indexOf(p) ^ 1]; q.dead = q.immune = true; q.hp = 0; g.fx.explosion(u.point(q.x, q.y, q.z, t2), 2.2, u.vel); } if (p.name[0] === 'e') { g.onPart?.(u, p); return; } g.onPart?.(u, p); this.open = -1; this.clock = 5; let k = 0; for (const q of this.swarm.units) if (q.alive && q.pos.distanceTo(u.pos) < 420) g.nova.queue.push({ t: .1 + k++ * .05, u: q, dmg: 60, type: 'chain', depth: 2 }); g.nova.drop(t1, p.hp0 && g.player.hp < 60 ? 'repair' : 'nova', u.vel); if (this.bays.every(b => b.dead)) { u.hp = 0; u.alive = false; g.weapons.h.onKill(u, g.player, 'lance', t1.clone()); } }
+  think(dt) {
+    const { u, g } = this; if (!u.alive) return; const x = this.goal.x - u.pos.x, z = this.goal.z - u.pos.z, live = this.engines.filter(e => !e.dead).length / this.engines.length; let d = Math.atan2(x, -z) - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); const far = this.dist > 0; this.heading += clamp(d, -.05 * dt, .05 * dt); u.face(this.heading); this.speed += ((far ? this.cruise * (.4 + .6 * live) : 0) - this.speed) * Math.min(1, dt * .5); u.vel.set(u.fwd.x * this.speed, clamp((this.alt - u.pos.y) * .1, -6, 6), u.fwd.z * this.speed); if (!far && !this.arrived) { this.arrived = true; this.onArrive(u); }
+    this.clock -= dt; if (this.clock <= 0) {
+      if (this.open >= 0) { this.bays[this.open * 2].immune = this.bays[this.open * 2 + 1].immune = true; this.open = -1; this.clock = 3.2; }
+      else { let k = -1; for (let i = 1; i <= this.pairs; i++) { const j = (this.last + i) % this.pairs; if (!this.bays[j * 2].dead) { k = j; break; } } if (k >= 0) { this.open = this.last = k; this.bays[k * 2].immune = this.bays[k * 2 + 1].immune = false; this.clock = 12; this.out = 10; this.n++; g.onIntent?.(u, 'bay'); g.sfx('whoosh', u.pos, 1); } }
+    }
+    if (this.open >= 0 && this.out > 0 && this.swarm.left < this.most && (this.tick = (this.tick || 0) + dt) > .22) { this.tick = 0; this.out--; const b = this.bays[this.open * 2 + (this.out & 1)]; u.point(b.x * 1.5, b.y - 3, b.z, t1); const w = this.swarm.add(t1.x, t1.y, t1.z, this.heading + (b.x < 0 ? -.9 : .9), 120); w.vel.y -= 14; }
+  }
+  act(dt) { const u = this.u; u.pos.addScaledVector(u.vel, dt); for (const m of this.mounts) m.step(u, this.g, this.g.player, dt); }
+}
