@@ -242,7 +242,7 @@ export class Hud {
 
   // --- a phone, both views: only what a glance can take in. Speed and height, the horizon, where the gun points, where to shoot.
   simple(s) {
-    const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(15), f = this.sheet(12), cy = H * .44, off = min(W * .2, H * .46), k = 11, T = this.selected(s);
+    const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(15), f = this.sheet(12), cy = H * (W < 620 ? .385 : .44), off = min(W * .2, H * .46), k = 11, T = this.selected(s);
     c.globalAlpha = .85; this.int(F, s.speed * u.v, W / 2 - off - 18, cy, 1); const e = this.int(s.agl * u.h < u.low ? this.sheet(15, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1); c.globalAlpha = 1; this.label(u.vn, 10, W / 2 - off, cy + 1, 1, this.col, false, .8); this.label(u.hn, 10, e + 4, cy + 1, -1, this.col, false, .8);
     this.ladder(s, 45, k * 7, k * 3.4, 40, f, this.dim); this.dim.flush(c, this.css, 1.6, .7, .5);
     pale.arc(bx, by, 9); pale.arc(bx, by, 1.1); for (let i = -1; i <= 1; i += 2) { pale.line(bx + i * 9, by, bx + i * 17, by); pale.line(bx, by + i * 9, bx, by + i * 14); }

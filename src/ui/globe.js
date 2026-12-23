@@ -2,21 +2,23 @@
 const R2D = 180 / Math.PI, D2R = Math.PI / 180, TAU = Math.PI * 2, { sin, cos, min, max, abs, hypot, atan2, acos, round } = Math;
 const INK = '#16242e', BLUE = '#2f628f', MAGENTA = '#a3327a';
 const vec = (lat, lon, r = 1) => { const c = cos(lat * D2R) * r; return [c * sin(lon * D2R), sin(lat * D2R) * r, c * cos(lon * D2R)]; };
+import { spot, box } from './side.js';
+
 export const distance = (a, b) => { const p = vec(a.lat, a.lon), q = vec(b.lat, b.lon); return acos(min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])) * 6371; };                                  // km along the great circle
 export const course = (a, b) => { const d = (b.lon - a.lon) * D2R, p = a.lat * D2R, q = b.lat * D2R; return (atan2(sin(d) * cos(q), cos(p) * sin(q) - sin(p) * cos(q) * cos(d)) * R2D + 360) % 360; };   // first heading of it
 
 export class Globe {
   constructor(canvas, { calm = () => false } = {}) {
     this.canvas = canvas; this.c = canvas.getContext('2d'); this.calm = calm; this.lat = -8; this.lon = 168; this.to = null; this.stops = []; this.sel = 0; this.done = 0; this.land = []; this.o = [0, 0, 0]; this.dirty = true; this.vx = this.vy = 0;
-    let id = null, px = 0, py = 0; canvas.addEventListener('pointerdown', e => { id = e.pointerId; px = e.clientX; py = e.clientY; canvas.setPointerCapture(id); this.to = null; this.vx = this.vy = 0; });
-    canvas.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const k = 1 / this.R * R2D; this.vx = -(e.clientX - px) * k / max(.3, cos(this.lat * D2R)); this.vy = (e.clientY - py) * k; this.lon += this.vx; this.lat = min(72, max(-72, this.lat + this.vy)); px = e.clientX; py = e.clientY; this.dirty = true; });
+    let id = null, px = 0, py = 0; canvas.addEventListener('pointerdown', e => { id = e.pointerId; ({ x: px, y: py } = spot(e)); canvas.setPointerCapture(id); this.to = null; this.vx = this.vy = 0; });
+    canvas.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const p = spot(e), k = 1 / this.R * R2D; this.vx = -(p.x - px) * k / max(.3, cos(this.lat * D2R)); this.vy = (p.y - py) * k; this.lon += this.vx; this.lat = min(72, max(-72, this.lat + this.vy)); px = p.x; py = p.y; this.dirty = true; });
     for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { id = null; });
     this.held = () => id !== null;
   }
   async load() {
     try { const r = await fetch(new URL('../../assets/ui/land.json', import.meta.url)); if (!r.ok) return; for (const f of await r.json()) { const v = new Float32Array(f.length / 2 * 3); let x = 0, y = 0; for (let i = 0, j = 0; i < f.length; i += 2, j += 3) { x += f[i]; y += f[i + 1]; const p = vec(y / 100, x / 100); v[j] = p[0]; v[j + 1] = p[1]; v[j + 2] = p[2]; } let a = 0, X = 0, Y = 0, Px = 0, Py = 0; for (let i = 0; i < f.length; i += 2) { X += f[i]; Y += f[i + 1]; if (i) a += Px * Y - X * Py; Px = X; Py = Y; } v.turn = a > 0 ? 1 : -1; this.land.push(v); } this.dirty = true; } catch { /* the globe still works with its grid alone */ }
   }
-  size() { const d = min(devicePixelRatio || 1, 2), r = this.canvas.getBoundingClientRect(); if (!r.width) return false; const w = round(r.width * d), h = round(r.height * d); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.dirty = true; } this.d = d; this.w = r.width; this.h = r.height; this.R = min(r.width, r.height) * .415; return true; }
+  size() { const d = min(devicePixelRatio || 1, 2), r = box(this.canvas); if (!r.width) return false; const w = round(r.width * d), h = round(r.height * d); if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.dirty = true; } this.d = d; this.w = r.width; this.h = r.height; this.R = min(r.width, r.height) * .415; return true; }
   // stops: [{ name, lat, lon, up, state: '', lit, damaged, dark or attack }], up = height above the ground as a share of the radius. done = how many are finished.
   route(stops, done) { this.stops = stops; this.done = done; this.legs = stops.slice(1).map((b, i) => { const a = stops[i], p = vec(a.lat, a.lon), q = vec(b.lat, b.lon), w = acos(min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])), n = 64, v = new Float32Array((n + 1) * 3); for (let k = 0; k <= n; k++) { const t = k / n, s = sin(w) || 1, A = sin((1 - t) * w) / s, B = sin(t * w) / s, r = 1 + sin(t * Math.PI) * .012 + (a.up || 0) * (1 - t) + (b.up || 0) * t * t; for (let j = 0; j < 3; j++) v[k * 3 + j] = (p[j] * A + q[j] * B) * r; } return v; }); this.dirty = true; }
   select(i, now) { this.sel = i; const s = this.stops[i]; if (!s) return; this.to = { lat: s.lat * .55 + (s.up ? 6 : 0), lon: s.lon + (s.side ?? 0) }; if (now || this.calm()) { this.lat = this.to.lat; this.lon = this.to.lon; this.to = null; } this.dirty = true; }

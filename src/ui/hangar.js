@@ -4,6 +4,7 @@
 import { Group, Mesh, CylinderGeometry, TorusGeometry, CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, Vector3, Color } from 'three';
 import { Menu } from './menu.js';
 import { store } from './store.js';
+import { box } from './side.js';
 import { JETS, JET, TRACKS, LEVELS, levelCost, loadout } from '../game/jets.js';
 import { CARDS } from '../game/jetcards.js';
 import { SKIES, rankOf } from '../game/roam.js';
@@ -93,7 +94,7 @@ export class Stage {
   update(dt, cam) {
     if (!this.g) return; this.t += dt; this.turn.rotation.y += dt * .28; this.rise = Math.max(0, this.rise - dt * 1.6); this.turn.position.y = this.rise * this.rise * 1.4; const p = this.g.position, wide = cam.aspect > 1.2, H = Math.tan(19 * Math.PI / 180) * cam.aspect;
     // On a wide screen the jet stands in the gap between the two cards, whatever their width.
-    if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .3; const side = (q, k) => document.querySelector(q)?.getBoundingClientRect()[k], l = side('.stage .list', 'right') / innerWidth, r = side('.stage .spec', 'left') / innerWidth; this.gap = r - l > .15 ? [r - l, r + l - 1] : [.7, 0]; }
+    if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .3; const W = this.e.css[0], L = document.querySelector('.stage .list'), P = document.querySelector('.stage .spec'), l = L && box(L).right / W, r = P && box(P).left / W; this.gap = r - l > .15 ? [r - l, r + l - 1] : [.7, 0]; }
     const d = wide ? this.size * (.42 / (this.gap[0] * H) + .25) : this.size * 1.9 + 5.6, a = .62 + Math.sin(this.t * .11) * .05; this.at.set(p.x + Math.sin(a) * d, p.y + d * .13, p.z - Math.cos(a) * d); cam.position.copy(this.at); cam.fov = 38; this.look.set(p.x, p.y + 1.9, p.z); cam.lookAt(this.look); if (wide) cam.rotateY(Math.atan(this.gap[1] * H)); cam.updateMatrixWorld();
   }
 }

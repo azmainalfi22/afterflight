@@ -2,7 +2,7 @@
 // Run it before every commit that changes a file of the game: a device that has the game keeps the old file as long as its hash stands here. "check" only says whether it is up to date.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { dirname, join, relative, normalize } from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), read = f => readFileSync(join(root, f), 'utf8');
-const menu = read('src/ui/menu.js'), a = menu.indexOf('p_loading() {'), body = menu.slice(a, menu.indexOf('\n', menu.indexOf('</section>`; }', a))), page = new Function('mark', `return ({ ${body} }).p_loading()`)((await import('../src/ui/mark.js')).mark);
+const menu = read('src/ui/menu.js'), a = menu.indexOf('p_loading() {'), body = menu.slice(a, menu.indexOf('\n', menu.indexOf('</section>`; }', a))), page = new Function('oneline', `return ({ ${body} }).p_loading()`)((await import('../src/ui/mark.js')).line);
 const seen = new Set(); (function walk(f) { if (seen.has(f)) return; seen.add(f); for (const m of read(f).matchAll(/^\s*(?:import|export)\b[^'"\n]*?from\s*['"](\.[^'"]+)['"]|^\s*import\s*['"](\.[^'"]+)['"]/gm)) walk(normalize(join(dirname(f), m[1] || m[2]))); })('src/main.js');
 const links = ['vendor/three.min.js', ...[...seen].filter(f => f !== 'src/main.js')].map(f => `<link rel="modulepreload" href="${f}">`).join('');
 const was = read('index.html'), put = (s, n, v) => s.replace(new RegExp(`(<!--${n}-->).*?(<!--/${n}-->)`, 's'), (_, x, y) => x + v + y), now = put(put(was, 'scripts', links), 'loading', page);
