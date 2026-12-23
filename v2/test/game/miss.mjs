@@ -1,0 +1,10 @@
+import { desk, D, LEGS } from './human.mjs'; import { Thumbs } from './thumbs.mjs'; const { Vector3 } = await import('three');
+const [leg, ph, N = 2, secs = 70] = process.argv.slice(2), L = LEGS.find(l => l.id === leg), B = {}, add = (k, f, n = 1) => { (B[k] ||= { fired: 0, hit: 0, miss: [], t: 0 })[f] += n; };
+for (let q = 0; q < N; q++) {
+  const k = await desk({ leg, seed: 100 + q * 91, phase: Math.max(0, L.phases.findIndex(p => p.id === ph)), settings: { difficulty: 0 } }), g = k.g, p = g.player, m = new Thumbs(k, q + 1), W = g.weapons, S = []; const shell = W.shell.bind(W), hit = W.h.onHit;
+  const key = d => String(Math.min(5, d / 200 | 0) * 200).padStart(4); W.shell = (...a) => { shell(...a); if (a[0] === p && g.selected) { const d = g.selected.pos.distanceTo(p.pos), K = g.selected.kind + ' ' + key(d); add(K, 'fired'); S.push({ T: g.selected, K, x: new Vector3(W.x[W.n - 1], W.y[W.n - 1], W.z[W.n - 1]), v: new Vector3(W.vx[W.n - 1], W.vy[W.n - 1], W.vz[W.n - 1]), t: 0, best: 1e9 }); } };
+  W.h.onHit = (...a) => { if (a[1] === p && a[4] === 'gun') { const u = a[0]; add(u.kind + ' ' + key(u.pos.distanceTo(p.pos)), 'hit'); } hit(...a); };
+  for (let t = 0; t < secs; t += 1 / 60) { m.drive(1 / 60); k.tick(1 / 60); for (const s of S) { if (s.t > 2) continue; s.t += 1 / 60; s.v.y -= 9.8 / 60; s.v.multiplyScalar(1 - 3.6e-4 * s.v.length() / 60); s.x.addScaledVector(s.v, 1 / 60); const d = s.x.clone().sub(s.T.pos), r = s.v.clone().sub(s.T.vel).normalize(); s.best = Math.min(s.best, d.addScaledVector(r, -Math.max(-9, Math.min(9, d.dot(r)))).length()); } }
+  for (const s of S) B[s.K].miss.push(s.best); k.up();
+}
+for (const [k, v] of Object.entries(B).sort()) { v.miss.sort((a, b) => a - b); console.log(leg.padEnd(12), k.padEnd(12), 'fired', String(v.fired).padStart(4), 'hit', String(v.hit).padStart(4), 'passed at (m): quarter', (v.miss[v.miss.length >> 2] ?? 0).toFixed(1), 'half', (v.miss[v.miss.length >> 1] ?? 0).toFixed(1), 'three quarters', (v.miss[v.miss.length * .75 | 0] ?? 0).toFixed(1)); }

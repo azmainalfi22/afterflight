@@ -52,14 +52,14 @@ export class Weapons {
   fire(unit, gun, pos, dir, vel, dt, held = true) {
     const T = gun.t; gun.firing = false; gun.heat = Math.max(0, gun.heat - T.cool * dt * (held ? .35 : 1)); if (gun.heat < .35) gun.jam = false; if (!held || gun.jam || gun.ammo <= 0) { gun.due = Math.min(gun.due, 0) + 0; return 0; }
     gun.due += dt * T.rate; let n = 0; gun.firing = true;
-    while (gun.due >= 1 && gun.ammo > 0) { gun.due -= 1; gun.ammo--; n++; gun.heat += T.heat; if (gun.heat >= 1) { gun.heat = 1; gun.jam = true; } this.shell(unit, T, pos, dir, vel, gun.due / T.rate, gun.count++ % T.every === 0); }
+    while (gun.due >= 1 && gun.ammo > 0) { gun.due -= 1; gun.ammo--; n++; gun.heat += T.heat * (gun.cold ?? 1); if (gun.heat >= 1) { gun.heat = 1; gun.jam = true; } this.shell(unit, T, pos, dir, vel, gun.due / T.rate, gun.count++ % T.every === 0); }
     return n;
   }
   shell(unit, T, pos, dir, vel, back, traced) {
     if (this.n >= CAP) return; const i = this.n++, R = this.rnd; let ax = dir.x, ay = dir.y, az = dir.z;
     if (T.spread) { const r = T.spread * Math.sqrt(-2 * Math.log(1 - R() * .98)) * .8, a = R() * 6.2832; v1.set(-az, 0, ax); if (v1.lengthSq() < 1e-6) v1.set(1, 0, 0); v1.normalize(); v2.crossVectors(dir, v1); const c = Math.cos(a) * r, s = Math.sin(a) * r; ax += v1.x * c + v2.x * s; ay += v1.y * c + v2.y * s; az += v1.z * c + v2.z * s; }
     const S = T.speed; this.vx[i] = vel.x + ax * S; this.vy[i] = vel.y + ay * S; this.vz[i] = vel.z + az * S; this.x[i] = this.cx[i] = pos.x + this.vx[i] * back; this.y[i] = this.cy[i] = pos.y + this.vy[i] * back; this.z[i] = this.cz[i] = pos.z + this.vz[i] * back;
-    this.life[i] = T.life; this.dmg[i] = T.damage * (unit.power ?? 1); this.drag[i] = T.drag; this.grow[i] = T.big ?? (unit.team === 0 && unit.player ? 1.1 : .35); this.fly[i] = T.straight ? 1 : 0; this.team[i] = unit.team; this.from[i] = unit; this.kind[i] = 'gun'; this.fresh[i] = 0;
+    this.life[i] = T.life; this.dmg[i] = T.damage * (unit.power ?? 1); this.drag[i] = T.drag; this.grow[i] = T.big ?? unit.wide ?? (unit.team === 0 && unit.player ? 1.1 : .35); this.fly[i] = T.straight ? 1 : 0; this.team[i] = unit.team; this.from[i] = unit; this.kind[i] = 'gun'; this.fresh[i] = 0;
     this.tr[i] = traced ? this.h.fx.tracer(v3.set(this.x[i], this.y[i], this.z[i]), v4.set(this.vx[i], this.vy[i], this.vz[i]), unit.team === 0 ? 0 : 1, T.straight ? 0 : T.drag, T.straight ? 0 : G) ?? -1 : -1; this.fresh[i] = 0;
   }
   kill(i) { const n = --this.n; if (this.tr[i] >= 0) this.h.fx.killTracer(this.tr[i]); if (i !== n) { for (const a of [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.cx, this.cy, this.cz, this.life, this.dmg, this.drag, this.grow, this.fresh, this.fly, this.team, this.tr, this.from, this.kind]) a[i] = a[n]; } this.from[n] = null; }

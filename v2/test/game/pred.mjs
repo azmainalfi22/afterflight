@@ -1,0 +1,5 @@
+import { desk, LEGS } from './human.mjs'; import { Thumbs } from './thumbs.mjs';
+const k = await desk({ leg: 'sydney', seed: 100, phase: 0, settings: { difficulty: 0 } }), g = k.g, p = g.player, m = new Thumbs(k, 1), Q = [], E = { v: [], a3: [], a: [] }, ac = [], sp = []; let gone = 0;
+for (let i = 0; i < 60 * 60; i++) { m.drive(1 / 60); k.tick(1 / 60); const T = g.selected; if (T?.kind === 'wasp' && T.pos.distanceTo(p.pos) < 800 && i % 6 === 0) { ac.push(T.acc.length()); sp.push(T.vel.length()); Q.push({ T, i: i + 24, x: T.pos.clone(), v: T.vel.clone(), a: T.acc.clone() }); }
+  while (Q.length && Q[0].i <= i) { const q = Q.shift(), t = 24 / 60; if (!q.T.alive) { gone++; continue; } for (const [n, s] of [['v', 0], ['a3', .3], ['a', .95]]) E[n].push(q.T.pos.clone().sub(q.x).addScaledVector(q.v, -t).addScaledVector(q.a, -s * .5 * t * t).length()); } }
+const h = a => { a.sort((x, y) => x - y); return [.25, .5, .75, .9].map(k => (a[a.length * k | 0] ?? 0).toFixed(1)).join(' / '); }; console.log('n', E.v.length, 'acc', h(ac), 'speed', h(sp)); for (const n in E) console.log(n.padEnd(3), 'off after .4 s (m):', h(E[n]));
