@@ -39,7 +39,23 @@ Runs in a desktop browser with WebGL 2. Nothing to install.
 | Photo mode | O |
 | Pause | P, or Esc |
 
-Gamepad and touch work too. Every key can be changed in the settings.
+Every key can be changed in the settings. A gamepad works too.
+
+### On a phone
+
+Turn it sideways. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target.
+
+| Button | What it does |
+| --- | --- |
+| Gun | Fires at once |
+| Missile | Lights up red when it will find its way |
+| Target | Turns you to the enemy, press again for the next one |
+| Boost | Afterburner |
+| Blaster | Hold to charge, let go to fire |
+| Nova, Help | Appear when they are ready |
+| Map | Free roam only: which city is under attack, and the way there |
+
+How strongly the jet answers (Aim speed), the help and the automatic gun are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
 
 ## How it is made
 
@@ -50,8 +66,8 @@ Gamepad and touch work too. Every key can be changed in the settings.
 - Flight uses real aerodynamics: lift, drag, stall, thin air, and the g the pilot feels.
 - All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.
-- The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app from Chrome, Edge or Android (Install the game, on the title page). An installed game also flies without a connection.
-- Auto detail times the real picture while the loading page is up and picks a level the device can hold. `Lightest` is made for phones and older laptops.
+- The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app: Install the game, on the title page. On an iPhone that is Share, then Add to Home Screen, and it is the way to a full screen. An installed game also flies without a connection.
+- Auto detail times the real picture while the loading page is up, goes down until it fits and up as long as there is room, and tries again after five days. What a phone has to spare after that goes into a finer picture, up to every dot of its screen. In flight a phone that gets warm gives back dots first, then a level. `Lightest` is made for older phones and laptops.
 
 ## Run it on your own computer
 
@@ -82,3 +98,5 @@ The first two check the flying and free roam without a browser. `roam-page.cjs` 
 ## Credits
 
 Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS. Coastlines on the globe: Natural Earth.
+
+The enlarging step for phones follows the method of AMD FidelityFX Super Resolution 1 (MIT licence), written anew for this game.

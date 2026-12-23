@@ -11,7 +11,7 @@ const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v *
 class Wasp {
   constructor(u, swarm, i) { this.u = u; this.swarm = swarm; this.i = i; this.dir = new Vector3().copy(u.fwd); this.want = 170; this.dive = false; this.rate = 1.9; this.trigger = false; this.gunDir = new Vector3(0, 0, -1); this.home = null; this.seen = 0; this.k = 0; this.bang = 0; this.pass = -1; this.side = 1; this.slot = 0; }
   act(dt) {
-    const u = this.u, f = u.fwd, d = this.dir, v = u.vel; let V = v.length() || 1; V += clamp(this.want - V, -60 * dt, 70 * dt); const k = Math.min(1, this.rate * dt / Math.max(.05, Math.acos(clamp(f.dot(d), -1, 1)))), ax = v.x, ay = v.y, az = v.z; f.x += (d.x - f.x) * k; f.y += (d.y - f.y) * k; f.z += (d.z - f.z) * k; const l = 1 / (Math.hypot(f.x, f.y, f.z) || 1); f.x *= l; f.y *= l; f.z *= l;
+    const u = this.u, f = u.fwd, d = this.dir, v = u.vel; let V = v.length() || 1; V += clamp(this.want - V, -60 * dt, 70 * dt); const k = Math.min(1, this.rate * (this.dive ? 1 : this.swarm.g.hard?.calm ?? 1) * dt / Math.max(.05, Math.acos(clamp(f.dot(d), -1, 1)))), ax = v.x, ay = v.y, az = v.z; f.x += (d.x - f.x) * k; f.y += (d.y - f.y) * k; f.z += (d.z - f.z) * k; const l = 1 / (Math.hypot(f.x, f.y, f.z) || 1); f.x *= l; f.y *= l; f.z *= l;
     v.set(f.x * V, f.y * V, f.z * V); const a = u.acc, q = Math.min(1, dt * 8), i = 1 / dt; a.x += ((v.x - ax) * i - a.x) * q; a.y += ((v.y - ay) * i - a.y) * q; a.z += ((v.z - az) * i - a.z) * q; u.pos.x += v.x * dt; u.pos.y += v.y * dt; u.pos.z += v.z * dt;
     if (this.trigger && u.gun) { const g = this.swarm.g; if (g.weapons.fire(u, u.gun, u.pos, this.gunDir, v, dt, true) && g.time > this.bang) { this.bang = g.time + .2; g.sfx('enemygun', u.pos, .3, u.id); } }
   }
@@ -38,7 +38,7 @@ export class Swarm {
       if (b.dive && goal) { t1.copy(goal).sub(p); const l = t1.length(); if (l < 34) { this.onStrike(u); continue; } d.copy(t1).multiplyScalar(1 / l); b.want = 200; b.rate = 2.6; if (l > 420) this.clear(u, 30); continue; }
       if (b.pass > g.time && p.distanceToSquared(goal || p) > 7.8e6) b.pass = -1;            // never lured away from what they came for
       if (b.pass > g.time && P.alive) {
-        const F = t2.copy(P.vel), V = F.length() || 1, q = 1 - (b.pass - g.time) / 9, k = b.slot, lat = b.side * (440 - 880 * smooth(.3, .95, q)) + 46 * (k % 3 - 1); F.multiplyScalar(1 / V); t3.crossVectors(F, UP).normalize(); t1.copy(P.pos).addScaledVector(F, 560 + 55 * k).addScaledVector(t3, lat); t1.y += 70 * Math.sin(this.t * 1.1 + k * 1.3); t1.sub(p); const along = t1.dot(F), l = t1.length(); t1.addScaledVector(P.vel, 1.3);
+        const F = t2.copy(P.vel), V = F.length() || 1, q = 1 - (b.pass - g.time) / 9, k = b.slot, calm = g.hard?.calm ?? 1, lat = b.side * (440 - 880 * smooth(.3, .95, q)) * calm + 46 * (k % 3 - 1); F.multiplyScalar(1 / V); t3.crossVectors(F, UP).normalize(); t1.copy(P.pos).addScaledVector(F, (560 + 55 * k) * (.45 + .55 * calm)).addScaledVector(t3, lat); t1.y += 70 * calm * Math.sin(this.t * 1.1 + k * 1.3); t1.sub(p); const along = t1.dot(F), l = t1.length(); t1.addScaledVector(P.vel, 1.3);
         d.copy(t1).normalize(); b.want = clamp(V + along * .3, 150, 390); b.rate = 2.8; if (along > 500 && l < 700) d.addScaledVector(t3, (t1.dot(t3) > 0 ? -1 : 1) * .25).normalize();            // past the wings, not through the canopy
         this.clear(u, this.floor + 30); this.poise(u); continue;
       }

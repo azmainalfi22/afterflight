@@ -79,7 +79,7 @@ export class Pilot {
   }
   // Nobody comes round at full speed: far off the wanted heading it slows to where it turns best, and opens up again once the nose is there.
   corner() { const u = this.u, off = ang(u.fwd, this.dir), k = smooth(.45, 1.25, off); if (k > 0) { const best = clamp(212 / Math.sqrt(Math.max(.25, Math.exp(-Math.max(0, u.pos.y) / 9000))), 212, 330); if (this.want > best) this.want += (best - this.want) * k; u.f.ram *= 1 - k; } }
-  fly() { const c = this.u.f.ctl, w = c.rate; if (c.aim.dot(this.dir) < .97) w.set(0, 0, 0); else { t1.copy(this.dir).sub(c.aim).multiplyScalar(20); if (t1.length() > .5) t1.setLength(.5); w.lerp(t1, .4); } c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.gl; this.pace(this.want); }
+  fly() { const c = this.u.f.ctl, w = c.rate; if (c.aim.dot(this.dir) < .97) w.set(0, 0, 0); else { t1.copy(this.dir).sub(c.aim).multiplyScalar(20); if (t1.length() > .5) t1.setLength(.5); w.lerp(t1, .4); } c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.u.team === 1 && !this.low ? Math.min(this.gl, this.g.hard?.turn ?? 99) : this.gl; this.pace(this.want); }
   // Hold a place next to a leader: steer for where the slot will be.
   keep(L, x, y, z) { L.point(x, y, z, t1); const d = t1.distanceTo(this.u.pos); t2.copy(t1).addScaledVector(L.vel, 1.6).sub(this.u.pos); this.dir.copy(t2).normalize(); t3.copy(t1).sub(this.u.pos); const along = t3.dot(L.fwd); this.want = L.vel.length() + clamp(along * .22, -70, 130); this.path = true; this.gl = 6; return d; }
 }

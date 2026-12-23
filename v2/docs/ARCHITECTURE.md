@@ -63,7 +63,8 @@ Rain is a moment, never a state. A mood in `src/game/weather.js` says what is po
 
 ## Levels of detail (`QUALITY` in `engine.js`)
 
-- `lite, low, medium, high, ultra`. `px` caps the pixels drawn, `every` = [sky, air, sea, cloud shadow] says in which frame each is worked out again.
+- `lite, low, medium, high, ultra`. `px` caps the pixels drawn, `out` those shown, both as [large screen, phone]: when more are shown than drawn, `pGrow` enlarges the finished picture along its edges. `every` = [sky, air, sea, cloud shadow] says in which frame each is worked out again.
+- Auto (`suit()`, `pace()` in `main.js`): `suit()` times title and flight behind the loading screen, goes down or up by measured levels (phones: at most `high`, less with little memory) and hands the rest to `engine.setDots()`, which draws finer than the level asks for (`rich`). `pace()` holds the speed in flight: dots, then a level, then an even 30. What `suit()` found is kept in `settings.level`; `top` is the level above which it was too slow. `test/suit.cjs` tries both on made-up phones.
 - Shaders built at `lite` see `#define LITE` (`defines()` in `gpu.js`): fewer steps, one tap instead of nine. Give every new per-pixel effect a cheap or empty LITE branch, or a value in `QUALITY` that is 0 there.
 - `suit()` in `main.js` times the real picture behind the loading page and picks the level, `pace()` keeps it: first fewer pixels, then a lower level (`tune()`, made ready in the background), last a steady 30 frames a second. The answer is remembered in the settings (`level`).
 - The cockpit's outline goes into the depth buffer first (`mask()`), so what it hides costs nothing. Buildings below a pixel or two are not drawn (`src/world/sizes.js`).
@@ -94,7 +95,7 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 
 ## Input (`src/ui/input.js`), class `Input`
 
-`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, photo` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist).
+`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, photo` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist). On touch screens it also owns the buttons; the HUD tells it what to show with `power()`. The class `hands` brings back the throttle lever and the flare button when the flying help is off.
 
 ## HUD (`src/ui/hud.js`), class `Hud`
 
@@ -103,6 +104,8 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 `aim {x,y}` / `bore {x,y}` / `velocity {x,y}` / `lead {x,y}|null` in CSS pixels, `horizon` (project function given),
 `targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
 `warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
+
+On phones and tablets (`this.phone`) `simple()` replaces `glass()` and `chase()`: speed, height, horizon, sight and target, nothing else.
 
 ## Audio (`src/ui/audio.js`), class `Sound`
 
@@ -123,11 +126,12 @@ To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:
 ### How a fight works
 
 - **Aiming.** The gun sits in a mount (`jets.js`, `gun.mount`) that swings towards the ring and snaps onto the lead mark once it is close enough (`hard.snap`, wider on easy). Pad, keys and touch also get a slight pull towards the mark (`magnet` in `game.js`). `Rig.punch` in `cameras.js` is the kick you feel when firing and when something blows up close by.
+- **Flying help** (`help.js`), on for everything but the mouse. `steer()` turns the stick into a turn rate, a climb rate and a bank; the flight model's mode `hand` flies them exactly, by adding what the wings cannot give. `goal()` is where the enemy will be, and `w` how much the jet goes there by itself: a thumb that agrees raises it, one that pushes elsewhere for a third of a second ends it. `engine()` minds the speed. With thumbs it also fires the gun (`shoot`) and drops flares, shells are wider and Easy is the default. `coach()` explains it once.
 - **The director** (`Director` in `enemies.js`) hands out the parts: one attacks from the front, one hooks round behind, the others stay wide and cross ahead of the player. It watches which way the player likes to turn, attacks harder when nothing was shot for a while and eases off after heavy damage. It also learns: when two have died nose to nose, the next ones climb out of it, and against someone who lives off missiles they drop flares sooner.
 - **A fighter** picks from states such as `attack, defend, extend, yoyo, drag` (bait for a partner) and `flee` (smoking, once). Its first burst misses on purpose, so the player is warned.
 - **Drones** (`swarm.js`) circle what they came for. Every few seconds a handful leaves the ring and weaves across the player's nose, on a leash round their goal. `pace()` in `campaign.js` sends a small flock head on when the next target is far off. From afar each shows its burning engine; one that dives on the city burns red (`ember` in `visuals.js`).
 
-Measure before and after changing any of this: `duel.mjs` (one against several), `fights.mjs` (whole missions), both in `test/game`.
+Measure before and after changing any of this, all in `test/game`: `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
 
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 
