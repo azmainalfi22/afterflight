@@ -157,7 +157,7 @@ export class Engine {
         float r = dot(dir, dir); if (r < 1. / 32768.) dir = vec2(1., 0.); else dir /= sqrt(r); len = len * .5; len *= len; stretch = vec2(1. + (1. / max(abs(dir.x), abs(dir.y)) - 1.) * len, 1. - .5 * len); lob = .5 - .29 * len; far = 1. / lob; sum = vec3(0.); all = 0.;
         tap(vec2(0, -1) - p, b); tap(vec2(1, -1) - p, c); tap(vec2(-1, 0) - p, e); tap(-p, F); tap(vec2(1, 0) - p, g); tap(vec2(2, 0) - p, h); tap(vec2(-1, 1) - p, i); tap(vec2(0, 1) - p, j); tap(vec2(1, 1) - p, k); tap(vec2(2, 1) - p, m); tap(vec2(0, 2) - p, n); tap(vec2(1, 2) - p, q);
         o = vec4(clamp(sum / all, min(min(F, g), min(j, k)), max(max(F, g), max(j, k))), 1.); }`, { uT: { value: null } });
-    this.resize(innerWidth, innerHeight, devicePixelRatio || 1);
+    const el = r.domElement; this.resize(el.clientWidth || innerWidth, el.clientHeight || innerHeight, devicePixelRatio || 1);
   }
 
   // The cockpit hides up to half of the picture. Its outline goes into the depth buffer first, as near as can be, and nothing behind it is ever worked out.
