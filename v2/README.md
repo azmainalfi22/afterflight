@@ -49,6 +49,8 @@ Gamepad and touch work too. Every key can be changed in the settings.
 - Flight uses real aerodynamics: lift, drag, stall, thin air, and the g the pilot feels.
 - All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.
+- The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app from Chrome, Edge or Android (Install the game, on the title page). An installed game also flies without a connection.
+- Auto detail times the real picture while the loading page is up and picks a level the device can hold. `Lightest` is made for phones and older laptops.
 
 ## Run it on your own computer
 
@@ -59,16 +61,20 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000.
 
+Before a commit that changes any file of the game, run `node tools/page.mjs`. It writes the list of files (`files.json`) that tells a device what has changed. Without it, players who have the game keep the old file.
+
 ## Tests
 
 ```
 node test/game/flight.test.mjs
 node test/game/roam.test.mjs
 node test/roam-page.cjs out
+node test/keep.cjs
+node tools/page.mjs check
 node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 360 low
 ```
 
-The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page. The last one starts the real page and lets a simple test pilot fly the first mission.
+The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version. The last one starts the real page and lets a simple test pilot fly the first mission.
 
 `test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 

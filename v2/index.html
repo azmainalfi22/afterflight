@@ -12,6 +12,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%2316242e'/%3E%3Cpath d='M32 5l4 19 21 19v5l-20-3-2 5 7 7v3H22v-3l7-7-2-5-20 3v-5l21-19z' fill='%23f6d94a'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/b612-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/ui/icon-180.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hangar.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
@@ -24,6 +25,8 @@
 <script>
 // Only for the case that the game's own scripts never arrive: say so instead of turning for ever.
 function broken(t) { if (!window.app) { document.querySelector('.what').textContent = t; document.querySelector('.spin').style.display = 'none'; } }
+// The game keeps its files on the device: see sw.js. Not while it is being worked on.
+if ('serviceWorker' in navigator && (!/^(localhost|127\.)/.test(location.hostname) || /[?&]keep\b/.test(location.search))) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!HTMLScriptElement.supports?.('importmap')) broken('This browser is too old for the game. Try a current Chrome, Edge, Firefox or Safari.');
 </script>
 <script type="module" src="src/main.js" onerror="broken('The game could not be fetched. Check your connection, then load the page again.')"></script>

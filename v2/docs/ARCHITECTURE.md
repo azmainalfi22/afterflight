@@ -41,6 +41,21 @@ One ocean, five regions, each a 40,960 m square. All flights between cities cros
 - `engine.camera`, `engine.render(dt, focusVector3)`, `engine.look` grading, `engine.pFinal.u.uFxP` = (aberration, hurt 0..1, blackout 0..1, motion blur), `engine.shake`.
 - `engine.soft` uniforms for soft particles: `{ uDepth, uNF, uRes }`.
 
+## Loading
+
+- `index.html` shows the loading page before any script runs; `Menu` takes the same markup over. `main.js` `loader(title, parts)` moves its needle by weight, `steady()` draws behind it until frames come evenly, then the page fades.
+- The title needs only Sydney, the Spine, the light and the effects. Everything else comes behind it (`ahead()`), or when a flight asks: `game.need(leg | 'roam', onProgress)` waits for exactly the models that leg shows (`NEED` in `game.js`). Code that opens from the title must not take a model for granted: `await M.loadModels(tell, [name])`.
+- Nothing may hold the page still for long: `engine.build(models)` shaders, `engine.upload(textures)`, `engine.debut()` the first picture of a place in small portions, `engine.idle()` waits for the graphics card without blocking.
+- Models are packed: after an export from Blender run `node tools/models/pack.mjs`. Height maps are lossless `.webp`.
+- `sw.js` keeps the files on the device, `files.json` names them with their hashes. **Run `node tools/page.mjs` before every commit that changes a file of the game**, `node tools/page.mjs check` says whether it was forgotten. On localhost the worker stays off, unless the address has `?keep`.
+
+## Levels of detail (`QUALITY` in `engine.js`)
+
+- `lite, low, medium, high, ultra`. `px` caps the pixels drawn, `every` = [sky, air, sea, cloud shadow] says in which frame each is worked out again.
+- Shaders built at `lite` see `#define LITE` (`defines()` in `gpu.js`): fewer steps, one tap instead of nine. Give every new per-pixel effect a cheap or empty LITE branch, or a value in `QUALITY` that is 0 there.
+- `suit()` in `main.js` times the real picture behind the loading page and picks the level, `pace()` keeps it: first fewer pixels, then a lower level (`tune()`, made ready in the background), last a steady 30 frames a second. The answer is remembered in the settings (`level`).
+- The cockpit's outline goes into the depth buffer first (`mask()`), so what it hides costs nothing. Buildings below a pixel or two are not drawn (`src/world/sizes.js`).
+
 ## Effects (`src/world/fx.js`), class `FX`
 
 `new FX(engine)`, `fx.update(dt)` once per frame. Positions and velocities are `Vector3` and are copied.

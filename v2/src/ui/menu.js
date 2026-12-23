@@ -52,7 +52,7 @@ export class Menu {
   constructor({ root = document.getElementById('ui'), input = null, sound = null } = {}) {
     this.root = root; this.input = input; this.sound = sound; this.fns = {}; this.open = null; this.data = {}; this.stack = []; this.level = Math.min(store.progress.unlocked, MISSIONS.length - 1); this.tab = 'Flying'; this.photo = { fov: 60, hours: 0, hud: false };
     // index.html shows the loading page before any script runs. It is taken over as it stands, so the needle never jumps.
-    const early = root.querySelector('.p-loading'); this.page = early || document.createElement('div'); this.note = document.createElement('p'); this.note.className = 'toast'; this.note.setAttribute('role', 'status'); if (!early) this.page.className = 'page'; root.replaceChildren(this.page, this.note); if (early) { this.open = 'loading'; root.classList.add('on'); } this.charts = null;
+    const early = root.querySelector('.p-loading'); this.page = early || document.createElement('div'); this.note = document.createElement('p'); this.note.className = 'toast'; this.note.setAttribute('role', 'status'); if (!early) this.page.className = 'page'; root.replaceChildren(this.page, this.note); this.offers(); if (early) { this.open = 'loading'; root.classList.add('on'); } this.charts = null;
     root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) this.act(b.dataset.act, b.dataset, b); }); root.addEventListener('input', e => this.changed(e.target));
     root.addEventListener('pointerover', e => { const b = e.target.closest('.row, .go, .alt, .tab'); if (b && b !== this.over && e.pointerType === 'mouse') this.beep('ui', .35); this.over = b; }); root.addEventListener('focusin', e => this.lit(e.target)); root.addEventListener('pointerover', e => this.lit(e.target));
     addEventListener('keydown', e => this.key(e)); const first = () => { for (const n of ['pointerdown', 'keydown']) removeEventListener(n, first, true); this.sound?.start?.(); this.emit('gesture'); }; for (const n of ['pointerdown', 'keydown']) addEventListener(n, first, true);
@@ -60,6 +60,9 @@ export class Menu {
     this.ready = Promise.all([loadMissions(), fetch(new URL('../../assets/ui/charts.json', import.meta.url)).then(r => r.json()).then(c => { this.charts = c; }).catch(() => {}), document.fonts?.load('700 40px B612')]).then(() => { if (this.open) this.render(); });
   }
   on(n, f) { (this.fns[n] ||= []).push(f); return this; }
+  // The browser offers to install the game: the title then has a row for it.
+  offers() { addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.offer = e; if (this.open === 'title') this.render(); }); addEventListener('appinstalled', () => { this.offer = null; if (this.open === 'title') this.render(); }); }
+  async x_install() { const o = this.offer; if (!o) return; this.offer = null; await o.prompt(); if (this.open === 'title') this.render(); }
   emit(n, a) { for (const f of this.fns[n] || []) f(a); }
   beep(n, gain = .7) { this.sound?.play?.(n, { gain }); }
 
@@ -127,7 +130,7 @@ export class Menu {
   p_title() {
     const u = store.progress.unlocked, all = u >= MISSIONS.length, m = MISSIONS[Math.min(u, MISSIONS.length - 1)], s = store.settings;
     return `<section class="front" aria-labelledby="h"><h1 id="h" class="mark" aria-label="Space Blaster 3D"><svg viewBox="0 0 640 308" aria-hidden="true"><defs>${['a', 'b'].map(k => `<mask id="cut-${k}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="700" height="360"><rect x="-20" y="-20" width="700" height="360" fill="#fff"/><g class="cuts" stroke="#000"></g></mask>`).join('')}</defs><g mask="url(#cut-a)"><text x="-3" y="72" class="t1">Space Blaster</text></g><g mask="url(#cut-b)"><text x="-10" y="298" class="t2">3D</text></g></svg></h1>
-      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly the whole world, or defend it')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', s.mouseAim ? 'Point and follow' : 'Direct stick')}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
+      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly the whole world, or defend it')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', s.mouseAim ? 'Point and follow' : 'Direct stick')}${this.offer ? row('install', 'Install the game', 'Its own icon, full screen') : ''}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
   }
   // The name is painted on like airframe stencil: closed letters need a bridge to hold their middles.
   a_title() {

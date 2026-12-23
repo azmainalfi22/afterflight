@@ -119,7 +119,11 @@ export class Engine {
   // Every shader of the world, the effects and the cockpit. Whatever is ready already costs nothing.
   async build(models = []) {
     const r = this.r, S = new THREE.Scene(); for (const o of [this, this.atmo, this.clouds, this.ocean, this.terrain]) for (const p of Object.values(o)) for (const q of [p].flat()) if (q instanceof Pass) S.add(q.mesh);
-    await Promise.all([r.compileAsync(S, this.camera), r.compileAsync(this.scene, this.camera), r.compileAsync(this.fx, this.camera), r.compileAsync(this.overlay, this.near), ...models.map(m => r.compileAsync(m, this.camera, this.scene))]); S.clear(); await this.idle();
+    const all = [[S, this.camera, S], [this.scene, this.camera, this.scene], [this.fx, this.camera, this.fx], [this.overlay, this.near, this.overlay], ...models.map(m => [m, this.camera, this.scene])];
+    if (r.extensions.has('KHR_parallel_shader_compile')) await Promise.all(all.map(a => r.compileAsync(...a)));
+    // This browser cannot build shaders beside the page: then one after the other, with a pause to draw in between.
+    else for (const [o, cam, scene] of all) { const M = new Map(); o.traverse(m => { if (m.material) M.set([m.material].flat()[0], m); }); for (const m of M.values()) { const n = r.info.programs.length, one = f => f(m); r.compile({ traverse: one, traverseVisible: one }, cam, scene); if (r.info.programs.length !== n) await this.idle(); } }
+    S.clear(); await this.idle();
   }
   // Textures reach the graphics card before they are first seen, a few at a time.
   async upload(list) { let n = 0; for (const x of list) { this.r.initTexture(x); if (++n % 3 === 0) await this.idle(); } }

@@ -47,9 +47,16 @@ class App {
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
     g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
     this.roaming();
-    const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(); }
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.ahead();
+    const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); }
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.ahead().then(() => this.stay());
   }
+  // What came before sw.js was at work is handed to it, so that the next start needs no download. An installed game fetches the rest of the world too, one file after the other, and then flies without a connection.
+  async stay() {
+    const W = navigator.serviceWorker; if (!W || !await W.getRegistration()) return; const w = (await W.ready).active, own = ['fullscreen', 'standalone'].some(k => matchMedia(`(display-mode: ${k})`).matches) && !navigator.connection?.saveData;
+    w.postMessage(own ? { all: true } : { keep: [...performance.getEntriesByType('resource').map(r => r.name), ...['assets/cities/sydney', 'assets/terrain/', 'src/world/', 'vendor/'].map(f => new URL(f, document.baseURI).href)] });
+  }
+  // On a phone a flight takes the whole screen, sideways. The browser allows it only straight after a tap.
+  whole() { if (!touch || document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
   // While the title plays, the jets arrive and are made ready, so that a flight starts at once. No screen says so: nothing waits for it.
   async ahead() { const g = this.game, e = this.engine; try { await g.load(); const M = g.models; await e.build(M.roots(g.first)); await e.upload(M.textures(g.first)); const i = LEVELS.indexOf(e.quality); if (this.spare && this.auto && i < LEVELS.length - 1 && i < (S.level?.top ?? 9)) await this.tune(LEVELS[i + 1]); const later = await g.rest; await e.build(M.roots(later)); if (!e.q.lite) await e.upload(M.textures(later)); } catch (x) { console.error(x); } }
 
@@ -62,13 +69,13 @@ class App {
   // Draws behind the loading screen until frames come evenly: whatever a graphics card does for the first time, it does slowly.
   async steady(draw, say, most = 2600, focus) {
     await this.engine.debut(.016, focus, k => say(k * .4)); const t0 = performance.now(); let was = t0, even = 0, best = 1e3; for (let i = 0; i < 120 && even < 6; i++) { draw(); await this.engine.idle(); const t = performance.now(); best = Math.min(best, t - was); even = t - was < 45 ? even + 1 : 0; was = t; say(.4 + Math.max(even / 6, (t - t0) / most) * .45); if (t - t0 > most && i > 1) break; }
-    if (this.auto && !this.timed) { this.timed = true; await this.suit(draw, best, say); }
+    if (this.auto && !this.timed) { this.timed = true; await this.suit(draw, best, say, focus); }
   }
   // Which level suits this device? The real picture is timed once, before anyone sees it: some frames handed over together, then the wait until they are done. Later starts remember the answer.
-  async suit(draw, one, say) {
+  async suit(draw, one, say, focus) {
     const e = this.engine, clock = async () => { const n = 6; await e.idle(); const t = performance.now(); for (let i = 0; i < n; i++) draw(); await e.idle(); return Math.max(1, performance.now() - t - 8) / n; };
-    let c = one > 60 ? one : await clock(); for (let n = 0; n < 2 && c > 14 && e.quality !== 'lite'; n++) { say(.88 + n * .05); const k = LEVELS[Math.max(0, LEVELS.indexOf(e.quality) - (c > 34 ? 2 : 1))]; await e.prepare(k); e.setQuality(k); this.gauge(); draw(); draw(); await e.idle(); c = await clock(); }
-    this.relax(); if (c > 14) { this.half = c > 26; e.setScale(Math.max(this.least(), Math.sqrt((this.half ? 28 : 14) / c))); } this.spare = c < 5; this.keep();
+    let c = one > 60 ? one : await clock(); for (let n = 0; n < 2 && c > 14 && e.quality !== 'lite'; n++) { say(.88 + n * .05); const k = LEVELS[Math.max(0, LEVELS.indexOf(e.quality) - (c > 34 ? 2 : 1))]; await e.prepare(k); e.setQuality(k); this.gauge(); await e.idle(); await e.debut(.016, focus); draw(); await e.idle(); c = await clock(); }
+    this.relax(); if (c > 14) { this.half = c > 26; e.setScale(Math.max(this.least(), Math.sqrt((this.half ? 28 : 14) / c))); await e.debut(.016, focus); draw(); await e.idle(); } this.spare = c < 5; this.keep();
   }
   // top: a level above it has been tried on this device and was too slow.
   keep(top = S.level?.top) { S.level = { chip, q: this.engine.quality, top }; store.save(); }
@@ -77,7 +84,7 @@ class App {
   gauge() { const k = this.engine.quality; limit.size = k === 'lite' ? 512 : k === 'low' || touch ? 1024 : 4096; this.hud.display.gap = k === 'lite' ? 1 / 18 : k === 'low' ? 1 / 30 : 1 / 46; }
   // Every flight begins here, a mission or free roam.
   async takeoff(title, leg, region, go) {
-    this.leave(); this.shop = null; this.mode = 'load'; this.sound.start(); const g = this.game, e = this.engine, at = this.loader(title, { fleet: 4, city: 4, light: 1, frames: 3 }); await breath();
+    this.whole(); this.leave(); this.shop = null; this.mode = 'load'; this.sound.start(); const g = this.game, e = this.engine, at = this.loader(title, { fleet: 4, city: 4, light: 1, frames: 3 }); await breath();
     try {
       const [names] = await Promise.all([g.need(leg, k => at('fleet', k, 'Fuelling the jets')), this.world.begin(region, k => at('city', k, 'Raising the city'))]); at('fleet'); at('city'); await go(); at('light', .3, 'Checking the light'); await e.build(g.models.roots(names)); if (leg !== 'roam') await e.upload(g.models.textures(names)); at('light');
       g.update(0); await this.steady(() => { g.update(0); e.render(0, g.focus); }, k => at('frames', k, 'Ready'), 2600, g.focus); at.over = true;
@@ -85,7 +92,7 @@ class App {
   }
   // Free roam and the hangar: what the pages ask for, and what a flight brings home.
   roaming() {
-    const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, g.models); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
+    const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, t => m.toast(t)); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
     const map = () => { if (this.mode !== 'play' && this.mode !== 'pause' || !g.campaign.free || g.over || !g.state.roam) return; const p = g.player, v = g.state.roam; g.pause(true); this.hold('worldmap', { ...v, events: v.events.map(e => ({ ...e })), me: { x: p.pos.x, z: p.pos.z, h: p.f.heading } }); this.mode = 'pause'; }; addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) { if (m.open === 'worldmap') this.resume(); else map(); } }); g.on('map', () => setTimeout(map)); m.on('atlas', map); m.on('steer', id => { g.free.steer(id); this.resume(); });
     g.on('roamkeep', r => { P.roam.run = { ...r, city: g.free.here || g.free.o.city }; store.save(); }); g.on('sight', s => { const k = s.city + '/' + s.id; if (!P.roam.sights.includes(k)) { P.roam.sights.push(k); store.earn(100, 200); } }); g.on('race', r => { const b = P.roam.races[r.city]; if (!b || r.time < b) P.roam.races[r.city] = +r.time.toFixed(1); store.earn(r.medal === 'gold' ? 600 : r.medal === 'silver' ? 350 : 150, 400); });
     g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
@@ -94,10 +101,11 @@ class App {
   // What a peaceful flight or a broken-off defence earned is kept too.
   leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
   comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!S.reduceFlash; }
-  async title() {
+  // lit: the sky over Sydney is there already.
+  async title(lit = false) {
     this.leave(); this.shop = null; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false);
     if (this.world.slot?.[0] !== 'sydney') { this.mode = 'load'; const at = this.loader('Flying home', { city: 1 }); try { await this.world.begin('sydney', k => at('city', k, 'Raising the city')); } catch (x) { at.over = true; return fail(x, this.menu); } at.over = true; }
-    this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; this.world.setMood('sydney');
+    this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (!lit) this.world.setMood('sydney');
   }
   fly({ level = 0, upgrades = store.progress.upgrades } = {}) { const leg = this.game.story.indexOf(Math.max(0, Math.min(4, level | 0))); return this.takeoff('Getting you airborne', leg, LEGS[leg].region, () => this.game.start(level, upgrades)); }
   brief() { const g = this.game, R = g.campaign?.free && g.free; return { objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }

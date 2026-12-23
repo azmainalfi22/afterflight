@@ -1,6 +1,6 @@
 // The pages of free roam and the hangar, added to the Menu, and the stage the jets stand on.
 //   import './ui/hangar.js' once; then menu.show('roam' | 'jets' | 'worldmap' | 'roamend', data)
-//   new Stage(engine, world, models): a lit platform in Sydney Harbour. stage.show(id), stage.update(dt, camera), stage.hide()
+//   new Stage(engine, world, tell): a lit platform in Sydney Harbour. stage.show(id), stage.update(dt, camera), stage.hide()
 import { Group, Mesh, CylinderGeometry, TorusGeometry, CircleGeometry, MeshStandardMaterial, MeshBasicMaterial, Vector3, Color } from 'three';
 import { Menu } from './menu.js';
 import { store } from './store.js';
@@ -77,8 +77,9 @@ const clamp = v => Math.min(1, Math.max(.02, v)).toFixed(3);
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // A round platform in the harbour, the city behind it. The jet turns; the camera looks from the side the sun is on.
 export class Stage {
-  constructor(engine, world, models, camera) {
-    this.e = engine; this.w = world; this.m = models; this.g = null; this.id = ''; this.jets = {}; this.t = 0; this.a = 2.4; this.size = 19; this.look = new Vector3(); this.at = new Vector3(); this.rise = 0; this.busy = null;
+  // tell(text): the title is there before the jets are, so the first look can take a moment, and says so.
+  constructor(engine, world, tell = () => {}) {
+    this.e = engine; this.w = world; this.tell = tell; this.m = null; this.g = null; this.id = ''; this.jets = {}; this.t = 0; this.a = 2.4; this.size = 19; this.look = new Vector3(); this.at = new Vector3(); this.rise = 0; this.busy = null;
   }
   build() {
     const g = this.g = new Group(), dark = new MeshStandardMaterial({ color: 0x0b0f13, metalness: .25, roughness: .16 }), rim = new MeshStandardMaterial({ color: 0x2a3238, metalness: .8, roughness: .35 }), lamp = c => new MeshStandardMaterial({ color: 0x000000, emissive: new Color(c), emissiveIntensity: 14 }); const c = this.w.place('sydney', 760, -560); g.position.set(c.x, 4.6, c.z);
@@ -86,7 +87,7 @@ export class Stage {
     const ring = new Mesh(new TorusGeometry(11.2, .055, 8, 128).rotateX(Math.PI / 2), lamp(0xfff0d0)); ring.position.y = .03; const inner = new Mesh(new TorusGeometry(7.4, .035, 8, 128).rotateX(Math.PI / 2), this.tint = lamp(0x60b0ff)); inner.position.y = .02; g.add(ring, inner); for (let i = 0; i < 12; i++) { const m = new Mesh(new CylinderGeometry(.09, .13, .16, 12), ring.material), a = i / 12 * 6.283; m.position.set(Math.cos(a) * 10.8, .06, Math.sin(a) * 10.8); g.add(m); } this.turn = new Group(); g.add(this.turn);
   }
   async show(id) {
-    if (!this.g) this.build(); if (!this.g.parent) { this.e.scene.add(this.g); this.w.setMood('morning'); } if (this.id === id) return; this.id = id; const j = JET[id], M = this.m; if (!M.has(j.model)) await M.loadModels(() => {}, [j.model]); if (this.id !== id) return; for (const c of [...this.turn.children]) this.turn.remove(c); const o = this.jets[id] ||= M.make(j.model); M.setGear?.(o, 1); let foot = -2.1; const P = o.userData.parts; if (P) { let y = 0; o.updateMatrixWorld(true); for (const k in P) if (/^(gear_|wheel)/.test(k)) y = Math.min(y, low(P[k])); if (y < -.5) foot = y; } o.position.set(0, -foot + .02, 0); o.rotation.set(0, 0, 0); this.turn.add(o); this.size = j.size[0]; this.tint.emissive.set(j.colour); this.rise = 1;
+    if (!this.g) this.build(); if (!this.g.parent) { this.e.scene.add(this.g); this.w.setMood('morning'); } if (this.id === id) return; this.id = id; const j = JET[id], M = this.m ||= await import('../game/models.js'); if (!M.has(j.model)) { for (const c of [...this.turn.children]) this.turn.remove(c); const t = performance.now(); await M.loadModels(k => { if (this.id === id && performance.now() - t > 250) this.tell(`Rolling out the ${j.name}, ${Math.round(k * 100)}%`); }, [j.model]); await this.e.build(M.roots([j.model])); } if (this.id !== id) return; for (const c of [...this.turn.children]) this.turn.remove(c); const o = this.jets[id] ||= M.make(j.model); M.setGear?.(o, 1); let foot = -2.1; const P = o.userData.parts; if (P) { let y = 0; o.updateMatrixWorld(true); for (const k in P) if (/^(gear_|wheel)/.test(k)) y = Math.min(y, low(P[k])); if (y < -.5) foot = y; } o.position.set(0, -foot + .02, 0); o.rotation.set(0, 0, 0); this.turn.add(o); this.size = j.size[0]; this.tint.emissive.set(j.colour); this.rise = 1;
   }
   hide() { if (!this.g?.parent) return; this.g.removeFromParent(); this.id = ''; this.w.setMood('sydney'); }
   update(dt, cam) {
