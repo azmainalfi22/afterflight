@@ -270,14 +270,14 @@ def save(H, Af, dep, wear, dx):
     q = (np.round(q / 8) * 8).astype(np.uint16)      # 0.4 m steps: compresses far better
     rgb = np.zeros(H.shape + (3,), np.uint8)
     rgb[..., 0] = q >> 8; rgb[..., 1] = q & 255
-    Image.fromarray(rgb).save(os.path.join(OUT, "height.png"), optimize=True)
+    Image.fromarray(rgb).save(os.path.join(OUT, "height.webp"), lossless=True, quality=100, method=6, exact=True)
     small = H[::2, ::2]
     ao = sky_visibility(small.astype(np.float32), dx * 2, 20, 16)
     fl = np.clip((Af - 4.2) / 3.2, 0, 1)[::2, ::2]
     dp = np.clip(ndi.gaussian_filter(dep, 1.5) / 5, 0, 1)[::2, ::2]
     aux = np.stack([fl, dp, np.clip(ao, 0, 1)], -1)
     Image.fromarray((aux * 255).astype(np.uint8)).save(os.path.join(OUT, "aux.webp"), quality=88, method=6)
-    print("height.png", os.path.getsize(os.path.join(OUT, "height.png")) / 1e6, "MB",
+    print("height.webp", os.path.getsize(os.path.join(OUT, "height.webp")) / 1e6, "MB",
           "aux", os.path.getsize(os.path.join(OUT, "aux.webp")) / 1e6)
 
 

@@ -39,7 +39,7 @@ def shade(H, px, k):      # light from the north-west, as on every printed map
 def chart(city):
     m, polys, roads, bridges = vectors(city); x0, z0, x1, z1 = m['core']; cx, cz = (x0 + x1) / 2, (z0 + z1) / 2; CW, CH = int((x1 - x0 - 260) / MPP), int((z1 - z0 - 260) / MPP); W, Hh = CW * SS, CH * SS; q = MPP / SS
     gx = cx + (np.arange(W) + .5 - W / 2) * q; gz = cz + (np.arange(Hh) + .5 - Hh / 2) * q; u = (gx / WORLD + .5) * N - .5; v = (gz / WORLD + .5) * N - .5
-    G = np.meshgrid(v, u, indexing='ij'); H = nd.map_coordinates(height(f'{A}/cities/{city}-h.png'), G, order=1, mode='nearest'); a = np.asarray(Image.open(f'{A}/cities/{city}-a.webp').convert('RGB'), np.float32) / 255; urb, _, wood = [nd.map_coordinates(a[..., i], G, order=1, mode='nearest')[..., None] for i in range(3)]
+    G = np.meshgrid(v, u, indexing='ij'); H = nd.map_coordinates(height(f'{A}/cities/{city}-h.webp'), G, order=1, mode='nearest'); a = np.asarray(Image.open(f'{A}/cities/{city}-a.webp').convert('RGB'), np.float32) / 255; urb, _, wood = [nd.map_coordinates(a[..., i], G, order=1, mode='nearest')[..., None] for i in range(3)]
     px = lambda r: [((x - cx) / q + W / 2, (z - cz) / q + Hh / 2) for x, z in r]
     def mask(k):
         im = Image.new('L', (W, Hh)); d = ImageDraw.Draw(im)
@@ -65,7 +65,7 @@ def chart(city):
     im.resize((CW, CH), Image.LANCZOS).save(f'{A}/ui/chart-{city}.webp', quality=74, method=6); return dict(cx=round(cx), cz=round(cz), w=CW * MPP, h=CH * MPP, landmarks=m['landmarks'])
 
 def moving(name, n=1024):
-    city = name != 'spine'; H = height(f'{A}/cities/{name}-h.png' if city else f'{A}/terrain/height.png'); z = nd.zoom(H, n / N, order=1); water = z < .5
+    city = name != 'spine'; H = height(f'{A}/cities/{name}-h.webp' if city else f'{A}/terrain/height.webp'); z = nd.zoom(H, n / N, order=1); water = z < .5
     col = tint(z, [(0, '#1f3a2c'), (120, '#2c4a30'), (400, '#4b5232'), (900, '#6d5f3c'), (1600, '#8f8468'), (2300, '#c9cdca')]) * shade(z, WORLD / n, 1.1)
     if city:
         a = np.asarray(Image.open(f'{A}/cities/{name}-a.webp').convert('RGB').resize((n, n), Image.BOX), np.float32) / 255; u = a[..., :1] * .7; col = col * (1 - u) + hexa('#5b5a45') * u
