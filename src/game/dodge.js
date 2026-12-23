@@ -29,7 +29,7 @@ export class Dodge {
   // x: which way, -1 left, 1 right, 0 as the jet likes. Returns whether it went.
   go(x = 0) {
     const g = this.g, p = g.player; if (!p.alive || g.over || g.auto > 0) return false; if (this.wait > 0) { g.sound.play('uiback', { gain: .35 }); return false; }
-    this.look(); const last = this.last, who = this.who; this.side = Math.abs(x) > .15 ? Math.sign(x) : this.away(who); this.t = 0; this.wait = WAIT; this.done = false; p.ghost = true; g.stats.dodges = (g.stats.dodges || 0) + 1;
+    this.look(); const last = this.last, who = this.who; this.side = Math.abs(x) > .15 ? Math.sign(x) : this.away(who); this.t = 0; this.wait = WAIT * (g.campaign.nimble ?? 1); this.done = false; p.ghost = true; g.stats.dodges = (g.stats.dodges || 0) + 1;
     // sideways over the ground, to the side where there is room; between two walls, and while the jet is being saved from one, it only rolls
     const h = Math.hypot(p.fwd.x, p.fwd.z) || 1; v1.set(-p.fwd.z / h, 0, p.fwd.x / h); this.jink = 0; if (g.saving > 0); else if (g.room(v1, this.side, 95, 9)) this.jink = this.side; else if (g.room(v1, -this.side, 95, 9)) this.jink = this.side = -this.side;
     g.flareN = 3; g.sound.play('flare', { gain: .7 }); g.play2('dodge', 'whoosh', .9); g.shakeBy(.18);
@@ -63,9 +63,9 @@ export class Hunt {
   reset() { this.wait = 15; }
   step(dt) {
     const g = this.g, p = g.player, c = g.campaign; if (!p.alive || g.over || g.auto > 0 || g.rig.cine || g.advice.card || g.nova.on > 0 || !(c.city || c.free || g.boss)) return;
-    if (g.weapons.missiles.some(m => m.on && m.target === p)) { this.wait = Math.max(this.wait, 6); return; } if ((this.wait -= dt) > 0 || !g.dodge.ready) return;
+    if (g.weapons.missiles.some(m => m.on && m.target === p)) { this.wait = Math.max(this.wait, g.hard.hunt ? g.hard.hunt * .5 : 6); return; } if ((this.wait -= dt) > 0 || !g.dodge.ready) return;
     let best = 1e9, T = null; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.bonus || u.rock || u.brain?.dive || OWN.has(u.kind)) continue; for (const q of u.boss ? u.parts : ONE) { if (q && q.dead) continue; if (q) u.point(q.x, q.y, q.z, v2); else v2.copy(u.pos); v1.copy(v2).sub(p.pos); const d = v1.length(); if (d < (u.boss ? 800 : 1000) || d > 3800) continue; const a = v1.angleTo(p.fwd); if (a > (u.boss ? 1.5 : .9)) continue; const s = a * 900 + Math.abs(d - 1700) * .5 + (u.k.small ? 900 : 0); if (s < best && !g.world.hit(v2, p.pos, null)) { best = s; T = u; this.at.copy(v2); } } }
-    if (!T) { this.wait = .8; return; } if (p.pos.y > 9000) (T.arms ||= {}).sting = THIN; this.wait = GAP[store.settings.difficulty ?? 1] * (.8 + g.rnd() * .4) * (T.boss ? .6 : 1);
+    if (!T) { this.wait = .8; return; } if (p.pos.y > 9000) (T.arms ||= {}).sting = THIN; this.wait = (g.hard.hunt || GAP[store.settings.difficulty ?? 1]) * (.8 + g.rnd() * .4) * (T.boss ? .6 : 1);
     v1.copy(p.pos).sub(this.at).normalize(); v2.copy(this.at).addScaledVector(v1, (T.boss ? 30 : T.radius) + 4); g.weapons.launch(T, 'sting', p, v2, v1, 30); g.fx.flash(v2, T.k.small ? 26 : 60); g.sfx('missile', v2, 1); g.onIntent?.(T, 'launch');
   }
 }

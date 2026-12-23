@@ -6,6 +6,7 @@
 // How it stays fast: every line of one colour goes into a flat buffer and is stroked once; every letter comes from a
 // small pre-drawn sheet with its glow baked in; longer texts are drawn once and kept as pictures. Nothing is allocated per frame.
 import { store } from './store.js';
+import { arcade } from './arcadehud.js';
 import { Screens } from './screens.js';
 
 const TAU = Math.PI * 2, D2R = Math.PI / 180, { min, max, abs, sin, cos, tan, round, floor, hypot, PI, atan2, sqrt } = Math;
@@ -99,7 +100,7 @@ export class Hud {
     if (mode === 'cine') { this.message(s, dt); return; }
     this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);
     if (this.phone) this.simple(s); else if (mode === 'cockpit') this.glass(s, dt); else this.chase(s, dt);
-    this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); this.message(s, dt);
+    this.helmet(s, dt); this.edges(s, dt); this.power(s, dt); this.clock(s, dt); if (s.arcade) arcade(this, s, dt); this.message(s, dt);
   }
   clear() { const c = this.c; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); }
 
@@ -295,12 +296,12 @@ export class Hud {
       const n = Math.round((C.people || 0) * v / 1e4); if (n !== this.safeN) { this.safeN = n; this.safeTxt = people((C.people || 0) * v) + ' safe'; }
       this.label(C.name, k, X, y + k * .4, 1, WHITE, true); y += k * 1.15; const h = 6 * K, x0 = X - w; c.globalAlpha = .4; c.fillStyle = '#04120c'; c.fillRect(x0 - 1, y - 1, w + 2, h + 2); c.globalAlpha = 1; c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x0, y, w, h); c.fillStyle = 'rgb(255,92,74)'; c.fillRect(x0, y, w * max(v, this.lost), h); c.fillStyle = v < .3 ? 'rgb(255,146,84)' : v < .6 ? 'rgb(255,206,110)' : 'rgb(238,243,245)'; c.fillRect(x0, y, w * v, h); y += h + k * .8; if (!small) { this.label(this.safeTxt, k * .84, X, y, 1, this.cityK > .05 ? RED : WHITE, false, .9); y += k * .95; }
     }
-    if (small) { const C = s.combo, n = C?.n || 0; if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = 16 + min(n, 10) * .6 + (this.calm ? 0 : this.comboK * 5); y += k * .35; this.text(this.sheet(round(z), AMBER), '×' + n, X, y, 1); this.int(this.sheet(13, WHITE), s.score, X - 46, y, 1, 1, true); if (C.left !== undefined) { c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - 118, y + 13, 118, 2); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - 118 * clamp(C.left, 0, 1), y + 13, 118 * clamp(C.left, 0, 1), 2); } } this.combo = n; }          // the score is there while a combo runs, and otherwise in the pause menu
+    if (small) { const C = s.combo, n = C?.n || 0; if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = 16 + min(n, 10) * .6 + (this.calm ? 0 : this.comboK * 5); y += k * .35; this.text(this.sheet(round(z), AMBER), '×' + n, X, y, 1); if (!s.arcade) this.int(this.sheet(13, WHITE), s.score, X - 46, y, 1, 1, true); if (C.left !== undefined) { c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - 118, y + 13, 118, 2); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - 118 * clamp(C.left, 0, 1), y + 13, 118 * clamp(C.left, 0, 1), 2); } } this.combo = n; }          // the score is there while a combo runs, and otherwise in the pause menu
     else if (s.score !== undefined) {
-      this.int(this.sheet(max(14, (s.city ? 16 : 20) * K), WHITE), s.score, X, y + k * .5, 1, 1, true); const C = s.combo, n = typeof C === 'number' ? C : C?.n || 0;
+      if (s.arcade) y += k * 2.6; else this.int(this.sheet(max(14, (s.city ? 16 : 20) * K), WHITE), s.score, X, y + k * .5, 1, 1, true); const C = s.combo, n = typeof C === 'number' ? C : C?.n || 0;
       if (n > 1) { if (n !== this.combo) this.comboK = 1; this.comboK = max(0, this.comboK - dt * 4); const z = max(13, (15 + min(n, 10)) * K) * (1 + (this.calm ? 0 : this.comboK * .3)); this.text(this.sheet(round(z), AMBER), '×' + n, X, y + k * 1.4 + z * .55, 1); if (C.left !== undefined) { const w = 74 * K; c.fillStyle = 'rgba(255,196,84,.25)'; c.fillRect(X - w, y + k * 1.55 + z * 1.15, w, 3 * K); c.fillStyle = 'rgb(255,196,84)'; c.fillRect(X - w * clamp(C.left, 0, 1), y + k * 1.55 + z * 1.15, w * clamp(C.left, 0, 1), 3 * K); } } this.combo = n; this.rightY = y + k * 4;
     }
-    const top = small ? 14 : s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
+    const top = small ? s.arcade ? 56 : 14 : s.mode === 'chase' ? 44 * K + 40 * K : pad + 4; const b = s.boss;
     if (b) { const w = min(W * (small ? .24 : .36), 520 * K), y = top + k * 1.5, n = b.phases || 1, g = 4, seg = (w - g * (n - 1)) / n, left = max(0, (b.phase ?? 1) - 1); this.label(b.name, k * .95, W / 2, top + k * .3, 0, WHITE, true); for (let i = 0; i < n; i++) { const X = W / 2 - w / 2 + i * (seg + g), v = i < n - 1 - left ? 1 : i === n - 1 - left ? clamp(b.hp, 0, 1) : 0; c.fillStyle = 'rgba(6,16,20,.55)'; c.fillRect(X - 1, y - 1, seg + 2, 8 * K + 2); c.fillStyle = 'rgba(255,120,92,.25)'; c.fillRect(X, y, seg, 8 * K); c.fillStyle = 'rgb(255,120,92)'; c.fillRect(X, y, seg * v, 8 * K); } }
     const t = s.transit; if (t && !small) { const w = min(W * .3, 380 * K), y = this.phone ? max(72, top + k * (b ? 3.4 : .8)) : top + k * (b ? 3.4 : .8), X = W / 2 - w / 2, p = clamp(t.progress, 0, 1); this.dim.dashes(X + w * p, y, X + w, y, 14); this.pale.line(X, y, X + w * p, y); this.pale.arc(X, y, 3); this.pale.arc(X + w, y, 3); this.pale.line(X + w * p + 7, y, X + w * p - 5, y - 6); this.pale.line(X + w * p + 7, y, X + w * p - 5, y + 6); this.dim.flush(c, this.css, 1.4, .8, .5); this.pale.flush(c, 'rgb(246,250,250)', 1.6, 1, .5); this.label(t.from, k * .88, X - 10, y, 1, WHITE); this.label(t.to, k * .88, X + w + 10, y, -1, WHITE); }
   }
@@ -350,10 +351,10 @@ export class Hud {
   // On a phone that is the top, clear of both thumbs; on a big screen below the sight, and the radio lower left beside the screens of the cockpit.
   message(s, dt) {
     const C = s.card, N = s.note, r = s.radio, M = this.msg ||= { kind: '', who: '', text: '', how: '' }, cine = s.mode === 'cine'; let on = true;
-    if (C && !cine) { M.kind = 'card'; M.who = C.name; M.text = C.what; M.how = C.how; } else if (N?.left > 0 && !N.pop && !cine) { M.kind = 'note'; M.who = ''; M.text = N.text; M.how = ''; } else if (r && store.settings.captions && !(this.asked && this.phone)) { M.kind = 'radio'; M.who = r.who; M.text = r.text; M.how = ''; } else on = false;
+    if (C && !cine) { M.kind = 'card'; M.who = C.name; M.text = C.what; M.how = C.how; } else if (N?.left > 0 && !N.pop && !cine) { M.kind = 'note'; M.who = ''; M.text = N.text; M.how = ''; } else if (r && store.settings.captions && !(this.asked && this.phone)) { M.kind = 'radio'; M.who = r.who; M.text = r.text; M.how = ''; } else on = false; if (s.arcade && !cine && this.quickS?.t < 1.8) on = false;          // first the name of the wave
     this.msgA = clamp((this.msgA || 0) + (on ? dt * 7 : -dt * 5), 0, 1); if (this.msgA <= 0 || !M.text) return;
     const { c, W, H, col } = this, K = clamp(min(W / 1280, H / 720), .74, 1.7), a = this.msgA, card = M.kind === 'card', side = !this.phone && s.mode === 'cockpit' && M.kind === 'radio', k = this.phone ? 14 : max(13, (side ? 15 : 16) * K), p = k * .9, wrap = this.phone ? min(W * .44, 380) : side ? min(W * .22, 330 * K) : min(W * .5, 600 * K), big = k * 1.3, line = k * 1.32;
-    const t = this.measure(M.text, k, wrap), q = M.how ? this.measure(M.how, k, wrap) : null, n = M.who ? this.measure(M.who, card ? big : k * .84, 0) : null, w = max(t.w, q ? q.w : 0, n ? n.w : 0) + p * 2, h = p * 1.5 + (n ? (card ? big * 1.35 : k * 1.15) : 0) + t.h + (q ? q.h + k * .3 : 0), x = side ? this.sl + 22 * K : W / 2 - w / 2, y = cine ? H * .88 - h : this.phone ? max(74, this.topLow || 0) : side ? H - 22 * K - h : M.kind === 'radio' ? H - 34 * K - h : H * .5 + min(W, H) * .2;
+    const t = this.measure(M.text, k, wrap), q = M.how ? this.measure(M.how, k, wrap) : null, n = M.who ? this.measure(M.who, card ? big : k * .84, 0) : null, w = max(t.w, q ? q.w : 0, n ? n.w : 0) + p * 2, h = p * 1.5 + (n ? (card ? big * 1.35 : k * 1.15) : 0) + t.h + (q ? q.h + k * .3 : 0), x = side ? this.sl + 22 * K : W / 2 - w / 2, y = cine ? H * .88 - h : this.phone ? max(s.arcade && s.boss ? 94 : 74, this.topLow || 0) : side ? H - 22 * K - h : M.kind === 'radio' ? H - 34 * K - h : H * .5 + min(W, H) * .2;
     c.globalAlpha = a * (card ? .74 : .62); c.fillStyle = '#0a151b'; c.beginPath(); c.roundRect(x, y, w, h, 3); c.fill(); c.globalAlpha = a; c.fillStyle = card ? rgb(FOE) : M.kind === 'note' ? rgb(GOLD) : this.css || rgb(col); c.fillRect(x, y, 3, h); c.globalAlpha = 1;
     let Y = y + p * .75 + line * .5; if (n) { this.label(M.who, card ? big : k * .84, x + p, card ? Y + 1 : Y - k * .1, -1, card ? FOE : col, true, a); Y += card ? big * 1.35 : k * 1.15; } this.label(M.text, k, x + p, Y, -1, WHITE, false, a, wrap); if (q) this.label(M.how, k, x + p, Y + t.h + k * .3, -1, GOLD, true, a, wrap);
   }

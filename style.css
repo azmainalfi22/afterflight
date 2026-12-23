@@ -102,7 +102,7 @@ body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none
 .plan { position: absolute; inset: 1.5em 2em 1.5em calc(33em + var(--safe-l)); } .plan svg { width: 100%; height: 100%; overflow: visible; } .skin { fill: rgba(159, 220, 255, .13); stroke: var(--ink); stroke-width: 1.6; } .seam { fill: none; stroke: var(--ink); stroke-width: .7; stroke-opacity: .6; } .plan .load path { stroke: var(--ink); stroke-width: 5; stroke-linecap: round; } .spot { fill: var(--marker); fill-opacity: .5; transition: cx .25s, cy .25s, r .25s; }  .plan text { font: 700 24px B612, sans-serif; fill: var(--ink); }
 
 /* Pause, settings, results */
-.side { display: flex; align-items: center; } .side .card { width: 31em; } .side { background: linear-gradient(90deg, rgba(10, 26, 36, .34), rgba(10, 26, 36, 0) 60%); }
+section.side { display: flex; align-items: center; background: linear-gradient(90deg, rgba(10, 26, 36, .34), rgba(10, 26, 36, 0) 60%); } section.side .card { width: 31em; }          /* section: a game that lies sideways has this word on <html> */
 .mid { display: grid; place-items: center; } .mid .card { width: 30em; } .mid .wide { width: 50em; }
 .keys { columns: 2; column-gap: 2em; } .keys dd { white-space: nowrap; } .keys .line { break-inside: avoid; font-size: .92em; padding: .1em 0; }
 .book { width: 37em !important; height: min(100%, 38em); overflow: visible; border-top-right-radius: 0; }

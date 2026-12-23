@@ -13,6 +13,10 @@ import { Sound } from './ui/audio.js';
 import { store } from './ui/store.js';
 import { Stage } from './ui/hangar.js';
 import { RoamHud } from './ui/roamhud.js';
+import './ui/arcade.js';
+import { today } from './game/arcade.js';
+import { orders, settle } from './game/orders.js';
+import { NAMES } from './game/places.js';
 import { moneyFor, rankOf } from './game/roam.js';
 import { LEGS } from './game/campaign.js';
 import { touch, wide } from './ui/side.js';
@@ -52,8 +56,8 @@ class App {
     m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); });
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
     g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null, r.stars); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false));
-    this.roaming();
-    const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); }
+    this.roaming(); this.arcades();
+    const Q = new URLSearchParams(location.search), quick = Q.has('arcade') || Q.has('daily'); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.get('arcade') || Q.get('daily')) await this.arcade({ city: NAMES[Q.get('arcade')] ? Q.get('arcade') : undefined, daily: Q.has('daily') }); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); if (quick) m.show('arcade'); }
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.stay(); this.ahead().then(() => this.stay(true));
   }
   // What came before sw.js was at work is handed to it, so that the next start needs no download: once with the title, for those who leave soon, and again when the jets are here. Then an installed game fetches the rest of the world too, one file after the other, and then flies without a connection.
@@ -106,11 +110,19 @@ class App {
     const m = this.menu, g = this.game, P = store.progress; this.glass = new RoamHud(); this.stage = new Stage(this.engine, this.world, () => g.shelf(), t => m.toast(t)); m.on('roam', o => this.roam(o)); m.on('stage', id => { this.staged = !!id; id ? this.stage.show(id) : this.stage.hide(); });
     const map = () => { if (this.mode !== 'play' && this.mode !== 'pause' || !g.campaign.free || g.over || !g.state.roam) return; const p = g.player, v = g.state.roam; g.pause(true); this.hold('worldmap', { ...v, events: v.events.map(e => ({ ...e })), me: { x: p.pos.x, z: p.pos.z, h: p.f.heading } }); this.mode = 'pause'; }; addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) { if (m.open === 'worldmap') this.resume(); else map(); } }); g.on('map', () => setTimeout(map)); m.on('atlas', map); m.on('steer', id => { g.free.steer(id); this.resume(); });
     g.on('roamkeep', r => { P.roam.run = { ...r, city: g.free.here || g.free.o.city }; store.save(); }); g.on('sight', s => { const k = s.city + '/' + s.id; if (!P.roam.sights.includes(k)) { P.roam.sights.push(k); store.earn(100, 200); } }); g.on('race', r => { const b = P.roam.races[r.city]; if (!b || r.time < b) P.roam.races[r.city] = +r.time.toFixed(1); store.earn(r.medal === 'gold' ? 600 : r.medal === 'silver' ? 350 : 150, 400); });
-    g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
+    g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play' || this.mode === 'pause') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
   }
   roam(o) { o = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; return this.takeoff('Opening the whole sky', 'roam', o.city, () => this.game.roam(o)); }
+  // Arcade: the flight stands still while an upgrade is chosen, and the next one starts at once, for everything it needs is here.
+  arcades() {
+    const m = this.menu, g = this.game; m.on('arcade', o => this.arcade(o)); g.on('pick', d => { g.pause(true); this.hold('pick', d); }); m.on('take', id => { g.quick.take(id); this.resume(); });
+    g.on('arcadeover', r => { const d = this.book(r); setTimeout(() => { if (g.quick.ended && (this.mode === 'play' || this.mode === 'pause')) this.hold('arcadeend', d); }, 500); });
+    m.on('share', async r => { this.engine.render(0, g.focus); const { share } = await import('./ui/share.js'), how = await share(r, view, `over ${NAMES[r.city]}`); if (how === 'copied') m.toast('Copied: your score and the link'); });
+  }
+  arcade({ city = 'sydney', daily = false } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet] }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
+  book(r) { const list = orders(r.tally), d = store.arcadeDone(r); settle(r.tally); return { ...r, ...d, list }; }
   // What a peaceful flight or a broken-off defence earned is kept too.
-  leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
+  leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.campaign.arcade) { if (g.playing && !g.quick.ended && g.score > 0) { g.quick.ended = true; this.book(g.quick.summary()); } return; } if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
   // The next filter, by key or from the pause page. The picture behind it changes at once.
   refilter() { store.set('filter', filterAfter(S.filter)); this.game.note(`Filter: ${filterName(S.filter)}`, 1.4, true); }
   comfort() { const e = this.engine; e.setFilter(S.filter); e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!(S.reduceFlash || S.reducedMotion); }
@@ -121,10 +133,11 @@ class App {
     this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (!lit) this.world.setMood('sydney');
   }
   fly({ level = 0, upgrades = store.progress.upgrades } = {}) { const leg = this.game.story.indexOf(Math.max(0, Math.min(4, level | 0))); return this.takeoff('Getting you airborne', leg, LEGS[leg].region, () => this.game.start(level, upgrades)); }
-  brief() { const g = this.game, R = g.campaign?.free && g.free; return { objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
-  hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
+  brief() { const g = this.game, A = g.campaign?.arcade && g.quick, R = !A && g.campaign?.free && g.free; return { arcade: A ? { wave: A.wave, score: g.score } : null, objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
+  hold(page, data) { this.mode = page === 'hangar' || page === 'pick' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
-  resume() { if (touch && S.wide) wide(); this.game.fit(); this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
+  resume() { if (this.game.campaign?.arcade && this.game.quick.ended && this.mode === 'pause') return;          // the score is on its way
+    if (touch && S.wide) wide(); this.game.fit(); this.game.pause(false); this.menu.hide(); this.mode = 'play'; this.input.play?.(true); }
   debrief(r, won) { this.hold('debrief', { ...r, won, best: store.progress.best[r.level] || 0 }); }
 
   // Slow passes over the four cities behind the title.
