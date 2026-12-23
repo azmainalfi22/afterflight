@@ -7,7 +7,7 @@ import { Ocean } from './ocean.js';
 import { Terrain } from './terrain.js';
 
 export const QUALITY = {
-  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, mirror: 7, sea: 160 },
+  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, mirror: 5, sea: 160 },
   medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, mirror: 12, sea: 220 },
   high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, mirror: 18, sea: 300 },
   ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, mirror: 26, sea: 300 },
@@ -140,7 +140,7 @@ export class Engine {
   setScale(d) { d = Math.round(d * 20) / 20; if (Math.abs(d - this.dyn) < .04) return; this.dyn = d; this.alloc(); }
 
   // Cloud, rain and wet ground: the part of a mood that a passing shower may change every frame.
-  setAir(w) { const c = this.clouds.u; c.uCloudA.value.fromArray(w.cloud); c.uRain.value.set(w.rain, w.dark); U.uCloudShadowP.value.w = w.cloudShadow; U.uWet.value = w.wet; this.deck = w.deck; this.rain = w.rain; this.air = w; }
+  setAir(w) { const c = this.clouds.u; c.uCloudA.value.fromArray(w.cloud); c.uRain.value.set(w.rain, w.dark, w.veil || 0); U.uCloudShadowP.value.w = w.cloudShadow; U.uWet.value = w.wet; this.deck = w.deck; this.rain = w.rain; this.air = w; }
   // One call sets the whole mood: light, air, cloud, sea.
   setWeather(w, cut = true) {
     const el = w.sunEl * Math.PI / 180, az = w.sunAz * Math.PI / 180, sun = U.uSunDir.value, L = this.look, k = w.look; sun.set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).normalize(); U.uSunE.value = w.sunE;
@@ -166,12 +166,12 @@ export class Engine {
     c.quaternion.multiply((this.eq ||= new THREE.Quaternion()).setFromEuler(e));
   }
   render(dt, focus) {
-    const r = this.r, c = this.camera, S = this.shared, level = (this.level ||= new THREE.Quaternion()).copy(c.quaternion); this.jolt(c); c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far); { const a = this.air?.cloud; U.uRainHere.value = this.rainHere || 0; this.pComp.u.uMist.value = (this.air?.mist || 0) + 1.5e-5 * U.uRainHere.value; U.uDeck.value = this.deck ? this.deck * (1 - THREE.MathUtils.smoothstep(c.position.y, a[0], a[1])) : 0; }   // above the clouds the sky is open again
+    const r = this.r, c = this.camera, S = this.shared, level = (this.level ||= new THREE.Quaternion()).copy(c.quaternion); this.jolt(c); c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far); { const a = this.air?.cloud; U.uRainHere.value = this.rainHere || 0; this.pComp.u.uMist.value = (this.air?.mist || 0) + .8e-5 * U.uRainHere.value; U.uDeck.value = this.deck ? this.deck * (1 - THREE.MathUtils.smoothstep(c.position.y, a[0], a[1])) : 0; }   // above the clouds the sky is open again
     for (let i = 0; i < 4; i++) this.rays[i].set(i & 1 ? 1 : -1, i > 1 ? 1 : -1, .5).unproject(c).sub(c.position); { const f = this.rays[0].clone().add(this.rays[3]).multiplyScalar(.5).length(); this.rays.forEach(v => v.divideScalar(f)); }
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.frame === 0) this.prevVP.copy(this.vp);
     const w = this.clouds.u.uWind.value; w.x += this.wind[0] * dt; w.y += this.wind[1] * dt;
     this.atmo.update(c); if (this.envDirty || Math.abs(this.envAlt - c.position.y) > 1800 || ++this.envAge > 30 && (Math.abs(this.townAt() - this.townNow) > .05 || Math.abs(U.uDeck.value - this.envDeck) > .12)) this.updateEnv();
-    { const f = this.bolt || 0; U.uBolt.value.set(2.3, 2.6, 3.3).multiplyScalar(f); this.scene.environmentIntensity = this.overlay.environmentIntensity = 1 + 1.8 * f; const s = this.clouds.sunAt(c.position); this.sunShade = this.sunShade === undefined || this.clouds.reset ? s : this.sunShade + (s - this.sunShade) * (1 - Math.exp(-dt * 3)); }   // lightning lights everything for an instant
+    { const f = this.bolt || 0; U.uBolt.value.set(1.3, 1.5, 2).multiplyScalar(f); this.scene.environmentIntensity = this.overlay.environmentIntensity = 1 + 1.6 * f; const s = this.clouds.sunAt(c.position); this.sunShade = this.sunShade === undefined || this.clouds.reset ? s : this.sunShade + (s - this.sunShade) * (1 - Math.exp(-dt * 3)); }   // lightning lights everything for an instant
     if (c.position.y < 16000) this.ocean.update(); if (this.frame % 3 === 0) this.clouds.shadowPass(); this.terrain.update(c, 320, this.q.detail);
     this.atmo.sunColor(c.position.y, U.uSunDir.value.y, this.sun.color); this.sun.intensity = U.uSunE.value * (this.sunShade ?? 1); if (U.uSunDir.value.y < -.02) { this.sun.color.setRGB(.55, .7, 1); this.sun.intensity = .05; } const f = focus || c.position; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(U.uSunDir.value, 60); this.sun.target.updateMatrixWorld();
     r.setRenderTarget(this.sceneRT); r.clear(true, true, false); r.render(this.scene, c);

@@ -1,7 +1,7 @@
 // A sky for every place. The game blends between them in flight.
 // cloud: [base m, top m, coverage, extinction]   cloudShape: [weather tile, shape tile, detail tile, towering]
 // fog: a bank of sea fog. [x, z of its edge in the world, direction it thins towards, strength]
-// rain: how hard it rains under the thick clouds (never out of blue sky)   wet: water on the ground   dark: how heavy the cloud bases hang
+// rain: how hard it rains under the thick clouds, for the few seconds that a spell lasts (see World.weather)   wet: water on the ground   dark: how heavy the cloud bases hang
 // deck: how closed the sky overhead is, which takes the blue out of the light
 export const WEATHER = {
   // Sydney, first light
@@ -9,7 +9,7 @@ export const WEATHER = {
   // The Spine, clear morning
   morning: { sunEl: 24, sunAz: 105, haze: .8, cloud: [1700, 4400, .46, .042], cloudShape: [48000, 7800, 960, .6], cirrus: .55, sea: 9, wind: [10, 3], snow: 1500, look: { exposure: 1.3, sat: 1.25, contrast: 1.28, rays: .5 } },
   // Melbourne, thunderstorm: a low sun shines in under the cloud deck
-  melbourne: { sunEl: 7, sunAz: 300, haze: .4, hazeH: 1.2, cloud: [1000, 6000, .63, .05], cloudShape: [60000, 9000, 1050, .95], cloudShadow: .2, cirrus: 0, sea: 14, wind: [20, 9], snow: 1500, wet: 1, rain: .9, dark: .8, deck: .6, mist: .35e-5, foam: 1.2, night: .45, look: { exposure: 1.35, sat: 1.12, contrast: 1.35, rays: .5, tint: [1.06, 1, .92] } },
+  melbourne: { sunEl: 7, sunAz: 300, haze: .4, hazeH: 1.2, cloud: [1000, 6000, .63, .05], cloudShape: [60000, 9000, 1050, .95], cloudShadow: .2, cirrus: 0, sea: 14, wind: [20, 9], snow: 1500, wet: 1, rain: .9, dark: .8, deck: .6, mist: .35e-5, foam: 1.2, night: .45, look: { exposure: 1.1, sat: 1.16, contrast: 1.42, rays: .6, tint: [1.06, 1, .92] } },
   // Melbourne, the storm moving off: gaps in the cloud, the last rain in the sun
   after: { sunEl: 9, sunAz: 298, haze: .5, hazeH: 1.2, cloud: [1200, 5800, .56, .046], cloudShape: [60000, 9000, 1050, .95], cloudShadow: .3, cirrus: .2, sea: 12, wind: [17, 8], snow: 1500, wet: .9, rain: .4, dark: .35, deck: .25, foam: 1.1, night: .3, look: { exposure: 1.35, sat: 1.18, contrast: 1.32, rays: .9, tint: [1.05, 1, .94] } },
   // The Spine, a squall that comes through and is gone again

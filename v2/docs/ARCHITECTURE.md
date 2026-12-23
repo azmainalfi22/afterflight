@@ -22,9 +22,9 @@ One ocean, five regions, each a 40,960 m square. All flights between cities cros
 |---|---|---|
 | `spine` | 0, 0 | in between |
 | `sydney` | -44000, 0 | dawn |
-| `melbourne` | 0, 44000 | thunderstorm |
+| `melbourne` | 0, 44000 | thunderstorm, rain in spells |
 | `sanfrancisco` | 44000, 0 | golden hour, fog on the bay |
-| `newyork` | 0, -44000 | night |
+| `newyork` | 0, -44000 | night, wet streets |
 
 `src/world/world.js`, class `World`:
 - `world.regions[name] = { x, z }`, `world.place(name, lx, lz) -> {x, z}` (local city metres to world)
@@ -40,6 +40,18 @@ One ocean, five regions, each a 40,960 m square. All flights between cities cros
 - `engine.overlay` the cockpit. Has its own depth range (0.05 to 60 m). Its origin is the camera position, axes are world axes.
 - `engine.camera`, `engine.render(dt, focusVector3)`, `engine.look` grading, `engine.pFinal.u.uFxP` = (aberration, hurt 0..1, blackout 0..1, motion blur), `engine.shake`.
 - `engine.soft` uniforms for soft particles: `{ uDepth, uNF, uRes }`.
+
+### Weather
+
+Rain is a moment, never a state. A mood in `src/game/weather.js` says what is possible in a place (`rain`, `wet`, `dark` cloud bases, `deck` how closed the sky is); `World.weather` lets a spell of about 20 seconds come over, then it moves off for about a minute, the clouds open and what is left hangs as curtains far away.
+
+- `world.shower(k, seconds)` sends one spell over a sky that is dry by itself. A campaign phase asks for one with `rain: k`; free roam does it every three to six minutes (`Roam.skies`). Everything fades in and out, nothing switches.
+- Where: Melbourne is the storm and clears after the win (mood `after`), a `squall` crosses the fjord, New York is wet from rain that has just stopped and gets one drizzle at the siphon's heart, "Sun and showers" can be chosen in free roam. Sydney and San Francisco are dry.
+- It only rains under thick cloud. `rainAt` exists twice with the same sums: in the shader of `clouds.js` for the curtains and the rainbow, and on the CPU (`clouds.rainAt`) for drops, canopy and sound around the player. Change both.
+- The canopy (`canopy` in the last pass of `engine.js`): beads run away from where the air comes from, dry in about six seconds, and stay out of the middle, where the sight is. The composite pass leaves alpha 0 for the world outside and the cockpit writes 1, so water never lies on the frame.
+- Wet ground writes how wet it is into the alpha of the scene picture (1 dry, 0 puddle, 1.5 a river at night); the composite pass turns that into mirror images by following the ray through the picture (`q.mirror` steps per quality). Costs nothing while `uWet` is 0.
+- Lightning: `fx.lightning` (a bolt) and `fx.sheet` (a glow deep in a far cloud). `uBolt` lights the whole world for that instant. One soft rise and fall, dimmer when it strikes close by; "Flashes: Softer" and reduced motion turn it down further.
+- Light of explosions, bolts and flares: aircraft and ships get the eight strongest lights (`fx.litBy`), the cockpit gets their sum as one light that rises fast and fades softly (`Lights.cabin`). `clouds.sunAt` dims the sun on the jet while it flies in the shadow of a cloud, `townAt` lights it from below over a city at night.
 
 ## Effects (`src/world/fx.js`), class `FX`
 

@@ -66,8 +66,8 @@ export class Roam extends Campaign {
     const g = this.g, own = this.o.sky === 'own' || !this.o.sky, S = this.slip; let a = own ? this.here || this.skyWas || 'morning' : this.o.sky, b = a, t = 0; if (S && own) { a = S.from; b = S.to; t = smooth(.2, .8, S.k); } else if (own) { if (!this.here && !this.skyWas) a = 'morning'; }
     if (S) this.skyWas = S.k > .5 ? S.to : S.from; else if (this.here) this.skyWas = this.here; const key = a + b + Math.round(t * 200); if (key === this.moodKey && !force) return; this.moodKey = key; if (b === a) g.world.setMood(a); else g.world.setMood(a, b, t); this.leg.storm = (t < .5 ? a : b) === 'melbourne';
   }
-  // Now and then a shower comes over, where the sky is not wet already: it stays two or three minutes and moves on, and the streets dry long after it.
-  skies(dt) { const W = this.g.world, R = this.wet ||= { t: 140 + Math.random() * 130, on: false }; if ((R.t -= dt) > 0 || !W.shower) return; R.on = !R.on && !(W.mood?.rain > .05); R.t = R.on ? 120 + Math.random() * 80 : 270 + Math.random() * 210; W.shower(R.on ? .6 + Math.random() * .4 : 0); }
+  // Now and then a shower comes over a dry sky, rains for a few seconds and is gone. The streets dry a while after it.
+  skies(dt) { const W = this.g.world; if ((this.rainIn = (this.rainIn ?? 100 + Math.random() * 90) - dt) > 0 || !W.shower) return; this.rainIn = 190 + Math.random() * 170; if (!(W.mood?.rain > .05) && !(W.dry?.rain > .05)) W.shower(.6 + Math.random() * .4, 24 + Math.random() * 8); }
   // Music follows what is happening.
   quiet() { const want = this.fight?.live ? this.fight.left < 30 ? 'threat' : 'combat' : this.defend() && this.events.length ? 'threat' : 'cruise'; if (want !== this.song && !this.g.over) { this.song = want; this.g.mus(want, want === 'threat' ? 'combat' : want); } }
 

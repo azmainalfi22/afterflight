@@ -7,7 +7,7 @@ import { Trails, Streamers } from './fx/trails.js';
 import { Lines, Shields } from './fx/energy.js';
 import { Attached } from './fx/attached.js';
 import { Weather } from './fx/weather.js';
-import { Lights, litByFx } from './fx/lights.js';
+import { Lights, litByFx, litInPit } from './fx/lights.js';
 import { Shards } from './fx/shards.js';
 import { Beams, Cores, Edge } from './fx/nova.js';
 import { Heat } from './fx/heat.js';
@@ -47,7 +47,7 @@ export class FX {
     if (r.extensions.has('KHR_parallel_shader_compile')) await r.compileAsync(s, c); const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), old = r.getRenderTarget(); r.setRenderTarget(t); r.render(s, c); r.setRenderTarget(old); t.dispose(); all.forEach((m, i) => { was[i][0].add(m); m.geometry.instanceCount = was[i][1]; m.visible = false; });
   }
 
-  litBy(mat) { return litByFx(mat, this.lights); }                        // aircraft, ships and landmarks lit by explosions
+  litBy(mat, pit = false) { return pit ? litInPit(mat, this.lamp.pit) : litByFx(mat, this.lights); }   // aircraft, ships and the cockpit lit by explosions, bolts, flares and lightning
 
   update(dt) {
     this.dt = dt; const now = this.now += dt; this.still.update(); this.shared.uT.value = now; this.shared.uDt.value = dt; this.trails.now = now; const w = this.engine.wind; if (w) { const k = this.engine.gusty || 1; this.wind.set(w[0] * k, 0, w[1] * k); }
@@ -58,13 +58,13 @@ export class FX {
     }
     for (const f of this.fires.values()) this.burnOn(f, dt); this.beams.update(now, dt, this); this.cores.update(now, dt, this); this.edge.update(dt, this.reduceFlash);
     let flash = 0, sky = 0; for (const b of this.bolts) { if (b.on <= 0) continue; const t = now - b.t; if (t > 1.1) { b.on = 0; continue; } const s = t - .045, p = (s, r, d) => s < 0 ? 0 : (1 - Math.exp(-s * r)) * Math.exp(-s * d), i = b.far ? 1.5 * p(s, 9, 5) + .9 * p(s - .34, 12, 6) : 1.15 * p(s, 70, 7) + .4 * p(s - .17, 50, 8);   // comes up fast and dies slowly, once more a little: bright, but no flicker
-      if (!b.far) { const p = this.engine.camera.position, d2 = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; sky = Math.max(sky, i * b.on / (1 + d2 / 1.6e7)); } if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 5); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash; this.engine.bolt = sky;
+      if (!b.far) { const p = this.engine.camera.position, d2 = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; sky = Math.max(sky, i * b.on / (1 + d2 / 1.6e7)); b.dim = .42 + .58 * Math.min(1, d2 / 2.2e7);  /* a strike close by must not wipe out the view */ } if (i * b.on > flash) { flash = i * b.on; this.engine.clouds.u.uFlash.value.set(b.x, b.y, b.z, i * b.on * 5 * (b.far ? 1 : b.dim)); } } if (this.bolts.length && !flash) this.engine.clouds.u.uFlash.value.w = 0; this.glare_ = flash; this.engine.bolt = sky;
     if (this.shapes.length) { const k = Math.min(.93, flash * 2.6), on = k > .04; if (this.shade) this.shade.uniforms.uDark.value = k; for (const h of this.shapes) for (const m of h.L) m.visible = on && h.o.visible; }
   }
 
   late(cam) {
     const now = this.now, p = cam.position; if (this.first || this.dt <= 0) this.camVel.set(0, 0, 0); else { this.camVel.subVectors(p, this.prev).divideScalar(this.dt); if (this.camVel.lengthSq() > 25e6) this.camVel.set(0, 0, 0); } this.prev.copy(p); this.first = false; cam.getWorldDirection(this.uFwd.value);
-    this.lamp.flush(now, p); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); { const keep = this.still.stale, n = this.still.n; this.still.stale = false; for (const c of this.charges) this.glowAt(c); this.still.flush(now); this.still.n = n; this.still.stale = keep; }
+    this.lamp.flush(now, p); this.lamp.cabin(cam, this.dt, this.reduceFlash); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); { const keep = this.still.stale, n = this.still.n; this.still.stale = false; for (const c of this.charges) this.glowAt(c); this.still.flush(now); this.still.n = n; this.still.stale = keep; }
     this.glows.flush(now); this.beams.flush(); this.cores.flush(); this.heat.flush(now, cam);
     if (this.weather.rain.visible && !this.rainVel) this.weather.u.uVel.value.copy(this.camVel); if (this.weather.wisp.visible && !this.wispVel) this.weather.w.uVel.value.copy(this.camVel);
   }
@@ -223,7 +223,7 @@ export class FX {
   // A hit on a spherical shield: `point` is where it struck.
   shieldHit(centre, radius, point, colour = 0x30b0ff, power = 1, vel = null) { C.set(colour); d.subVectors(point, centre).normalize(); this.shields.add(this.now, .75, centre, radius, d.x, d.y, d.z, C.r * 22, C.g * 22, C.b * 22, power, Math.min(2, .5 + .5 * power), vel); this.lamp.add(this.now, .3, point.x, point.y, point.z, C.r * 30000 * power, C.g * 30000 * power, C.b * 30000 * power, 4, 9, .004); }
   lightning(a, b, power = 1) {
-    this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; for (let i = 0; i < (F < 1 ? 1 : 3); i++) this.lamp.add(t + i * .11, .3, x, y, z, 3.2e6 * power / (1 + i), 3.7e6 * power / (1 + i), 4.8e6 * power / (1 + i), 260, 18, .003);
+    this.lines.bolt(this.now, a, b, 2.2 * power); q.addVectors(a, b).multiplyScalar(.5); const t = this.now + .045, { x, y, z } = q, F = this.reduceFlash ? .12 : now3(this.flashes, t); power *= F; this.lamp.add(t, .55, x, y, z, 3.2e6 * power, 3.7e6 * power, 4.8e6 * power, 260, 7, .02);
     let s = null; for (const k of this.bolts) if (k.on <= 0) { s = k; break; } if (!s) this.bolts.push(s = { on: 0, t: 0, x: 0, y: 0, z: 0 }); s.on = power; s.far = false; s.t = this.now; s.x = a.x; s.y = Math.max(a.y, b.y); s.z = a.z;
   }
 

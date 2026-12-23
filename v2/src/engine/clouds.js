@@ -47,7 +47,7 @@ export class Clouds {
     this.u = {
       uShape: { value: this.shape.texture }, uDetail: { value: this.detail.texture }, uWeather: { value: this.weather.texture },
       uCloudA: { value: new THREE.Vector4(1400, 3800, .5, .035) }, uCloudB: { value: new THREE.Vector4(42000, 7200, 900, .5) }, uWind: { value: new THREE.Vector2() },
-      uFog: { value: new THREE.Vector4() }, uCirrus: { value: .5 }, uFlash: { value: new THREE.Vector4() }, uRain: { value: new THREE.Vector2() },
+      uFog: { value: new THREE.Vector4() }, uCirrus: { value: .5 }, uFlash: { value: new THREE.Vector4() }, uRain: { value: new THREE.Vector3() },
     };
     this.pShadow = new Pass(CLOUD_SHADOW + DENSITY + /* glsl */`out vec4 o; void main(){
       vec2 g = uCloudShadowP.xy + (vUv - .5) * uCloudShadowP.z; vec3 s = vec3(uSunDir.x, max(uSunDir.y, .06), uSunDir.z); float od = 0.;
@@ -81,7 +81,7 @@ export class Clouds {
   make(steps) {
     this.steps = steps;
     this.pMarch = new Pass(ATMO + AERIAL + CLOUD_SHADOW + DENSITY + /* glsl */`
-uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull, uJit; uniform float uFrame, uCirrus, uPix; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8]; uniform vec2 uRain, uLean;   // how hard it rains, how dark the bases are; how far a shaft leans for each metre it falls
+uniform sampler2D uDepth, uNoise2D; uniform vec3 uRay[4]; uniform vec2 uNF, uFull, uJit; uniform float uFrame, uCirrus, uPix; uniform vec4 uFlash, uCityGlow, uLightP[8], uLightC[8]; uniform vec3 uRain; uniform vec2 uLean;   // how hard it rains, how dark the bases are, how much rain hangs far away while it is dry here; how far a shaft leans for each metre it falls
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oD;
 float viewDist(vec2 uv, float k){ float z = texture(uDepth, uv).r; return z >= 1. ? 1e9 : (uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x))) * k; }
 // roots of  y0 + dy t + K |dxz|^2 t^2 = H
@@ -104,8 +104,8 @@ void shafts(vec3 d, float t0, float t1, float cs, float jit, vec3 ambT, vec3 amb
     float at = t - 500., ds = min(t * (g - 1.), t1 - t0); vec3 p = uCamPos + d * at; float al = altitude(p); if (al < -30. || al > uCloudA.x + 260.) continue; gFoot = at * uPix; float fall = max(0., uCloudA.x - al); vec2 xz = p.xz + uLean * fall; vec3 w = weatherAt(xz); float r = smoothstep(RAIN_LO, RAIN_HI, w.x); if (r <= 0.) continue;
     float lod = log2(max(1., gFoot * 512. / 5200.)), n = textureLod(uNoise2D, (xz + uWind * .6) / 5200., lod).r, m = textureLod(uNoise2D, (xz + uWind * .6) / 1500., lod + 1.8).g; r *= .12 + 2.1 * smoothstep(.42, .72, n * .6 + m * .4); r *= mix(1., .62, saturate(fall / uCloudA.x)) * smoothstep(uCloudA.x + 260., uCloudA.x - 120., al);
     float sun = mix(.18, 1., textureLod(uCloudShadow, clamp((p.xz - uSunDir.xz / max(uSunDir.y, .06) * p.y - uCloudShadowP.xy) / uCloudShadowP.z + .5, .01, .99), 0.).r) * smoothstep(-.01, .03, uSunDir.y); vec3 S = (ambS * .50 + ambT * .26) * mix(1., .42, uRain.y) + sunAtAlt(al) * sun * (fw + bow * .055);
-    if (uFlash.w > 0.){ vec3 f = p - uFlash.xyz; S += vec3(.72, .8, 1.) * uFlash.w * .3 * exp(-dot(f, f) / 9.0e6); } if (uCityGlow.w > 0.){ vec2 c = (p.xz - uCityGlow.xy) / uCityGlow.z; S += vec3(1., .58, .30) * uCityGlow.w * .5 * exp(-dot(c, c)) * exp(-al / 900.); }
-    float s = exp(-r * uRain.x * mix(1.1e-4, 5.2e-4, smoothstep(900., 6000., at)) * ds), k = T * (1. - s); L += S * k; mean += at * k; wsum += k; T *= s;
+    if (uFlash.w > 0.){ vec3 f = p - uFlash.xyz; S += vec3(.72, .8, 1.) * uFlash.w * .13 * exp(-dot(f, f) / 5.0e6); } if (uCityGlow.w > 0.){ vec2 c = (p.xz - uCityGlow.xy) / uCityGlow.z; S += vec3(1., .58, .30) * uCityGlow.w * .5 * exp(-dot(c, c)) * exp(-al / 900.); }
+    float s = exp(-r * (uRain.x + uRain.z * smoothstep(5000., 12000., at)) * mix(.5e-4, 4.4e-4, smoothstep(1500., 13000., at)) * ds), k = T * (1. - s); L += S * k; mean += at * k; wsum += k; T *= s;
   }
 }
 void main(){
@@ -124,7 +124,7 @@ void main(){
   float cs = dot(d, uSunDir);
   float ph[3]; for (int i = 0; i < 3; i++){ float g = pow(.62, float(i)); ph[i] = mix(hg(cs, -.18 * g), hg(cs, .82 * g), .62) + .12 * hg(cs, .97 * g) * g; }
   vec3 ambT = ambientUp() / PI, ambS = ambientSide() / PI;
-  float r0 = 0., r1 = 0.; bool under = y0 < uCloudA.x; if (uRain.x > .004 && shell(y0, d, uCloudA.x + 200., b0, b1) && b1 > 0.){ r0 = max(0., b0); r1 = min(min(b1, sd), 42000.); } if (r1 > r0 + 60. && under) shafts(d, r0, r1, cs, jit, ambT, ambS, L, T, mean, wsum);
+  float r0 = 0., r1 = 0.; bool under = y0 < uCloudA.x; if (uRain.x + uRain.z > .004 && shell(y0, d, uCloudA.x + 200., b0, b1) && b1 > 0.){ r0 = max(0., b0); r1 = min(min(b1, sd), 42000.); } if (r1 > r0 + 60. && under) shafts(d, r0, r1, cs, jit, ambT, ambS, L, T, mean, wsum);
   if (end > start){
     // Steps grow in proportion to distance, so one jitter value shifts every sample by the
     // same fraction of a step and the frames average to a smooth integral, without bands.

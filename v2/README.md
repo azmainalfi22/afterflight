@@ -46,6 +46,7 @@ Gamepad and touch work too. Every key can be changed in the settings.
 - [Three.js](https://threejs.org) with hand-written WebGL 2 shaders: a physically based sky, volumetric clouds, an ocean with real wave spectra, eroded mountains, and light that reaches all of them.
 - The cities come from real street maps and real ground heights, baked into small files and unpacked while you fly. There is no loading screen between cities.
 - Aircraft, cockpit and landmarks are modelled in Blender by scripts in `tools/blender`.
+- Weather passes by: a storm pours for some seconds, water runs back over the canopy, lightning lights the clouds from inside, then the sky opens again. At night the wet streets and rivers mirror the city.
 - Flight uses real aerodynamics: lift, drag, stall, thin air, and the g the pilot feels.
 - All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.

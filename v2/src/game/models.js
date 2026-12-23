@@ -11,7 +11,9 @@ const BASE = new URL('../../assets/models/', import.meta.url);
 export const MODELS = ['sb3d', 'cockpit', 'viper', 'wasp', 'hive', 'anvil', 'destroyer', 'obsidian', 'siphon', 'missile', 'sam', 'meteor', 'viper_lod', 'wasp_lod'];
 const lib = {}, lit = new Set(), HULLS = { obsidian: 15, siphon: 11, hive: 7, destroyer: 6 };         // size in metres of the large plates
 let SHIELD = null;
-let night = -1;
+let night = -1, LIGHT = null;
+// Called once before loading: what makes a material catch the light of explosions (material, is it a cockpit).
+export function litWith(fn) { LIGHT = fn; }
 
 export async function loadModels(onProgress = () => {}, names = MODELS) {
   const loader = new GLTFLoader(); let done = 0;
@@ -111,6 +113,7 @@ function prepare(name, scene) {
     if (m.name.endsWith('_glass')) canopyGlass(m, pit ? .12 : .8); if (pit && m.name.endsWith('_canopy')) canopyGlass(m, 0, .35);
     if (pit && m.userData.glow) m.userData.day = .3;
     if (m.name.endsWith('_decal')) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2; }
+    if (LIGHT && !glass && m.isMeshStandardMaterial) LIGHT(m, pit);
   });
   index(root); setGear(root, 0); const s = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()); root.userData = { size: { x: s.x, y: s.y, z: s.z } }; return root;                              // clone() copies userData through JSON, so node links must not stay on it
 }
