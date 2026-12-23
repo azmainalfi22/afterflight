@@ -13,7 +13,7 @@ export const WEATHER = {
   // Melbourne, the storm moving off: gaps in the cloud, the last rain in the sun
   after: { sunEl: 9, sunAz: 298, haze: .5, hazeH: 1.2, cloud: [1200, 5800, .56, .046], cloudShape: [60000, 9000, 1050, .95], cloudShadow: .3, cirrus: .2, sea: 12, wind: [17, 8], snow: 1500, wet: .9, rain: .4, dark: .35, deck: .25, foam: 1.1, night: .3, look: { exposure: 1.35, sat: 1.18, contrast: 1.32, rays: .9, tint: [1.05, 1, .94] } },
   // The Spine, a squall that comes through and is gone again
-  squall: { sunEl: 26, sunAz: 128, haze: .9, cloud: [1300, 5000, .66, .046], cloudShape: [48000, 7800, 960, .85], cloudShadow: .8, cirrus: .2, sea: 13, wind: [17, 7], snow: 1500, wet: .9, rain: .75, dark: .6, deck: .5, look: { exposure: 1.32, sat: 1.18, contrast: 1.3, rays: .7 } },
+  squall: { sunEl: 26, sunAz: 128, haze: .9, cloud: [1300, 5000, .66, .046], cloudShape: [48000, 7800, 960, .85], cloudShadow: .8, cirrus: .2, sea: 13, wind: [17, 7], snow: 1500, wet: .9, rain: .75, dark: .6, deck: .5, look: { exposure: 1.1, sat: 1.18, contrast: 1.34, rays: .7 } },
   // The Spine, storm clearing over snow
   clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1700, 5400, .49, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .5, rain: .3, dark: .25, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
   // Sun and showers: big clouds with rain under them and blue sky between

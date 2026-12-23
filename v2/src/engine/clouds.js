@@ -7,6 +7,7 @@ const DENSITY = /* glsl */`
 uniform sampler3D uShape, uDetail; uniform sampler2D uWeather;
 uniform vec4 uCloudA;                     // base, top (m), coverage, extinction (1/m)
 uniform vec4 uCloudB;                     // weather, shape, detail tile (m), towering 0..1
+uniform vec4 uCell;                       // the rain cloud of a passing spell: centre, radius (m), how far it has grown
 uniform vec2 uWind; uniform vec4 uFog;   // fog bank: a point on its edge, the way it thins, strength
 float gFoot = 0.;                         // size of a pixel out there, in metres: far clouds use blurred noise, or they break into stripes
 float altitude(vec3 p){ vec2 d = p.xz - uCamPos.xz; return p.y + dot(d, d) * EARTH_K; }
@@ -14,7 +15,7 @@ vec3 weatherAt(vec2 xz){
   vec2 q = (xz + uWind * .6) / uCloudB.x; float lod = log2(max(1., gFoot * float(textureSize(uWeather, 0).x) / uCloudB.x)); vec4 w = textureLod(uWeather, q, lod), v = textureLod(uWeather, q * .37 + .31, max(0., lod - 1.4));   // inside a loop the GPU cannot work the level out by itself
   float f = ((w.r * .62 + v.b * .38) - .5) * 1.9 + .5;
   float cov = uCloudA.z; if (uFog.w > 0.){ float s = dot(xz - uFog.xy, vec2(cos(uFog.z), sin(uFog.z))); cov = mix(cov, 1.1 - smoothstep(-3200., 5200., s + (v.g - .5) * 5200.) * 1.25, uFog.w); }
-  float c = saturate(remap(f, 1. - cov, 1. - cov + .50, 0., 1.));
+  float c = saturate(remap(f, 1. - cov, 1. - cov + .50, 0., 1.)); if (uCell.w > 0.) c = max(c, uCell.w * smoothstep(1., .45, length(xz - uCell.xy) / uCell.z + (v.g - .5) * .7));
   return vec3(c, mix(.30, 1., saturate(c * .55 + uCloudB.w * .5 + (v.g + w.g - 1.) * .9 - .12)), v.r * .75 + w.b * .5);
 }
 float cloudBase(vec3 p, float alt, vec3 w, out float h){
@@ -47,7 +48,7 @@ export class Clouds {
     this.u = {
       uShape: { value: this.shape.texture }, uDetail: { value: this.detail.texture }, uWeather: { value: this.weather.texture },
       uCloudA: { value: new THREE.Vector4(1400, 3800, .5, .035) }, uCloudB: { value: new THREE.Vector4(42000, 7200, 900, .5) }, uWind: { value: new THREE.Vector2() },
-      uFog: { value: new THREE.Vector4() }, uCirrus: { value: .5 }, uFlash: { value: new THREE.Vector4() }, uRain: { value: new THREE.Vector3() },
+      uFog: { value: new THREE.Vector4() }, uCirrus: { value: .5 }, uFlash: { value: new THREE.Vector4() }, uCell: { value: new THREE.Vector4(0, 0, 1, 0) }, uRain: { value: new THREE.Vector3() },
     };
     this.pShadow = new Pass(CLOUD_SHADOW + DENSITY + /* glsl */`out vec4 o; void main(){
       vec2 g = uCloudShadowP.xy + (vUv - .5) * uCloudShadowP.z; vec3 s = vec3(uSunDir.x, max(uSunDir.y, .06), uSunDir.z); float od = 0.;
@@ -61,7 +62,8 @@ export class Clouds {
   cover(x, z) {
     const u = this.u, M = this.map; if (!M) return 0; const w = u.uWind.value, T = u.uCloudB.value.x, X = (x + w.x * .6) / T, Z = (z + w.y * .6) / T;
     const at = (p, q, c) => { p = (p - Math.floor(p)) * 512 - .5; q = (q - Math.floor(q)) * 512 - .5; const i = Math.floor(p), j = Math.floor(q), f = p - i, g = q - j, v = (m, n) => M[((n & 511) * 512 + (m & 511)) * 4 + c]; return ((v(i, j) * (1 - f) + v(i + 1, j) * f) * (1 - g) + (v(i, j + 1) * (1 - f) + v(i + 1, j + 1) * f) * g) / 255; };
-    return Math.min(1, Math.max(0, (((at(X, Z, 0) * .62 + at(X * .37 + .31, Z * .37 + .31, 2) * .38) - .5) * 1.9 + .5 - 1 + u.uCloudA.value.z) * 2));
+    const b = u.uCell.value, r = b.w > 0 ? Math.hypot(x - b.x, z - b.y) / b.z : 9, own = r < 1.4 ? b.w * THREE.MathUtils.smoothstep(1 - (r + (at(X * .37 + .31, Z * .37 + .31, 1) - .5) * .7), 0, .55) : 0;
+    return Math.max(own, Math.min(1, Math.max(0, (((at(X, Z, 0) * .62 + at(X * .37 + .31, Z * .37 + .31, 2) * .38) - .5) * 1.9 + .5 - 1 + u.uCloudA.value.z) * 2)));
   }
   // How hard it rains around the player: under the thick clouds, leaning with the wind, less and less inside them.
   rainAt(x, y, z) { const a = this.u.uCloudA.value, k = this.u.uRain.value.x, h = Math.max(0, a.x - y); return k > 0 && y < a.y ? k * THREE.MathUtils.smoothstep(this.cover(x + this.lean.x * h, z + this.lean.y * h), RAIN_LO, RAIN_HI) * (1 - THREE.MathUtils.smoothstep(y, a.x + 300, a.x + 1600)) : 0; }

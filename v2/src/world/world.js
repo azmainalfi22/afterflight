@@ -58,6 +58,9 @@ export class World {
     const S = this.spell ||= { on: false, t: 0 }, d = this.dry, own = d.rain > .12; if (!own) { S.on = false; S.t = 0; } else if ((S.t -= dt) <= 0) { S.on = !S.on; S.t = S.on ? 20 + Math.random() * 6 : 55 + Math.random() * 40; }
     const p = this.pour, q = S.on ? 1 : 0; this.pour = q > p ? Math.min(1, p + dt / 7) : Math.max(0, p - dt / 11); if (this.want && (this.hold -= dt) <= 0) this.want = 0;
     const a = this.fall, b = this.want; this.fall = b > a ? Math.min(b, a + dt / 10) : Math.max(b, a - dt / 14); this.damp = Math.min(1, Math.max(0, this.damp + (a > .2 ? a * dt / 9 : -dt / 120))); this.soak(this.mood); this.e.setAir(this.mood);
+    // The spell brings its own cloud: it grows on our way, goes with us for a while and is left behind. Otherwise a short shower could miss us.
+    const C = this.e.clouds.u.uCell.value, c = this.e.camera.position, V = this.way ||= new THREE.Vector3(), was = this.was ||= c.clone(), k = Math.max(d.rain > .12 ? this.pour : 0, this.fall > .02 ? Math.min(1, this.fall * 2) : 0) * (d.fog > .3 ? 0 : 1); if (dt > 0) { V.subVectors(c, was).divideScalar(dt); if (V.lengthSq() > 9e6) V.set(0, 0, 0); was.copy(c); }
+    const grow = q || this.want ? 1 : 0; if (C.w < .02) { C.x = c.x + V.x * 5; C.y = c.z + V.z * 5; } else if (grow) { const f = 1 - Math.exp(-dt * .5); C.x += (c.x + V.x * 2 - C.x) * f; C.y += (c.z + V.z * 2 - C.y) * f; } C.z = 6500; C.w = .85 * k * k * (3 - 2 * k);
   }
   // What the weather of the moment makes of the mood. Sea fog and high places above the cloud stay as they are.
   soak(w) {
