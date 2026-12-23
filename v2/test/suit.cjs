@@ -1,0 +1,20 @@
+// node test/suit.cjs: which picture Auto chooses on made-up phones, on the real page. The graphics chip is played by a pause as long as that phone would need.
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json' };
+const srv = http.createServer((q, s) => { const f = decodeURIComponent(q.url.split('?')[0]).slice(1) || 'index.html'; fs.readFile(path.join(root, f), (e, b) => { s.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); s.end(e ? '' : b); }); });
+srv.listen(0, async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), c = await b.newContext({ viewport: { width: 932, height: 430 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }), p = await c.newPage(); let bad = 0; p.on('pageerror', e => { bad++; console.log('ERROR', e.message); });
+  await p.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { value: 8 })); await p.goto(`http://localhost:${srv.address().port}/index.html`); await p.waitForFunction('window.ready||window.fail', null, { timeout: 90000 });
+  const L = await p.evaluate(async () => {
+    const a = app, e = a.engine, S = (await import('./src/ui/store.js')).store.settings, out = [], order = ['lite', 'low', 'medium', 'high', 'ultra']; a.loop = () => {}; await new Promise(r => setTimeout(r, 300)); e.debut = async () => {}; e.prepare = async () => {}; e.idle = async () => {}; a.steady = null;
+    // ms = fixed + dots (in millions) x what a dot costs at this level x how slow the phone is. heat: how much slower it is after ten minutes.
+    const PER = { lite: 1, low: 1.6, medium: 3.1, high: 5, ultra: 9 }, ms = (P, hot = 1) => (P.base + P.dot * PER[e.quality] * e.W * e.H / 1e6) * hot;
+    const phones = [['newest phone', 'low', { base: 1, dot: .9 }, 1.3, 2, 1.6e6], ['strong phone', 'low', { base: 1.5, dot: 1.7 }, 1.35, 1, 1.6e6], ['good phone', 'low', { base: 2, dot: 3 }, 1.35, 1, 1.2e6], ['middling phone', 'low', { base: 3, dot: 6 }, 1.2, 0, .54e6], ['held by its processor', 'medium', { base: 22, dot: .4, cpu: 1 }, 1, 2, 1.6e6], ['old phone', 'lite', { base: 6, dot: 16 }, 1.15, 0, .39e6]];
+    for (const [name, from, P, heat, least, dots] of phones) {
+      S.level = null; a.auto = true; a.half = a.capped = false; a.wait = 7; a.rose = 99; a.cut = null; e.setQuality(from); const draw = () => { const t = performance.now(), m = ms(P); while (performance.now() - t < m); };
+      const t0 = performance.now(); await a.suit(draw, ms(P), () => {}); const first = `${e.quality} ${e.W}x${e.H}`, took = performance.now() - t0, need = ms(P), level = order.indexOf(e.quality), n = e.W * e.H;
+      let t = 0, k = 0, f = 0, sum = 0, late = 0, moves = 0, was = ''; while (t < 600) { const m = ms(P, 1 + (heat - 1) * Math.min(1, t / 300)), one = a.half ? Math.max(33.3, Math.ceil(m / 16.7) * 16.7) : Math.ceil(m / 16.7) * 16.7; a.pace(one / 1000); while (a.tuning) await new Promise(r => setTimeout(r)); t += one / 1000; k++; if (one > (a.half ? 34 : 17)) late++; const now = e.quality + e.W; if (now !== was) moves++; was = now; if (t > 540) { f++; sum += one; } }
+      const ok = level >= least && n >= dots && need <= (a.half ? 30 : 14.5) && late / k < .03; out.push([ok, `${name.padEnd(21)} starts with ${first.padEnd(17)} (${need.toFixed(1)} ms, found in ${(took / 1000).toFixed(1)} s)   after ten hot minutes ${e.quality} ${e.W}x${e.H} at ${(1000 * f / sum).toFixed(0)}   late ${(late / k * 100).toFixed(1)}%   changes ${moves - 1}`]);
+    }
+    return out; });
+  for (const [ok, t] of L) { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', t); } console.log(bad ? `${bad} wrong` : 'all good'); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
+});

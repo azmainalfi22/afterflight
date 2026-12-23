@@ -15,6 +15,9 @@ export class Help {
   get on() { const s = this.g.input.s; return store.settings.help !== false && !s.direct && s.device !== 'mouse'; }
   get thumbs() { return this.on && this.g.input.s.device === 'touch'; }
 
+  // Free roam with nothing to do: no attack, no course set, no race begun. Then nobody pulls at the stick, and low between the towers it goes slowly enough to look at them.
+  get idle() { const C = this.g.campaign; return !!C.free && !C.race && !C.gateway && !C.fight; }
+
   // Which enemy. What the mission is about comes first, then what is near and ahead; it does not jump about. The one picked by hand stays until it is gone.
   pick(dt) {
     const g = this.g, p = g.player; if (this.mine && !g.valid(this.mine)) this.mine = null; if (this.mine) { if (g.selected !== this.mine) { g.selected = this.mine; g.lock = 0; } return; } if ((this.look -= dt) > 0 && g.selected) return; this.look = .5; let best = 1e18, T = null;
@@ -29,7 +32,7 @@ export class Help {
 
   // Where it would like to go. Fills `dir` and returns how much it wants to, 0..1.
   goal(dt) {
-    const g = this.g, p = g.player, o = this.dir, G = g.campaign.gates?.[g.campaign.gate], big = q => !q.k.small && !q.f; this.T = null; this.d = 1e9; this.out -= dt;
+    const g = this.g, p = g.player, o = this.dir, free = this.idle, G = !free && g.campaign.gates?.[g.campaign.gate], big = q => !q.k.small && !q.f; this.T = null; this.d = 1e9; this.out -= dt;
     if (G) { o.set(G.x, G.y, G.z).sub(p.pos); const d = this.d = o.length(), h = Math.max(0, 1 - Math.abs(o.dot(p.fwd)) / 900) * .5; o.normalize(); o.x += Math.sin(G.a) * h; o.z -= Math.cos(G.a) * h; o.normalize(); return d > 60 && o.angleTo(p.fwd) < 1.2 ? .9 : 0; }
     this.pick(dt); const T = g.selected;
     if (T && !(g.wp.on && g.dash)) {
@@ -38,7 +41,7 @@ export class Help {
       if (this.out <= 0) { if (off < 1 && d < (large ? 330 + T.radius : T.k.small ? 90 : 170)) this.out = large ? 4 : T.k.small ? .5 : 1.2; else if (large && off > 1.05 && d < 1500) this.out = .4; }
       if (this.out > 0) { const h = Math.hypot(p.fwd.x, p.fwd.z) || 1; o.set(p.fwd.x / h, large ? .16 : .22, p.fwd.z / h).normalize(); } return 1;
     }
-    if (g.wp.on) { o.copy(g.wp.pos).sub(p.pos); this.d = o.length(); o.normalize(); return this.d > 300 ? .8 : 0; }
+    if (g.wp.on && !free) { o.copy(g.wp.pos).sub(p.pos); this.d = o.length(); o.normalize(); return this.d > 300 ? .8 : 0; }
     return 0;
   }
 
@@ -78,7 +81,7 @@ export class Help {
   // Speed: fast to get there, matched once behind something, and in a turn the speed at which the jet turns best. Whoever touches the throttle has it for a while.
   engine(dt) {
     const g = this.g, S = g.input.s, p = g.player, f = p.f, c = f.ctl, T = this.T; if (!this.thumbs && (S.throttle || S.boost || S.brake)) this.hand = 6; if ((this.hand -= dt) > 0) return;
-    let v = 265; if (T) { const t = T.vel.length(), d = this.d, off = this.dir.angleTo(f.fwd); v = this.out > 0 ? 300 : T.f || T.k.small ? clamp(t + clamp((d - 420) * .11, -45, 130), 195, 370) : clamp(220 + (d - 900) * .05, 215, 330); if (off > .6 && d < 5000) v = Math.min(v, 250); } else if (g.wp.on && this.d > 5000) v = g.dash ? 420 : 340; if (g.campaign.leg?.climb) v = 600; if (S.boost) v = 480;
+    let v = 265; if (T) { const t = T.vel.length(), d = this.d, off = this.dir.angleTo(f.fwd); v = this.out > 0 ? 300 : T.f || T.k.small ? clamp(t + clamp((d - 420) * .11, -45, 130), 195, 370) : clamp(220 + (d - 900) * .05, 215, 330); if (off > .6 && d < 5000) v = Math.min(v, 250); } else if (this.idle) v = clamp(150 + (p.pos.y - g.floor) * .15, 180, 265); else if (g.wp.on && this.d > 5000) v = g.dash ? 420 : 340; if (g.campaign.leg?.climb) v = 600; if (S.boost) v = 480;
     const e = v - f.tas; c.throttle = clamp(.62 + e * .02, 0, 1); c.burner = S.boost || e > (Math.abs(f.nz) > 3 ? 5 : 45); if (!S.brake) c.brake = e < -50 ? 1 : 0;
   }
 

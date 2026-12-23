@@ -64,6 +64,7 @@ Rain is a moment, never a state. A mood in `src/game/weather.js` says what is po
 ## Levels of detail (`QUALITY` in `engine.js`)
 
 - `lite, low, medium, high, ultra`. `px` caps the pixels drawn, `out` those shown, both as [large screen, phone]: when more are shown than drawn, `pGrow` enlarges the finished picture along its edges. `every` = [sky, air, sea, cloud shadow] says in which frame each is worked out again.
+- Auto (`suit()`, `pace()` in `main.js`): `suit()` times title and flight behind the loading screen, goes down or up by measured levels (phones: at most `high`, less with little memory) and hands the rest to `engine.setDots()`, which draws finer than the level asks for (`rich`). `pace()` holds the speed in flight: dots, then a level, then an even 30. What `suit()` found is kept in `settings.level`; `top` is the level above which it was too slow. `test/suit.cjs` tries both on made-up phones.
 - Shaders built at `lite` see `#define LITE` (`defines()` in `gpu.js`): fewer steps, one tap instead of nine. Give every new per-pixel effect a cheap or empty LITE branch, or a value in `QUALITY` that is 0 there.
 - `suit()` in `main.js` times the real picture behind the loading page and picks the level, `pace()` keeps it: first fewer pixels, then a lower level (`tune()`, made ready in the background), last a steady 30 frames a second. The answer is remembered in the settings (`level`).
 - The cockpit's outline goes into the depth buffer first (`mask()`), so what it hides costs nothing. Buildings below a pixel or two are not drawn (`src/world/sizes.js`).
@@ -104,7 +105,7 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 `targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
 `warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
 
-On a phone (`this.phone`) `simple()` replaces `glass()` and `chase()`: speed, height, horizon, sight and target, nothing else.
+On phones and tablets (`this.phone`) `simple()` replaces `glass()` and `chase()`: speed, height, horizon, sight and target, nothing else.
 
 ## Audio (`src/ui/audio.js`), class `Sound`
 
@@ -130,7 +131,7 @@ To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:
 - **A fighter** picks from states such as `attack, defend, extend, yoyo, drag` (bait for a partner) and `flee` (smoking, once). Its first burst misses on purpose, so the player is warned.
 - **Drones** (`swarm.js`) circle what they came for. Every few seconds a handful leaves the ring and weaves across the player's nose, on a leash round their goal. `pace()` in `campaign.js` sends a small flock head on when the next target is far off. From afar each shows its burning engine; one that dives on the city burns red (`ember` in `visuals.js`).
 
-Measure before and after changing any of this, all in `test/game`: `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
+Measure before and after changing any of this, all in `test/game`: `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
 
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 

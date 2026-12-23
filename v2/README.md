@@ -53,6 +53,7 @@ Turn it sideways. The left thumb steers: a little push for a little turn, let go
 | Boost | Afterburner |
 | Blaster | Hold to charge, let go to fire |
 | Nova, Help | Appear when they are ready |
+| Map | Free roam only: which city is under attack, and the way there |
 
 How strongly the jet answers (Aim speed), the help and the automatic gun are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
 
@@ -66,7 +67,7 @@ How strongly the jet answers (Aim speed), the help and the automatic gun are in 
 - All sound and music is made in the browser while you play. The music follows how fierce the fight is.
 - No build step. The page works from any folder on any static web server.
 - The game keeps its files on the device. After the first start it needs almost no download, and it can be installed like an app: Install the game, on the title page. On an iPhone that is Share, then Add to Home Screen, and it is the way to a full screen. An installed game also flies without a connection.
-- Auto detail times the real picture while the loading page is up and picks a level the device can hold. `Lightest` is made for older phones and laptops. On a phone the picture is enlarged along its edges, so it stays clear.
+- Auto detail times the real picture while the loading page is up, goes down until it fits and up as long as there is room, and tries again after five days. What a phone has to spare after that goes into a finer picture, up to every dot of its screen. In flight a phone that gets warm gives back dots first, then a level. `Lightest` is made for older phones and laptops.
 
 ## Run it on your own computer
 

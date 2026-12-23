@@ -46,6 +46,7 @@ const ICON = {
   boost: '<path d="M12 3c3.5 4 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 10 8.5 7 12 3z"/><path d="M12 12c1.5 1.7 2.2 2.9 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.5 2.2-4.2z"/>',
 };
 
+const MAP = '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>';          // in free roam the same button opens the world map
 const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost', blaster: 'Blaster', nova: 'Nova', gift: 'Help', flare: 'Flares' };
 
 export class Input {
@@ -137,7 +138,7 @@ export class Input {
     // The ring appears under the thumb, wherever that lands, and lets itself be dragged along: turning back answers at once, however far the thumb had wandered.
     let sid = null, ox = 0, oy = 0, r = null; const R = 60, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; }, base = () => { for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };
-    stick.addEventListener('pointerdown', e => { if (sid !== null) return; sid = e.pointerId; stick.setPointerCapture(sid); r = stick.getBoundingClientRect(); ox = e.clientX; oy = e.clientY; base(); stick.classList.add('on'); });
+    stick.addEventListener('pointerdown', e => { if (sid !== null && stick.hasPointerCapture(sid)) return; sid = e.pointerId; stick.setPointerCapture(sid); r = stick.getBoundingClientRect(); ox = e.clientX; oy = e.clientY; base(); stick.classList.add('on'); });
     stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; let x = e.clientX - ox, y = e.clientY - oy; const m = Math.hypot(x, y); if (m > R) { const k = 1 - R / m; ox += x * k; oy += y * k; x -= x * k; y -= y * k; base(); } T.x = x / R; T.y = -y / R; place(x, y); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, e => { if (e.pointerId === sid) end(); });
     u.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // or an iPhone takes a thumb near the edge for "back", and two quick taps for zoom
@@ -166,11 +167,11 @@ export class Input {
     if (any) this.use('pad'); this.actuator = g.vibrationActuator;
     if (!this.playing) { const now = performance.now(), n = r > .6 ? (Math.abs(ax[0]) > Math.abs(ax[1]) ? (ax[0] > 0 ? 'right' : 'left') : (ax[1] > 0 ? 'down' : 'up')) : ''; if (n && now > P.nav) { this.emit('nav', n); P.nav = now + (P.last === n ? 150 : 380); } if (!n) P.nav = 0; P.last = n; }
   }
-  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called, locked when a missile would find its way, and what is left.
+  // The HUD keeps the touch buttons up to date: nova 0..1 (1 = full), gift true when help can be called ('map' in free roam), locked when a missile would find its way, and what is left.
   // With the flying help on there is less to press: no throttle lever and no flares, the jet looks after both.
   power(nova, gift, missiles, flares, locked) {
     const u = this.touch.ui, Q = this.shown ||= {}; if (!u || this.s.device !== 'touch') return; const set = (k, v, f) => { if (Q[k] !== v) { Q[k] = v; f(v); } }, q = c => u.querySelector(c);
-    set('full', nova >= 1, v => q('.tb-nova').classList.toggle('wait', !v)); set('gift', gift, v => q('.tb-gift').classList.toggle('gone', !v)); set('locked', !!locked && missiles > 0, v => q('.tb-missile').classList.toggle('locked', v));
+    set('full', nova >= 1, v => q('.tb-nova').classList.toggle('wait', !v)); set('gift', gift || false, v => { const k = q('.tb-gift'), map = v === 'map'; k.classList.toggle('gone', !v); k.querySelector('em').textContent = map ? 'Map' : WORD.gift; k.querySelector('svg').innerHTML = map ? MAP : ICON.gift; }); set('locked', !!locked && missiles > 0, v => q('.tb-missile').classList.toggle('locked', v));
     set('missiles', missiles, v => { q('.tb-missile b').textContent = v; q('.tb-missile').classList.toggle('empty', !v); }); set('flares', flares, v => { q('.tb-flare b').textContent = v; });
     set('hands', !this.cfg.help || !this.cfg.mouseAim, v => { u.classList.toggle('hands', v); if (!v) this.touch.lever = -1; });
   }

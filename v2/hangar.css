@@ -19,5 +19,5 @@
 @media (max-width: 56em) { .stage { flex-direction: column; justify-content: flex-end; overflow: auto; align-items: stretch; } .stage .card { width: auto; } .stage .spec { max-height: 56%; } .stage .list { max-height: 26%; } .atlas > svg { inset: 0; width: 100%; height: 58%; } .atlas { align-items: flex-end; } .bars { grid-template-columns: 1fr; } }
 @media (max-height: 30em) { .stage { flex-direction: row; } .stage .card { max-height: 100%; }  }
 @media (max-width: 60em) { #roam .left { font-size: 11px; left: calc(1.7em + var(--safe-l)); } #roam li { grid-template-columns: 9.1em 2.4em auto; column-gap: .5em; } #roam .left .lvl { width: 2.4em; } }
-/* a phone: under the radar and left of the speed, so names and numbers only */
-@media (max-height: 560px) { #roam .left { top: 100px; left: calc(16px + var(--safe-l)); } #roam li { grid-template-columns: 8.6em auto; } #roam .left .lvl { display: none; } #roam .run { white-space: normal; width: 11em; } }
+/* thumbs: under the radar and left of the speed, so names and numbers only */
+@media (max-height: 560px), (pointer: coarse) { #roam .left { top: 100px; left: calc(16px + var(--safe-l)); } #roam li { grid-template-columns: 8.6em auto; } #roam .left .lvl { display: none; } #roam .run { white-space: normal; width: 11em; } }

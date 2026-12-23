@@ -12,8 +12,8 @@ const phone = +!!globalThis.matchMedia?.('(pointer: coarse)').matches;
 export const QUALITY = {
   lite: { lite: true, scale: .8, px: [.42e6, .66e6], out: [0, 1.1e6], msaa: 0, cloud: .27, steps: 26, fft: 64, trees: 0, detail: 1.7, leaf: 640, shadow: 512, mb: 0, cityMap: 2048, cityShadow: 1024, cityDetail: 1500, cars: 1500, sea: 100, every: [8, 2, 2, 9] },
   low: { scale: phone ? .9 : .75, out: [0, 1.7e6], msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, mirror: 5, sea: 160, px: [1.3e6, 1.3e6], every: [4, 1, 2, 6] },
-  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, mirror: 12, sea: 220, px: [2.1e6, 1.7e6], out: [0, 1.7e6], every: [2, 1, 1, 3] },
-  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, mirror: 18, sea: 300, px: [3.8e6, 2.6e6], out: [0, 0], every: [1, 1, 1, 3] },
+  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: phone ? 2048 : 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, mirror: 12, sea: 220, px: [2.1e6, 1.7e6], out: [0, 1.7e6], every: [2, 1, 1, 3] },
+  high: { scale: 1, msaa: phone ? 2 : 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: phone ? 2048 : 4096, cityShadow: phone ? 2048 : 4096, cityDetail: 5200, cars: 16000, mirror: 18, sea: 300, px: [3.8e6, 2.6e6], out: [0, 0], every: [1, 1, 1, 3] },
   ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, mirror: 26, sea: 300, px: [8.3e6, 3.8e6], out: [0, 0], every: [1, 1, 1, 3] },
 };
 
@@ -32,7 +32,7 @@ export class Engine {
     this.scene = new THREE.Scene(); this.fx = new THREE.Scene(); this.overlay = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 1.5, 180000); this.camera.position.set(0, 1000, 0);
     this.near = new THREE.PerspectiveCamera(60, 1, .05, 60);                  // the cockpit has its own depth range
-    this.q = { ...QUALITY[quality] }; this.quality = quality; this.dyn = 1;
+    this.q = { ...QUALITY[quality] }; this.quality = quality; this.dyn = this.rich = 1;
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.scene.add(this.sun, this.sun.target); Object.assign(this.sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 120 }); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .02;
     this.sunIn = new THREE.DirectionalLight(0xffffff, 1); this.sunIn.castShadow = true; Object.assign(this.sunIn.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: .1, far: 12 }); this.sunIn.shadow.mapSize.setScalar(1024); this.sunIn.shadow.bias = -.0006; this.sunIn.shadow.normalBias = .004; this.overlay.add(this.sunIn, this.sunIn.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0); this.scene.add(this.hemi);
@@ -171,7 +171,8 @@ export class Engine {
   // For the loading screen. Graphics drivers take seconds over these shaders, so they get them early and all at once, and work in their own threads while the page stays alive.
   async bakeSoft() { const it = this.clouds.slices(), S = new THREE.Scene(); S.add(...it.next().value.map(p => p.mesh)); await this.r.compileAsync(S, this.camera); S.clear(); let n = 0; for (const _ of it) if (++n % 6 === 0) await this.idle(); }
   // Waits until the graphics card has done all it was given, without holding the page still. Asking it anything earlier would.
-  async idle() { const gl = this.r.getContext(), s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return breath(); gl.flush(); for (let i = 0; i < 1500; i++) { await breath(); const k = gl.clientWaitSync(s, 0, 0); if (k !== gl.TIMEOUT_EXPIRED) break; } gl.deleteSync(s); }
+  // Waits until the graphics chip is done. soon: looks again at once instead of with the next picture, to time it finely.
+  async idle(soon) { const gl = this.r.getContext(), s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return breath(); gl.flush(); for (let i = 0; i < (soon ? 6e3 : 1500); i++) { await (soon ? new Promise(r => setTimeout(r)) : breath()); const k = gl.clientWaitSync(s, 0, 0); if (k !== gl.TIMEOUT_EXPIRED) break; } gl.deleteSync(s); }
   // Every shader of the world, the effects and the cockpit. Whatever is ready already costs nothing.
   async build(models = []) {
     const r = this.r, S = new THREE.Scene(); for (const o of [this, this.atmo, this.clouds, this.ocean, this.terrain]) for (const p of Object.values(o)) for (const q of [p].flat()) if (q instanceof Pass) S.add(q.mesh);
@@ -184,9 +185,10 @@ export class Engine {
   // Textures reach the graphics card before they are first seen, a few at a time.
   async upload(list) { let n = 0; for (const x of list) { this.r.initTexture(x); if (++n % 3 === 0) await this.idle(); } }
 
+  // rich: how much finer than its level asks for a phone with power to spare draws, up to every dot of its screen. The finished picture grows with it.
   resize(w, h, dpr) {
-    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, this.q.px[phone] / (w * h * px * px))), own = Math.min(dpr, 2), out = Math.max(px * cap, own * Math.sqrt(Math.min(1, this.q.out[phone] / (w * h * own * own))));
-    this.r.setPixelRatio(1); this.r.setSize(Math.round(w * out), Math.round(h * out), false); this.full = [Math.round(w * px * cap), Math.round(h * px * cap)]; this.camera.aspect = this.near.aspect = w / h; this.alloc();
+    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, this.q.px[phone] / (w * h * px * px))), R = this.rich, dots = R > 1 ? Math.min(dpr, px * cap * R) : px * cap, own = Math.min(dpr, R > 1 ? 3 : 2), out = Math.max(dots, own * Math.sqrt(Math.min(1, this.q.out[phone] * R * R / (w * h * own * own))));
+    this.r.setPixelRatio(1); this.r.setSize(Math.round(w * out), Math.round(h * out), false); this.full = [Math.round(w * dots), Math.round(h * dots)]; this.camera.aspect = this.near.aspect = w / h; this.alloc();
   }
   alloc() {
     const W = this.W = Math.max(64, Math.round(this.full[0] * this.dyn)), H = this.H = Math.max(64, Math.round(this.full[1] * this.dyn)); this.dispose();
@@ -208,7 +210,9 @@ export class Engine {
   }
   setQuality(k) {
     const lite = !!QUALITY[k].lite; if (lite !== tier.lite) { tier.lite = lite; for (const [m] of this.liteable()) { m.defines = defines(); m.needsUpdate = true; } }
-    this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.city?.setShadow(this.q.cityShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = 1; this.resize(...this.css); }
+    this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.city?.setShadow(this.q.cityShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = this.rich = 1; this.resize(...this.css); }
+  // Draws about n dots. Only a phone goes beyond what its level asks for.
+  setDots(n) { const base = this.full[0] * this.full[1] / this.rich ** 2, R = phone ? Math.max(1, Math.min(2, Math.sqrt(n / base))) : 1; if (Math.abs(R - this.rich) > .04) { this.rich = R; this.dyn = 1; this.resize(...this.css); } this.setScale(Math.min(1, Math.sqrt(n / (this.full[0] * this.full[1])))); }
   setScale(d) { d = Math.round(d * 20) / 20; if (Math.abs(d - this.dyn) < .04) return; this.dyn = d; this.alloc(); }
 
   // Cloud, rain and wet ground: the part of a mood that a passing shower may change every frame.
