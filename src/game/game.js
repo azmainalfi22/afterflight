@@ -4,7 +4,7 @@
 //   const game = new Game({ engine, world, fx, sound, input, hud }); await game.load();
 //   await game.start(level, upgrades)      level 0..4, upgrades { engine, weapons, armour } 0..3 each
 //   every frame: input.update(dt); game.update(dt); hud.draw(game.state, dt); engine.render(dt, game.focus);
-//   game.on(event, fn): win, lose, upgrade, checkpoint, campaign, feat   game.restart(), game.stop(), game.upgrade(id), game.photo({ fov } or null)
+//   game.on(event, fn): win, lose, upgrade, checkpoint, campaign, feat   game.restart(), game.stop(), game.upgrade(id)
 import { Vector3, Quaternion, Euler, CanvasTexture, SRGBColorSpace } from 'three';
 import { STEP } from './flight.js';
 import { Unit, boxes } from './units.js';
@@ -255,7 +255,7 @@ export class Game {
   // --- the simulation --------------------------------------------------------------------------------------------------------
   update(dt) {
     dt = Math.min(dt, .05); const S = this.input.s; if (!this.playing) return; if (this.paused) { this.rig.update(dt, 0); this.frameEnd(0); return; }
-    this.real += dt; if (this.lapseTill && this.real > this.lapseTill) { this.lapseTill = 0; this.setSlow('lapse', 0); } this.advice.meet(dt); let want = 1; for (const k in this.claims) want = Math.min(want, this.claims[k]); this.flow = (this.flow ?? 1) + (want - (this.flow ?? 1)) * (1 - Math.exp(-dt * 8)); this.slow = this.flow * (this.real < this.stopTill ? this.stopK : 1); const sdt = this.rig.photo ? 0 : dt * this.slow; this.controls(dt, sdt); this.acc += sdt; let n = 0; while (this.acc >= STEP && n < 9) { this.acc -= STEP; this.step(STEP); n++; } if (n === 9) this.acc = 0; const a = this.acc / STEP; for (const u of this.units) if (u.f) u.f.interpolate(a);
+    this.real += dt; if (this.lapseTill && this.real > this.lapseTill) { this.lapseTill = 0; this.setSlow('lapse', 0); } this.advice.meet(dt); let want = 1; for (const k in this.claims) want = Math.min(want, this.claims[k]); this.flow = (this.flow ?? 1) + (want - (this.flow ?? 1)) * (1 - Math.exp(-dt * 8)); this.slow = this.flow * (this.real < this.stopTill ? this.stopK : 1); const sdt = dt * this.slow; this.controls(dt, sdt); this.acc += sdt; let n = 0; while (this.acc >= STEP && n < 9) { this.acc -= STEP; this.step(STEP); n++; } if (n === 9) this.acc = 0; const a = this.acc / STEP; for (const u of this.units) if (u.f) u.f.interpolate(a);
     if (sdt > 0) { this.campaign.update(sdt); this.housekeeping(sdt, dt); } this.rig.update(dt, sdt); this.vis.update(a, sdt); this.fx.update(sdt); this.world.update?.(sdt); this.radioStep(dt); this.voice(sdt); this.frameEnd(dt); if (S.view && !this.rig.cine?.hold) this.rig.next();
   }
   // The mouse moves a point fixed in the world and the jet flies to it. Stick, keys and touch push the point ahead of the nose.
@@ -428,7 +428,7 @@ export class Game {
     const V = f.tas, sink = -p.vel.y; this.pull = false; if (p.alive && P_low(p) && !this.auto) { const t = 2.1, g = this.world.ground(p.pos.x + p.vel.x * t, p.pos.z + p.vel.z * t), loss = sink > 0 ? sink * .7 + V * V * (1 - Math.sqrt(Math.max(0, 1 - Math.min(1, sink * sink / (V * V))))) / 49 : 0; this.pull = p.pos.y - loss - (sink > 0 ? 25 : 0) < this.floor || p.pos.y + p.vel.y * t < g - 5 && p.pos.y - this.floor > 0 && g > 12; } if (this.pull && !(this.pullT > this.time)) { this.pullT = this.time + 1.1; this.sound.play('pull', { gain: .9 }); }
     if (this.over === 'lose' && this.campaign.free && !this.told && (this.overT += dt) > 2.6) this.campaign.again(); else if (this.over === 'lose' && !this.campaign.free && (this.overT += dt) > 2.6 && !this.told) { this.told = true; this.emit('lose', { ...this.result(), win: false, fell: this.fell, reason: this.reason, cause: this.reason }); } if (this.over !== 'lose') this.told = false;
     if (this.finale) this.ending(sdt, dt); if (this.over === 'win') { this.overT += dt; if (this.waiting && this.askAt && this.overT > this.askAt) { this.askAt = 0; if (!this.emit('upgrade', { level: this.level, options: this.options() })) this.upgrade(this.options().sort((a, b) => a.stars - b.stars)[0]?.id); } }
-    this.near = nearest(p.pos, this.world.regions); const S = this.fxP ||= this.engine.pFinal?.u.uFxP.value; if (S) { S.x = .002 + .006 * this.engine.rumble; S.y = 0; S.z = clamp(f.pilot.black, 0, .97) * (p.alive ? 1 : 0); } this.focus.copy(f.rPos);
+    this.near = nearest(p.pos, this.world.regions); const S = this.fxP ||= this.engine.pFinal?.u.uFxP.value; if (S) { S.x = (.002 + .006 * this.engine.rumble) * (this.engine.lens ?? 1); S.y = 0; S.z = clamp(f.pilot.black, 0, .97) * (p.alive ? 1 : 0); } this.focus.copy(f.rPos);
   }
   // Obsidian comes apart in stages, then the light arrives.
   ending(sdt, dt) { const u = this.units.find(q => q.boss); this.finale += sdt; if (!u) return; if ((this.pop = (this.pop || 0) - sdt) <= 0 && this.finale < 3.4) { this.pop = .16; const p = u.parts[Math.floor(this.rnd() * u.parts.length)]; u.point(p.x + (this.rnd() - .5) * 60, p.y, p.z + (this.rnd() - .5) * 80, v1); this.fx.explosion(v1, 2 + this.rnd() * 2, u.vel); this.sfx('boom', v1, 1); } if (this.finale > 3.6 && !u.gone) { this.fx.explosion(u.pos, 8, u.vel); this.fx.explosion(u.point(0, 0, 80, v1), 6, u.vel); this.fx.explosion(u.point(0, 0, -80, v1), 6, u.vel); this.fx.flash(u.pos, 400); this.sfx('bigboom', null, 1); this.shakeBy(1); u.gone = true; this.say('HALE', 'Every drone on the board just went quiet. All of them. Comet... it is over.'); this.say('MAGPIE', 'Come home. Breakfast is on me. On all of us.'); this.finale = 0; } }
@@ -449,8 +449,5 @@ export class Game {
     const c = this.engine.camera, f = this.player.f; c.updateMatrixWorld(); c.updateProjectionMatrix(); const k = this.cockpit; if (k) { k.visible = this.rig.inside && this.player.alive; if (k.visible) { v1.copy(this.rig.head).applyQuaternion(f.rQuat); k.position.copy(v1).negate(); k.quaternion.copy(f.rQuat); this.models.setControls(k, clamp(f.de * 2.2, -1, 1), clamp(f.da * 2.4, -1, 1), f.ctl.throttle); } if (this.engine.overlay) this.engine.overlay.visible = k.visible; }
     if (this.screens && this.hud.dirty >= 0) { const t = this.screens[this.hud.dirty]; if (t) t.needsUpdate = true; } this.hs.fill(dt);
   }
-  // Photo mode: the world holds its breath while the camera moves.
-  photo(o) { const r = this.rig; if (!o) { r.photo = null; r.snap = true; return; } r.photo ||= { yaw: Math.PI - this.player.f.heading + .6, pitch: -.18, dist: 26, fov: 45, roll: 0 }; if (typeof o === 'object' && o.fov) r.photo.fov = o.fov; }
-  photoMove(dx, dy, zoom = 0) { const h = this.rig.photo; if (!h) return; h.yaw -= dx; h.pitch = clamp(h.pitch - dy, -1.4, 1.4); h.dist = clamp(h.dist * (1 + zoom), 9, 220); }
 }
 const P_low = p => p.pos.y < 3200, nearest = (q, R) => { let b = '', d = 1e18; for (const n in R) { const e = (R[n].x - q.x) ** 2 + (R[n].z - q.z) ** 2; if (e < d) { d = e; b = n; } } return b; };

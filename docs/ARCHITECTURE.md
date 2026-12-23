@@ -95,12 +95,12 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 
 ## Input (`src/ui/input.js`), class `Input`
 
-`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, photo` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist). On touch screens it also owns the buttons; the HUD tells it what to show with `power()`. The class `hands` brings back the throttle lever and the flare button when the flying help is off.
+`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, filter` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist). On touch screens it also owns the buttons; the HUD tells it what to show with `power()`. The class `hands` brings back the throttle lever and the flare button when the flying help is off.
 
 ## HUD (`src/ui/hud.js`), class `Hud`
 
 `hud.draw(s, dt)` with the frame state the game fills in (`game.state`):
-`mode` (`cockpit|chase|cine|photo`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
+`mode` (`cockpit|chase|cine`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
 `aim {x,y}` / `bore {x,y}` / `velocity {x,y}` / `lead {x,y}|null` in CSS pixels, `horizon` (project function given),
 `targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
 `warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `card {name, what, how, left}|null`, `advice {a: action, t: words}`, `raid {x, y, on, ang, left, n, name}|null` (the attack run to stop), `dodge {ready, wait, soon, last, counter, on}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
@@ -156,4 +156,4 @@ Measure before and after changing any of this, all in `test/game`: `player.test.
 
 ## Menus (`src/ui/menu.js`), `index.html`, `style.css`
 
-Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, photo mode, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").
+Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").

@@ -94,7 +94,7 @@ export class Hud {
     this.col = COLOURS[store.settings.hud] || COLOURS.green; this.css = this.cssFor === this.col ? this.css : rgb(this.cssFor = this.col); this.u = UNITS[store.settings.units] || UNITS.aviation; this.calm = store.settings.reducedMotion || store.settings.reduceFlash;
     this.dirty = mode === 'cockpit' ? this.display.tick(s, dt, this.col, this.u) : -1;
     if (this.v0 >= 0 && dt > 0) this.acc += ((s.speed - this.v0) / dt - this.acc) * min(1, dt * 2.5); this.v0 = s.speed;
-    if (mode === 'photo') return; this.hurtK = max(s.hurt || 0, this.hurtK - dt * 1.6); this.gk += (clamp(((s.g ?? 1) - 6.2) / 3.2, 0, 1) - this.gk) * min(1, dt * 1.3);
+    this.hurtK = max(s.hurt || 0, this.hurtK - dt * 1.6); this.gk += (clamp(((s.g ?? 1) - 6.2) / 3.2, 0, 1) - this.gk) * min(1, dt * 1.3);
     if (this.vignettes) { if (this.gk > .02) { c.globalAlpha = this.gk * .8; c.fillStyle = this.vG; c.fillRect(0, 0, W, H); } const r = clamp((-1.2 - (s.g ?? 1)) / 2, 0, 1); if (r > 0) { c.globalAlpha = r * .5; c.fillStyle = this.vRed; c.fillRect(0, 0, W, H); } const h = max(this.hurtK * .7, s.hp < .3 ? (.3 - s.hp) * 1.4 * (this.calm ? .7 : .7 + .3 * sin(this.t * 5)) : 0); if (h > .01) { c.globalAlpha = min(1, h); c.fillStyle = this.vHurt; c.fillRect(0, 0, W, H); } c.globalAlpha = 1; }
     if (mode === 'cine') { this.message(s, dt); return; }
     this.device = s.device || this.input?.s.device; this.touch = this.device === 'touch'; this.phone = this.touch; this.k = clamp(min(W / 1280, H / 720), .74, 1.7); this.frame(s);

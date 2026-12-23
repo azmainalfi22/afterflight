@@ -38,7 +38,7 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 | Change view | V |
 | Look around | R |
 | World map (free roam) | M, or G |
-| Photo mode | O |
+| Next filter | O |
 | Pause | P, or Esc |
 
 Every key can be changed in the settings. A gamepad works too.
