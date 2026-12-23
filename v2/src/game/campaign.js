@@ -50,11 +50,19 @@ export class Campaign {
   update(dt) {
     const g = this.g, ph = this.phase; if (!ph) return; this.t += dt; for (let i = this.waits.length - 1; i >= 0; i--) { const w = this.waits[i]; if ((w.t -= dt) <= 0) { this.waits.splice(i, 1); w.fn(); } }
     for (let i = this.swarms.length - 1; i >= 0; i--) { const s = this.swarms[i]; s.clock = (s.clock || 0) + dt; if (s.clock > .024) { s.think(s.clock); s.clock = 0; } }
-    if (this.off && (g.tick & 31) < 2) this.sweep();
+    if (this.off && (g.tick & 31) < 2) this.sweep(); this.pace(dt);
     if (this.city && this.city.hp <= 0 && !g.over) { g.lose(this.city.lost, true); return; }
     const r = ph.step?.(this, g, dt); if (g.over) return; if (typeof r === 'string') g.lose(r, true); else if (r === true) this.next(); this.mood(false);
   }
   after(t, fn) { this.waits.push({ t, fn }); }
+  // No long flights with idle guns: on the way to something far off, a small flock that screens it comes at the player head on. What is left of it goes home once passed.
+  pace(dt) {
+    const g = this.g, p = g.player, T = g.selected; for (const s of this.swarms) if (s.screen && !s.gone && (s.age += dt) > 9 && !s.units.some(u => u.alive && u.pos.distanceTo(p.pos) < 2200)) { s.leave(); this.off = true; }
+    if (g.dash || !this.city || g.over || !p.alive || g.auto > 0 || !T || T.k.small || T.brain?.role !== undefined) { this.idle = 0; return; } const far = T.pos.distanceTo(p.pos); if (far < 4000 || (this.idle = (this.idle || 0) + dt) < 3) return;
+    for (const u of g.units) if (u.team === 1 && u.alive && u !== T && (u.k.small || u.f) && u.pos.distanceTo(p.pos) < 3200) { this.idle = 0; return; }
+    if (g.time - (this.screenAt ?? -99) < 13 && g.time > this.screenAt) return; this.screenAt = g.time; this.idle = 0; const d = v1.copy(T.pos).sub(p.pos).setY(0).normalize(), x = p.pos.x + d.x * 2900, z = p.pos.z + d.z * 2900, y = Math.max(p.pos.y + 60, g.world.ground(x, z) + 220, g.skyline.at(x, z) + 120), s = g.swarm({ guns: .16 }); s.screen = true; s.age = 0; s.burst(9, x, y, z, Math.atan2(-d.x, d.z), 34, 190);
+    g.chat('screen', 'HALE', ['Small flock ahead, screening it. Go through them.', 'They are putting drones in your way, Comet.', 'More of them, dead ahead.'], 30);
+  }
   // The fight is behind us: what is left of it stops shooting, turns for home and is gone once out of sight.
   retire() { const g = this.g; for (const s of this.swarms) s.leave(); for (const u of g.units) if (u.team === 1 && u.alive && !u.k.small) { u.brain = u.f ? u.brain : null; u.left = true; if (u.lock) u.lock = 0; } this.off = true; }
   sweep() { const g = this.g, p = g.player.pos; let n = 0; for (const u of g.units) if (u.team === 1 && u.alive && !u.gone && (u.left || u.brain?.swarm?.gone)) { if (u.pos.distanceTo(p) > 2200) u.gone = true; else n++; } if (!n) this.off = false; }

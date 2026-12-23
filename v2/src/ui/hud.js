@@ -176,7 +176,7 @@ export class Hud {
     const T = this.selected(s), r = 4.2 * D2R * this.ppr; let x = this.bx, y = this.by; if (T && T.on && T.lock > 0) { const l = T.locked ? 1 : T.lock * T.lock * (3 - 2 * T.lock); x = mix(x, T.x, l); y = mix(y, T.y, l); }
     if (T?.locked) { const q = k * 1.5; ink.diamond(x, y, q); } else { const n = 18, a = this.calm ? 0 : this.t * .25; for (let i = 0; i < n; i++) ink.arc(x, y, r * (T?.lock > 0 ? mix(1, .35, T.lock) : 1), a + i / n * TAU, a + (i + .55) / n * TAU); }
   }
-  pipper(s, ink, k, T) { const { x, y } = s.lead, r = k * 1.25; ink.arc(x, y, 1.2); ink.arc(x, y, r); if (T) { const a = clamp(T.dist / 1800, 0, 1) * TAU - PI / 2; ink.line(x + cos(a) * r, y + sin(a) * r, x + cos(a) * r * .55, y + sin(a) * r * .55); ink.line(x, y - r, x, y - r * 1.3); } }   // the tick runs back to the top as the range closes
+  pipper(s, ink, k, T, on) { if (s.ongun && !on) return; const { x, y } = s.lead, r = k * 1.25; ink.arc(x, y, 1.2); ink.arc(x, y, r); if (T) { const a = clamp(T.dist / 1800, 0, 1) * TAU - PI / 2; ink.line(x + cos(a) * r, y + sin(a) * r, x + cos(a) * r * .55, y + sin(a) * r * .55); ink.line(x, y - r, x, y - r * 1.3); } }   // the tick runs back to the top as the range closes
 
   // About to fire at us: red claws that close in.
   claws(x, y, k, v) { const r = k * (3.4 - 1.5 * v), q = k * .9; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) { this.red.line(x + i * r, y + j * r, x + i * (r - q), y + j * r); this.red.line(x + i * r, y + j * r, x + i * r, y + j * (r - q)); } }
@@ -214,9 +214,9 @@ export class Hud {
     // A kill is not just another hit: red, larger, and it stays a moment.
     if (s.killed > .01) { const p = s.aim || { x: this.bx, y: this.by }, g = 1 - s.killed, r = k * (.8 + g * 1.1), q = k * 1.25; for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) this.red.line(p.x + i * r, p.y + j * r, p.x + i * (r + q), p.y + j * (r + q)); this.red.flush(c, 'rgb(255,70,50)', 3 * max(1, this.k), min(1, s.killed * 2), 1.4); }
     if (s.note?.left > 0) this.label(s.note.text, max(13, k * 1.05), cx, cy + min(W, H) * .17, 0, s.note.good ? WHITE : [255, 190, 90], true, min(1, s.note.left * 4)); if (s.shoot) { const T = this.selected(s); if (T?.on && (this.calm || this.t * 4 % 1 < .65)) this.label('SHOOT', max(12, k * .95), T.x, T.y - k * 3.1, 0, [255, 240, 160], true, .95); }
-    // The gun is on the mark: the pipper closes and turns warm. The small cross is where the barrels look, a few degrees round the nose at most.
-    if (s.gun && s.lead) { const { x, y } = s.gun, q = k * .34; this.pale.line(x - q, y, x + q, y); this.pale.line(x, y - q, x, y + q); }
-    if (s.ongun && s.lead) { const { x, y } = s.lead, r = k * 1.2, w = this.red; w.arc(x, y, r); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4, X = cos(a), Y = sin(a); w.line(x + X * r, y + Y * r, x + X * r * 1.5, y + Y * r * 1.5); } w.flush(c, 'rgb(255,226,120)', 2.3 * max(1, this.k), 1, 1.3); }
+    // The small cross is where the barrels look, a few degrees round the nose at most. Once it sits on the lead mark it goes away and the mark itself turns warm: shoot.
+    if (s.gun && s.lead && !s.ongun) { const { x, y } = s.gun, q = k * .34; this.pale.line(x - q, y, x + q, y); this.pale.line(x, y - q, x, y + q); }
+    if (s.ongun && s.lead) { this.pipper(s, this.red, k, this.selected(s), true); this.red.flush(c, 'rgb(255,222,110)', 2.6 * max(1, this.k), 1, 1.4); }
     // Barrels getting hot: an arc under the ring that fills up, red once they have to cool.
     if (s.aim && (s.heat > .45 || this.jammed)) { const h = clamp(s.heat, 0, 1), J = this.jammed = s.heat >= .999 || this.jammed && s.heat > .35, n = PI * .62 * h, w = this.red; w.arc(s.aim.x, s.aim.y, k * 1.35, PI / 2 - n / 2, PI / 2 + n / 2); w.flush(c, J ? 'rgb(255,70,50)' : h > .75 ? 'rgb(255,176,70)' : 'rgb(236,240,236)', 2.6 * max(1, this.k), J && !this.calm && this.t * 5 % 1 > .6 ? .35 : clamp((h - .4) * 4, .3, 1), 1); }
     // Threat ring: missiles coming at us, the closer the longer.
