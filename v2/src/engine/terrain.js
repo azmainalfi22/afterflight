@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from './glsl.js';
-import { Pass, U, rt } from './gpu.js';
+import { Pass, U, rt, tier, defines } from './gpu.js';
 
 export const WORLD = 40960, HN = 2048;
 
@@ -19,6 +19,11 @@ float forestAt(vec2 xz, float h, float ny){
 // Streets, parks, gardens and rooftops. Beyond the surveyed core the suburbs are
 // drawn from land cover: small lots, roofs and trees on a loose street grid.
 const CITY_GROUND = /* glsl */`
+#ifdef LITE
+#define LANES 1500.
+#else
+#define LANES 4200.
+#endif
 uniform vec4 uSuburb;                      // roof red, garden green, street brightness, haze of lights
 uniform sampler2D uLaneTex; uniform float uLanes;   // 1 white middle lines, 2 yellow ones
 float stripe(float x, float h, float w){ float q = max(h, w * .7); return (1. - smoothstep(q * .7, q * 1.3, abs(x))) * h / q; }
@@ -36,7 +41,7 @@ vec3 cityGround(vec3 W, vec2 P, float h, vec2 uv){
   vec3 alb = mix(sub, mix(grass, tree, smoothstep(.3, .6, n0.a + n1.g * .3)), saturate(wild * 1.2)); alb = mix(alb, grass, x.g * .9); alb = mix(alb, tree, x.b);
   // surveyed core
   vec3 yard = mix(mix(vec3(.16, .152, .142), vec3(.24, .23, .21), n1.r), mix(grass, tree, .5), smoothstep(.45, .7, n1.g + uSuburb.y * .35 - .12) * uSuburb.y); vec3 core = mix(yard, mix(grass * 1.1, tree, smoothstep(.45, .65, n1.g) * .6), smoothstep(.3, .7, m.g));
-  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); vec3 tar = vec3(.060, .061, .064) * (.8 + .4 * n2.r), line = vec3(0); float lines = 0., lampK = 0., lampP = 0., near = m.a * smoothstep(4200., 2600., dist);
+  float road = smoothstep(.34, .52, m.r), walk = smoothstep(.08, .3, m.r) * (1. - road); vec3 tar = vec3(.060, .061, .064) * (.8 + .4 * n2.r), line = vec3(0); float lines = 0., lampK = 0., lampP = 0., near = m.a * smoothstep(LANES, LANES * .62, dist);
   core = mix(core, vec3(.27, .26, .25), walk * .7);
   if (uLanes > 0. && near > 0.){           // lanes, kerbs and pavements, true to each street
     vec2 lu = (P - uCityBox.xy) / uCityBox.zw, sz = vec2(textureSize(uLaneTex, 0)); float g = floor(texelFetch(uLaneTex, ivec2(lu * sz), 0).g * 255. + .5), k = floor(g / 64.);
@@ -76,7 +81,7 @@ export class Terrain {
       vec3 n = normalize(vec3(S(-1,0) - S(1,0), e, S(0,-1) - S(0,1))); float c = (S(-1,0) + S(1,0) + S(0,-1) + S(0,1)) * .25 - S(0,0); o = vec4(n.x * .5 + .5, n.z * .5 + .5, saturate(c / 14. + .5), 1.); }`, { uSlot: { value: 0 } });
     this.pShadow = new Pass(HEIGHT + /* glsl */`uniform float uSlot; out vec4 o; void main(){ vec2 xz = (vec2(gl_FragCoord.x - uSlot * 1024., gl_FragCoord.y) / 1024. - .5) * WORLD + uReg[int(uSlot)].xy; float h = max(heightAt(xz), 0.) + 6.; vec3 s = uSunDir; float t = 25., v = 1.; vec2 d = s.xz; float sy = max(s.y, .004);
       for (int i = 0; i < 90; i++){ float y = h + sy * t; if (y > 2560.) break; float g = heightAt(xz + d * t); v = min(v, saturate(.5 + (y - g) / (t * .018 + 3.))); if (v <= 0.) break; t += max(22., (y - g) * .55 + t * .014); } o = vec4(v, 0, 0, 1); }`, { uSlot: { value: 0 } });
-    this.strip = 0;
+    this.strip = 0; this.strips = []; this.lit = ['', '']; this.soft = false;                 // soft: the strips of a new light are spread over the next frames
   }
   into(pass, target, x, y, w, h) { target.viewport.set(x, y, w, h); target.scissor.set(x, y, w, h); target.scissorTest = true; pass.render(this.r, target); }
 
@@ -87,9 +92,11 @@ export class Terrain {
     u.value = a; this.into(this.pCopy, this.heightRT, slot * HN, 0, HN, HN); u.value = b; this.into(this.pCopy, this.aux, slot * HN, 0, HN, HN); u.value = null; a.dispose(); b.dispose();
     this.pNormal.u.uSlot.value = slot; this.into(this.pNormal, this.normal, slot * HN, 0, HN, HN); if (!this.mesh) this.build(); this.relight();
   }
-  relight() { for (const s of [0, 1]) if (this.reg[s]) { this.pShadow.u.uSlot.value = s; this.into(this.pShadow, this.shadow, s * HN / 2, 0, HN / 2, HN / 2); } }
+  // Light on the relief, traced for the whole map: too much for one frame of a small graphics card. So it is done in strips, and not at all where the sun and the land are the same as last time.
+  relight() { const L = U.uSunDir.value; for (const s of [0, 1]) if (this.reg[s]) { const k = L.toArray().map(v => v.toFixed(5)).join() + this.reg[s].x + ',' + this.reg[s].z; if (this.lit[s] === k) continue; this.lit[s] = k; this.strips = this.strips.filter(q => q[0] !== s); for (let i = 0; i < 16; i++) this.strips.push([s, i]); } if (!this.soft) this.relit(99); }
+  relit(n) { while (n-- > 0 && this.strips.length) { const [s, i] = this.strips.shift(); this.pShadow.u.uSlot.value = s; this.into(this.pShadow, this.shadow, s * HN / 2, i * HN / 32, HN / 2, HN / 32); } }
   // The same work spread over 16 frames, for when the sun is moving.
-  relightStep() { const k = this.strip++ & 15, s = k >> 3, y = (k & 7) * HN / 16; if (this.reg[s]) { this.pShadow.u.uSlot.value = s; this.into(this.pShadow, this.shadow, s * HN / 2, y, HN / 2, HN / 16); } }
+  relightStep() { const k = this.strip++ & 15, s = k >> 3, y = (k & 7) * HN / 16; this.lit[s] = ''; if (this.reg[s]) { this.pShadow.u.uSlot.value = s; this.into(this.pShadow, this.shadow, s * HN / 2, y, HN / 2, HN / 16); } }
 
   height(x, z) {
     for (let s = 0; s < 2; s++) {
@@ -101,7 +108,7 @@ export class Terrain {
   ground(x, z) { return Math.max(0, this.height(x, z)); }
 
   build() {
-    const G = 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
+    const G = tier.lite ? 24 : 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) p.push(i, 0, j);
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const a = j * (G + 1) + i, b = a + 1, c = a + G + 1, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
     // Skirts: every patch hangs a curtain from its rim, so no pixel-wide gap opens between two levels of detail.
@@ -110,9 +117,9 @@ export class Terrain {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(900 * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.inst); this.geo = g;
     this.material = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) }, uMorph: { value: .8 } },
+      glslVersion: THREE.GLSL3, defines: defines(), uniforms: { ...U, uSuburb: { value: new THREE.Vector4(.5, .5, .5, .5) }, uMorph: { value: .8 } },
       vertexShader: COMMON + HEIGHT + /* glsl */`in vec4 aNode; uniform float uMorph; centroid out vec3 vW; centroid out vec2 vP; centroid out float vH;   // centroid: an edge pixel must not read past the ridge line
-        void main(){ float cell = aNode.z / 32.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * uMorph, aNode.w * .985, d);
+        void main(){ float cell = aNode.z / ${G}.; vec2 g = position.xz, xz = aNode.xy + g * cell; float d = length(vec3(xz.x - uCamPos.x, max(0., uCamPos.y - 2600.), xz.y - uCamPos.z)), k = smoothstep(aNode.w * uMorph, aNode.w * .985, d);
           xz -= fract(g * .5) * 2. * cell * k; float h = heightAt(xz); vP = xz; vH = h; vec2 e = xz - uCamPos.xz; vW = vec3(xz.x, h - dot(e, e) * EARTH_K - position.y * cell * 1.5, xz.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
       fragmentShader: COMMON + ATMO + HEIGHT + CITY + LIGHTS + CLOUD_SHADOW + BIOME + CITY_GROUND + /* glsl */`centroid in vec3 vW; centroid in vec2 vP; centroid in float vH; out vec4 o;
         void main(){
@@ -125,7 +132,11 @@ export class Terrain {
           float steep = 1. - smoothstep(.50, .70, ny + (n1.g - .5) * .18 + (n0.g - .5) * .16);
           N = normalize(N - vec3(dX, 0., dZ) * (1.1 + 1.6 * steep) * mix(.45, 1., nearF)); N = normalize(N + vec3(n2.r - .5, 0., n2.g - .5) * .5 * nearF);
           vec3 grass = mix(vec3(.052, .078, .020), vec3(.105, .108, .036), saturate(n0.g * 1.3 - .25)); grass = mix(grass, vec3(.150, .128, .060), smoothstep(.45, .8, n0.a) * .55 * (1. - ax.r));
+          #ifdef LITE                       // the one side a slope shows most, not a blend of three
+          vec2 fc = abs(N.y) > .62 ? vP : abs(N.x) > abs(N.z) ? vW.zy : vW.xy; vec4 ra = texture(uNoise2D, fc / 97.), rb = texture(uNoise2D, fc / 23.);
+          #else
           vec3 tw = pow(abs(N), vec3(4.)); tw /= tw.x + tw.y + tw.z; vec4 ra = texture(uNoise2D, vW.zy / 97.) * tw.x + texture(uNoise2D, vP / 97.) * tw.y + texture(uNoise2D, vW.xy / 97.) * tw.z, rb = texture(uNoise2D, vW.zy / 23.) * tw.x + texture(uNoise2D, vP / 23.) * tw.y + texture(uNoise2D, vW.xy / 23.) * tw.z;
+          #endif
           N = normalize(N + (vec3(ra.r, ra.g, rb.r) - .5) * steep * .9 + (vec3(rb.g, rb.b, rb.a) - .5) * steep * .7 * nearF);
           float strata = texture(uNoise2D, vec2(n0.r * .6, (vH + n0.g * 130.) / 260.)).g; vec3 rock = mix(vec3(.088, .078, .070), vec3(.215, .182, .150), saturate(strata * .9 + (nw.a - .5) * .5)); rock *= (.55 + .55 * ra.a) * (.7 + .6 * rb.b);
           vec3 soil = vec3(.150, .108, .070); vec3 alb = mix(grass, soil, smoothstep(.55, .9, ax.g + n1.g * .35 - .15) * .5); alb = mix(alb, rock, steep);
@@ -148,7 +159,7 @@ export class Terrain {
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.makeTrees();
   }
 
-  update(camera, leaf = 320, detail = 2.6) {
+  update(camera, leaf = 320, detail = 2.6) { if (this.strips.length) this.relit(4);
     const n = [], a = this.inst.array, c = camera.position, fr = (this.fr ||= new THREE.Frustum()), m = (this.mm ||= new THREE.Matrix4()), box = (this.box ||= new THREE.Box3()); fr.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let k = 0;
     const go = (x, z, s) => {
       const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s), far = (Math.hypot(dx, dz) + s) ** 2 * 7.86e-8; box.min.set(x, -210 - far, z); box.max.set(x + s, 2600, z + s); if (!fr.intersectsBox(box)) return;

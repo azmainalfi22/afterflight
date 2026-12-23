@@ -32,11 +32,11 @@ const FLAME = spec({ sheet: 0, f0: 10, f1: 40, play: .8, grow: .5, drag: 2.2, ri
 
 export class FX {
   constructor(engine) {
-    this.engine = engine; this.now = 0; this.dt = .016; const s = engine.fx, S = this.shared = makeShared(engine), T = this.sheets = sheetUniforms(); this.k = { low: .5, medium: .75, high: 1, ultra: 1.2 }[engine.quality] || 1; this.uFwd = { value: new THREE.Vector3(0, 0, -1) };
+    this.engine = engine; this.now = 0; this.dt = .016; const s = engine.fx, S = this.shared = makeShared(engine), T = this.sheets = sheetUniforms(); this.k = { lite: .35, low: .5, medium: .75, high: 1, ultra: 1.2 }[engine.quality] || 1; this.uFwd = { value: new THREE.Vector3(0, 0, -1) };
     this.puffs = new Puffs(S, T, s); this.spark = new Streaks(S, s, 3072, 40); this.shots = new Streaks(S, s, 640, 44); this.glows = new Glows(S, s, 1024); this.still = new Steady(S, s, 256); this.trails = new Trails(S, T, s); this.streams = new Streamers(S, T, s); this.lines = new Lines(S, s); this.shields = new Shields(S, s, this.uFwd); this.attached = new Attached(S, s, this.uFwd); this.trails.onPuff = (x, y, z, X, Y, Z, k) => this.wad(x, y, z, X, Y, Z, k); this.weather = new Weather(S, T, s); this.shards = new Shards(S, engine.scene); this.lamp = new Lights(S); this.beams = new Beams(S, s); this.cores = new Cores(S, s); this.edge = new Edge(S, engine); this.heat = new Heat(S, engine); this.fires = new Map(); this.charges = []; this.shapes = [];
     // Spread into any ShaderMaterial together with FX_LIGHTS to be lit by explosions and flares.
     this.lights = this.lamp.uniforms; this.prev = new THREE.Vector3(); this.first = true; this.camVel = S.uCamVel.value; this.wind = S.uWindV.value; this.bolts = []; this.flares = Array.from({ length: FLARES }, () => ({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false, born: 0, life: 0, size: 1, glow: 0, lamp: 0, trail: null, meteor: false })); this.fi = 0;
-    this.reduceFlash = false; this.flashes = [-9, -9, -9]; this.ready = loadSheets(engine.r, T, engine.quality === 'low' ? 2 : 1).then(() => this.warm());
+    this.reduceFlash = false; this.flashes = [-9, -9, -9]; this.ready = loadSheets(engine.r, T, engine.quality === 'low' || engine.q.lite ? 2 : 1).then(() => this.warm());
     // Everything that depends on the final camera or on where aircraft ended up is filled in right before drawing.
     const was = s.onBeforeRender; s.onBeforeRender = (r, sc, c, t) => { was?.call(s, r, sc, c, t); this.late(c); };
   }

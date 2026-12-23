@@ -1,24 +1,30 @@
 import * as THREE from 'three';
 import { ATMO, AERIAL } from './glsl.js';
-import { Pass, U, rt } from './gpu.js';
+import { Pass, U, rt, tier, defines } from './gpu.js';
 import { Atmosphere } from './atmosphere.js';
 import { Clouds } from './clouds.js';
 import { Ocean } from './ocean.js';
 import { Terrain } from './terrain.js';
 
+// px: the most pixels the world is drawn with. every: how many frames sky, air, sea and cloud shadows may go without a refresh.
 export const QUALITY = {
-  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, sea: 160 },
-  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, sea: 220 },
-  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, sea: 300 },
-  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, sea: 300 },
+  lite: { lite: true, scale: .8, px: .42e6, msaa: 0, cloud: .27, steps: 26, fft: 64, trees: 0, detail: 1.7, leaf: 640, shadow: 512, mb: 0, cityMap: 2048, cityShadow: 1024, cityDetail: 1500, cars: 1500, sea: 100, every: [8, 2, 2, 9] },
+  low: { scale: .75, msaa: 0, cloud: .34, steps: 40, fft: 128, trees: 0, detail: 1.7, shadow: 1024, mb: 0, cityMap: 2048, cityShadow: 2048, cityDetail: 2400, cars: 4000, sea: 160, px: 1.3e6, every: [4, 1, 2, 6] },
+  medium: { scale: 1, msaa: 2, cloud: .4, steps: 56, fft: 256, trees: 1, detail: 2.1, shadow: 2048, mb: 6, cityMap: 4096, cityShadow: 2048, cityDetail: 3600, cars: 9000, sea: 220, px: 2.1e6, every: [2, 1, 1, 3] },
+  high: { scale: 1, msaa: 4, cloud: .5, steps: 80, fft: 256, trees: 2, detail: 2.6, shadow: 2048, mb: 8, cityMap: 4096, cityShadow: 4096, cityDetail: 5200, cars: 16000, sea: 300, px: 3.8e6, every: [1, 1, 1, 3] },
+  ultra: { scale: 1.25, msaa: 4, cloud: .66, steps: 112, fft: 256, trees: 2, detail: 3.2, shadow: 4096, mb: 10, cityMap: 8192, cityShadow: 4096, cityDetail: 8000, cars: 24000, sea: 300, px: 8.3e6, every: [1, 1, 1, 3] },
 };
 
 // Light maps are stored with lossy compression, and lamps shine sixty times brighter than their texture: what is almost black there must be black.
 THREE.ShaderChunk.emissivemap_fragment = THREE.ShaderChunk.emissivemap_fragment.replace('totalEmissiveRadiance *= emissiveColor.rgb;', 'totalEmissiveRadiance *= emissiveColor.rgb * smoothstep(.008, .034, max(emissiveColor.r, max(emissiveColor.g, emissiveColor.b)));');
 const RAY = 'uniform vec3 uRay[4]; vec3 rayAt(vec2 u){ return mix(mix(uRay[0], uRay[1], u.x), mix(uRay[2], uRay[3], u.x), u.y); }\n';
 
+/** Lets the browser draw a frame. A hidden tab gets no frames, so it does not wait for one there. */
+export const breath = () => new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r); } }; requestAnimationFrame(go); setTimeout(go, 80); });
+
 export class Engine {
   constructor(canvas, quality = 'high') {
+    tier.lite = !!QUALITY[quality].lite;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     r.autoClear = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.fx = new THREE.Scene(); this.overlay = new THREE.Scene();
@@ -46,7 +52,13 @@ export class Engine {
           o = vec4(L, 1.); }` }));
     this.skyPass.frustumCulled = false; this.skyPass.renderOrder = 10; this.scene.add(this.skyPass);
 
-    this.pRays = new Pass(ATMO + /* glsl */`uniform sampler2D uDepth, uCloud; uniform vec2 uSun; uniform float uAsp; out vec4 o; void main(){ vec2 d = (uSun - vUv) / 40.; vec2 p = vUv + d * ign(gl_FragCoord.xy); float s = 0., w = 1.; for (int i = 0; i < 40; i++){ if (all(greaterThan(p, vec2(0.))) && all(lessThan(p, vec2(1.)))){ float v = step(1., texture(uDepth, p).r) * texture(uCloud, p).a; vec2 q = (p - uSun) * vec2(uAsp, 1.); s += v * w * exp(-dot(q, q) * 5.); } w *= .972; p += d; } o = vec4(s / 40., 0, 0, 1); }`, { uDepth: S.uDepth, uCloud: S.uCloud, uSun: { value: new THREE.Vector2() }, uAsp: { value: 1 } });
+    this.pRays = new Pass(ATMO + /* glsl */`uniform sampler2D uDepth, uCloud; uniform vec2 uSun; uniform float uAsp; out vec4 o;
+      #ifdef LITE
+      const int NR = 16; const float DK = .9315;
+      #else
+      const int NR = 40; const float DK = .972;
+      #endif
+      void main(){ vec2 d = (uSun - vUv) / float(NR); vec2 p = vUv + d * ign(gl_FragCoord.xy); float s = 0., w = 1.; for (int i = 0; i < NR; i++){ if (all(greaterThan(p, vec2(0.))) && all(lessThan(p, vec2(1.)))){ float v = step(1., texture(uDepth, p).r) * texture(uCloud, p).a; vec2 q = (p - uSun) * vec2(uAsp, 1.); s += v * w * exp(-dot(q, q) * 5.); } w *= DK; p += d; } o = vec4(s / float(NR), 0, 0, 1); }`, { uDepth: S.uDepth, uCloud: S.uCloud, uSun: { value: new THREE.Vector2() }, uAsp: { value: 1 } });
     this.pComp = new Pass(ATMO + AERIAL + RAY + /* glsl */`uniform sampler2D uScene, uDepth, uCloud, uCloudD, uRays; uniform vec2 uNF, uRes, uSun; uniform float uRayAmt, uRain, uMist; out vec4 o;
       void main(){ vec4 c = texture(uScene, vUv); float z = texture(uDepth, vUv).r; vec3 rv = rayAt(vUv); float k = length(rv) / length((uRay[0] + uRay[3]) * .5); float dist = z >= 1. ? 1e9 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)) * k; vec3 col = c.rgb;
         if (z < 1.){ vec4 a = aerial(vUv, dist * .001); col = col * a.a + a.rgb; }
@@ -56,9 +68,18 @@ export class Engine {
         vec3 sc = sunAtAlt(uCamPos.y); col += sc * texture(uRays, vUv).r * uRayAmt * .05;
         o = vec4(max(col, 0.), 1.); }`, { ...S, uScene: { value: null }, uRays: { value: null }, uSun: this.pRays.u.uSun, uRayAmt: { value: 0 }, uRain: { value: 0 }, uMist: { value: 0 } });
     this.pDown = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; uniform bool uFirst; out vec4 o; vec3 t(vec2 d){ return min(texture(uT, vUv + d * uPx).rgb, vec3(400.)); } float kw(vec3 c){ return uFirst ? 1. / (1. + max(c.r, max(c.g, c.b)) * .08) : 1.; }
+      #ifdef LITE
+      void main(){ vec3 q[4] = vec3[4](t(vec2(-.75, -.75)), t(vec2(.75, -.75)), t(vec2(-.75, .75)), t(vec2(.75, .75))), s = vec3(0); float w = 0.; for (int n = 0; n < 4; n++){ float z = kw(q[n]); s += q[n] * z; w += z; } o = vec4(s / w, 1.); }
+      #else
       void main(){ vec3 a = t(vec2(-1, -1)), b = t(vec2(1, -1)), c = t(vec2(-1, 1)), d = t(vec2(1, 1)), e = t(vec2(0)), f = t(vec2(-2, 0)), g = t(vec2(2, 0)), h = t(vec2(0, -2)), i = t(vec2(0, 2)); vec3 s = vec3(0); float w = 0.;
-        vec3 q[9] = vec3[9](a, b, c, d, e, f, g, h, i); float k[9] = float[9](.15, .15, .15, .15, .2, .05, .05, .05, .05); for (int n = 0; n < 9; n++){ float z = k[n] * kw(q[n]); s += q[n] * z; w += z; } o = vec4(s / w, 1.); }`, { uT: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: false } });
-    this.pUp = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o; void main(){ vec3 s = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(uT, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(s / 16., 1.); }`, { uT: { value: null }, uPx: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
+        vec3 q[9] = vec3[9](a, b, c, d, e, f, g, h, i); float k[9] = float[9](.15, .15, .15, .15, .2, .05, .05, .05, .05); for (int n = 0; n < 9; n++){ float z = k[n] * kw(q[n]); s += q[n] * z; w += z; } o = vec4(s / w, 1.); }
+      #endif`, { uT: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: false } });
+    this.pUp = new Pass(/* glsl */`uniform sampler2D uT; uniform vec2 uPx; out vec4 o;
+      #ifdef LITE
+      void main(){ vec3 s = vec3(0); for (int i = 0; i < 4; i++) s += texture(uT, vUv + (vec2(i & 1, i >> 1) - .5) * 1.2 * uPx).rgb; o = vec4(s / 4., 1.); }
+      #else
+      void main(){ vec3 s = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(uT, vUv + vec2(x, y) * uPx).rgb * float((2 - abs(x)) * (2 - abs(y))); o = vec4(s / 16., 1.); }
+      #endif`, { uT: { value: null }, uPx: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.pLum = new Pass(/* glsl */`uniform sampler2D uT, uPrev; uniform float uK; out vec4 o; void main(){ float s = 0., w = 0.; for (int y = 0; y < 10; y++) for (int x = 0; x < 16; x++){ vec2 u = (vec2(x, y) + .5) / vec2(16, 10); float k = 1.2 - length(u - .5); s += log(max(1e-4, dot(texture(uT, u).rgb, vec3(.21, .72, .07)))) * k; w += k; } float l = exp(s / w), p = texelFetch(uPrev, ivec2(0), 0).r; /* in stops, as an eye does it, and never led far by one bright frame */ o = vec4(uK >= 1. || !(p > 0.) ? l : p * pow(clamp(l / p, .1, 10.), uK), 0, 0, 1); }`, { uT: { value: null }, uPrev: { value: null }, uK: { value: 1 } });
     this.lum = [rt(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), rt(1, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })];
     this.pFinal = new Pass(RAY + /* glsl */`uniform sampler2D uT, uBloom, uLum, uDepth, uDirt, uHeat; uniform float uHeatK; uniform vec2 uNF, uRes, uSun; uniform vec4 uLook, uFxP; uniform vec3 uTint, uLift, uHurt; uniform mat4 uPrevVP; uniform float uBloomK, uMB, uSunV, uRainK, uAttach; uniform vec2 uEV; out vec4 o;
@@ -83,10 +104,28 @@ export class Engine {
     this.resize(innerWidth, innerHeight, devicePixelRatio || 1);
   }
 
+  // The cockpit hides up to half of the picture. Its outline goes into the depth buffer first, as near as can be, and nothing behind it is ever worked out.
+  mask() {
+    const o = this.overlay, n = this.near, M = this.maskMat ||= new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = -gl_Position.w; }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.); }', colorWrite: false });
+    for (const c of o.children) if (!c.isLight && !c.userData.masked) { c.userData.masked = true; c.traverse(m => { if (m.isMesh && ![m.material].flat().some(x => x.transparent || x.alphaTest > 0)) m.layers.enable(3); }); }
+    n.layers.set(3); o.overrideMaterial = M; this.r.render(o, n); o.overrideMaterial = null; n.layers.set(0);
+  }
+
   bake() { this.clouds.bake(); }
+  // For the loading screen. Graphics drivers take seconds over these shaders, so they get them early and all at once, and work in their own threads while the page stays alive.
+  async bakeSoft() { const it = this.clouds.slices(), S = new THREE.Scene(); S.add(...it.next().value.map(p => p.mesh)); await this.r.compileAsync(S, this.camera); S.clear(); let n = 0; for (const _ of it) if (++n % 6 === 0) await this.idle(); }
+  // Waits until the graphics card has done all it was given, without holding the page still. Asking it anything earlier would.
+  async idle() { const gl = this.r.getContext(), s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return breath(); gl.flush(); for (let i = 0; i < 1500; i++) { await breath(); const k = gl.clientWaitSync(s, 0, 0); if (k !== gl.TIMEOUT_EXPIRED) break; } gl.deleteSync(s); }
+  // Every shader of the world, the effects and the cockpit. Whatever is ready already costs nothing.
+  async build(models = []) {
+    const r = this.r, S = new THREE.Scene(); for (const o of [this, this.atmo, this.clouds, this.ocean, this.terrain]) for (const p of Object.values(o)) for (const q of [p].flat()) if (q instanceof Pass) S.add(q.mesh);
+    await Promise.all([r.compileAsync(S, this.camera), r.compileAsync(this.scene, this.camera), r.compileAsync(this.fx, this.camera), r.compileAsync(this.overlay, this.near), ...models.map(m => r.compileAsync(m, this.camera, this.scene))]); S.clear(); await this.idle();
+  }
+  // Textures reach the graphics card before they are first seen, a few at a time.
+  async upload(list) { let n = 0; for (const x of list) { this.r.initTexture(x); if (++n % 3 === 0) await this.idle(); } }
 
   resize(w, h, dpr) {
-    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, (this.quality === 'ultra' ? 8.3e6 : this.quality === 'high' ? 3.8e6 : 2.1e6) / (w * h * px * px)));
+    this.css = [w, h, dpr]; const px = Math.min(dpr, 2) * this.q.scale, cap = Math.sqrt(Math.min(1, this.q.px / (w * h * px * px)));
     this.r.setPixelRatio(1); this.r.setSize(Math.round(w * px * cap), Math.round(h * px * cap), false); this.full = [Math.round(w * px * cap), Math.round(h * px * cap)]; this.camera.aspect = this.near.aspect = w / h; this.alloc();
   }
   alloc() {
@@ -97,7 +136,19 @@ export class Engine {
     this.clouds.resize(Math.max(32, Math.round(W * this.q.cloud)), Math.max(32, Math.round(H * this.q.cloud))); this.shared.uRes.value.set(W, H); this.shared.uDepth.value = depthTexture;
   }
   dispose() { for (const t of [this.sceneRT, this.compRT, this.ldr, this.raysRT, ...(this.bloom || [])]) if (t) { t.depthTexture?.dispose(); t.dispose(); } }
-  setQuality(k) { this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.city?.setShadow(this.q.cityShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = 1; this.resize(...this.css); }
+  // Everything whose shader has a lighter version, as [material, the mesh it is on, drawn alone or in the scene].
+  *liteable() {
+    for (const o of [this, this.ocean, this.terrain]) for (const q of Object.values(o)) if (q instanceof Pass && q.material.fragmentShader.includes('def LITE')) yield [q.material, q.mesh, true];
+    const seen = new Set(), L = []; this.scene.traverse(o => { const m = o.material; if (m?.isShaderMaterial && !seen.has(m) && (m.fragmentShader + m.vertexShader).includes('def LITE')) { seen.add(m); L.push([m, o, false]); } }); yield* L;
+  }
+  // Builds the shaders of another level in the background, while the game goes on with the old ones. setQuality() then takes a single frame.
+  async prepare(k) {
+    const q = QUALITY[k], was = tier.lite, A = new THREE.Scene(), B = new THREE.Scene(), twins = []; tier.lite = !!q.lite; this.clouds.next = this.clouds.march(q.steps); if (tier.lite !== was) for (const [m, o, alone] of this.liteable()) { const t = new THREE.ShaderMaterial({ glslVersion: m.glslVersion, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {}, defines: defines(), side: m.side, transparent: m.transparent, blending: m.blending, depthTest: m.depthTest, depthWrite: m.depthWrite }); t.uniforms = m.uniforms; twins.push(t); (alone ? A : B).add(new THREE.Mesh(o.geometry, t)); } tier.lite = was;
+    A.add(this.clouds.next.mesh); await Promise.all([this.r.compileAsync(A, this.camera), this.r.compileAsync(B, this.camera, this.scene)]); A.clear(); B.clear(); setTimeout(() => twins.forEach(t => t.dispose()), 4000);
+  }
+  setQuality(k) {
+    const lite = !!QUALITY[k].lite; if (lite !== tier.lite) { tier.lite = lite; for (const [m] of this.liteable()) { m.defines = defines(); m.needsUpdate = true; } }
+    this.quality = k; this.q = { ...QUALITY[k] }; this.clouds.make(this.q.steps); this.terrain.setTrees(this.q.trees); this.sun.shadow.mapSize.setScalar(this.q.shadow); this.city?.setShadow(this.q.cityShadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.dyn = 1; this.resize(...this.css); }
   setScale(d) { d = Math.round(d * 20) / 20; if (Math.abs(d - this.dyn) < .04) return; this.dyn = d; this.alloc(); }
 
   // One call sets the whole mood: light, air, cloud, sea.
@@ -107,7 +158,7 @@ export class Engine {
     U.uSnow.value = w.snow; U.uWet.value = w.wet; U.uNight.value = w.night; U.uCityGlow.value.w = w.glow; this.pComp.u.uMist.value = w.mist; this.rain = w.rain; this.wind = w.wind; this.ocean.material.uniforms.uFoam.value = w.foam; this.shared.uStars.value = w.stars;
     L.exposure = k.exposure; L.contrast = k.contrast; L.sat = k.sat; L.rays = k.rays; L.bloom = k.bloom; L.vignette = k.vignette; L.tint.fromArray(k.tint); L.lift.fromArray(k.lift); L.ev = k.ev;
     if (cut || Math.abs(this.seaNow - w.sea) > 1.4) { this.seaNow = w.sea; this.ocean.setWind(w.sea, Math.atan2(w.wind[1], w.wind[0])); }
-    this.atmo.bake(); if (cut) { this.terrain.relight(); this.clouds.reset = true; this.lumReset = true; this.envDirty = true; } else { this.terrain.relightStep(); if ((this.frame & 31) === 0) this.envDirty = true; }
+    this.atmo.bake(); if (cut) { this.atmo.stale = true; this.terrain.relight(); this.clouds.reset = true; this.lumReset = true; this.envDirty = true; } else { this.terrain.relightStep(); if ((this.frame & 31) === 0) this.envDirty = true; }
   }
   updateEnv() {
     this.envScene ||= (() => { const s = new THREE.Scene(), m = this.skyPass.material.clone(); m.uniforms = { ...U, ...this.shared, uDisc: { value: 0 } }; m.vertexShader = 'out vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position * 40., 1.); }';
@@ -122,23 +173,39 @@ export class Engine {
     const a = (this.trauma * this.trauma + .05 * (this.rumble || 0)) * k; if (a < 1e-4) return; const t = now * 9, s = Math.sin, e = (this.eul ||= new THREE.Euler()); e.set(.024 * a * (s(t * 2.3) + .6 * s(t * 5.1 + 1)), .019 * a * (s(t * 1.9 + 2) + .6 * s(t * 4.7)), .034 * a * (s(t * 1.3 + 4) + .4 * s(t * 3.9)));
     c.quaternion.multiply((this.eq ||= new THREE.Quaternion()).setFromEuler(e));
   }
-  render(dt, focus) {
+  render(dt, focus) { for (const _ of this.picture(dt, focus)); }
+  // The first picture of a new place, drawn in small portions with time to breathe in between. A graphics card finishes its shaders only when it first draws with them, and one picture has eighty.
+  async debut(dt, focus, say = () => {}) { let n = 0, all = 10; for (const o of [this.scene, this.fx, this.overlay]) { const M = new Set(); o.traverseVisible(m => m.material && M.add([m.material].flat()[0])); all += Math.ceil(M.size / 3); } for (const _ of this.picture(dt, focus, true)) { await this.idle(); say(Math.min(1, ++n / all)); } await this.idle(); }
+  // Draws a few materials at a time into a corner of the picture, all others hidden.
+  *parts(scene, cam, target) {
+    const all = [], first = [], seen = new Set(); scene.traverseVisible(o => { if (!o.material) return; all.push([o, o.layers.mask]); const m = [o.material].flat()[0]; if (!seen.has(m) && o.layers.mask & 1) { seen.add(m); first.push(all.length - 1); } o.layers.mask = 0; });
+    const s = this.r.shadowMap, auto = s.autoUpdate; s.autoUpdate = s.needsUpdate = false; target.viewport.set(0, 0, 16, 9);
+    try { for (let i = 0; i < first.length; i += 3) { const now = first.slice(i, i + 3).map(k => all[k]); for (const [o, k] of now) o.layers.mask = k; this.r.setRenderTarget(target); this.r.render(scene, cam); for (const [o] of now) o.layers.mask = 0; yield; } } finally { for (const [o, k] of all) o.layers.mask = k; s.autoUpdate = auto; target.viewport.set(0, 0, target.width, target.height); }
+  }
+  // One picture, stage by stage.
+  *picture(dt, focus, gently = false) {
     const r = this.r, c = this.camera, S = this.shared, level = (this.level ||= new THREE.Quaternion()).copy(c.quaternion); this.jolt(c); c.updateMatrixWorld(); c.updateProjectionMatrix(); const far = 180000 * Math.max(1, c.position.y / 6500); if (Math.abs(far - c.far) > 2000) { c.far = far; c.updateProjectionMatrix(); } U.uCamPos.value.copy(c.position); S.uNF.value.set(c.near, c.far);
     for (let i = 0; i < 4; i++) this.rays[i].set(i & 1 ? 1 : -1, i > 1 ? 1 : -1, .5).unproject(c).sub(c.position); { const f = this.rays[0].clone().add(this.rays[3]).multiplyScalar(.5).length(); this.rays.forEach(v => v.divideScalar(f)); }
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.frame === 0) this.prevVP.copy(this.vp);
     const w = this.clouds.u.uWind.value; w.x += this.wind[0] * dt; w.y += this.wind[1] * dt;
-    this.atmo.update(c); if (this.envDirty || Math.abs(this.envAlt - c.position.y) > 1800) this.updateEnv();
-    if (c.position.y < 16000) this.ocean.update(); if (this.frame % 3 === 0) this.clouds.shadowPass(); this.terrain.update(c, 320, this.q.detail);
+    const [nSky, nAir, nSea, nShade] = this.q.every, F = this.frame; this.atmo.update(c, F % nSky === 0, F % nAir === 0); if (this.envDirty || Math.abs(this.envAlt - c.position.y) > 1800) this.updateEnv(); yield;
+    if (c.position.y < 16000 && F % nSea === 0) this.ocean.update(); if (F % nShade === 0 || this.shadeAt?.distanceToSquared(c.position) > 9e6) { this.clouds.shadowPass(); (this.shadeAt ||= new THREE.Vector3()).copy(c.position); } this.terrain.update(c, this.q.leaf || 320, this.q.detail);
     this.atmo.sunColor(c.position.y, U.uSunDir.value.y, this.sun.color); this.sun.intensity = U.uSunE.value * (this.sunShade ?? 1); if (U.uSunDir.value.y < -.02) { this.sun.color.setRGB(.55, .7, 1); this.sun.intensity = .05; } const f = focus || c.position; this.sun.target.position.copy(f); this.sun.position.copy(f).addScaledVector(U.uSunDir.value, 60); this.sun.target.updateMatrixWorld();
-    r.setRenderTarget(this.sceneRT); r.clear(true, true, false); r.render(this.scene, c);
-    this.clouds.render(c, S.uDepth.value, this.W, this.H, this.prevVP); S.uCloud.value = this.clouds.color; S.uCloudD.value = this.clouds.depth;
-    const sp = U.uSunDir.value.clone().multiplyScalar(1e5).add(c.position).project(c), vis = sp.z < 1 && U.uSunDir.value.dot(c.getWorldDirection(new THREE.Vector3())) > 0; const su = this.pRays.u.uSun.value.set(sp.x * .5 + .5, sp.y * .5 + .5); this.pRays.u.uAsp.value = c.aspect; const edge = vis ? THREE.MathUtils.smoothstep(1.5 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, .6) : 0; this.pRays.render(r, this.raysRT);
-    const k = this.pComp.u; k.uScene.value = this.sceneRT.texture; k.uRays.value = this.raysRT.texture; k.uRayAmt.value = this.look.rays * edge; this.pComp.render(r, this.compRT);
-    r.setRenderTarget(this.compRT); r.render(this.fx, c);
-    if (this.overlay.visible && this.overlay.children.length > 2) { this.near.fov = c.fov; this.near.updateProjectionMatrix(); this.near.position.set(0, 0, 0); this.near.quaternion.copy(c.quaternion); this.sunIn.color.copy(this.sun.color); this.sunIn.intensity = this.sun.intensity; this.sunIn.position.copy(U.uSunDir.value).multiplyScalar(6); this.near.updateMatrixWorld(); r.clearDepth(); r.render(this.overlay, this.near); }
+    const pit = this.overlay.visible && this.overlay.children.some(o => o.visible && !o.isLight && o !== this.sunIn.target); if (pit) { this.near.fov = c.fov; this.near.updateProjectionMatrix(); this.near.position.set(0, 0, 0); this.near.quaternion.copy(c.quaternion); this.near.updateMatrixWorld(); }
+    yield; if (gently) yield* this.parts(this.scene, c, this.sceneRT);
+    r.setRenderTarget(this.sceneRT); r.clear(true, true, false); if (pit) this.mask();
+    const turns = this.q.every[1] > 1, sm = r.shadowMap; sm.autoUpdate = !turns; if (turns) sm.needsUpdate = F < 4 || F % 2 === 0; r.render(this.scene, c); if (turns) sm.needsUpdate = F < 4 || F % 2 === 1;   // the two shadow maps take turns on a small card
+    yield;
+    this.clouds.render(c, S.uDepth.value, this.W, this.H, this.prevVP); S.uCloud.value = this.clouds.color; S.uCloudD.value = this.clouds.depth; yield;
+    const sp = U.uSunDir.value.clone().multiplyScalar(1e5).add(c.position).project(c), vis = sp.z < 1 && U.uSunDir.value.dot(c.getWorldDirection(new THREE.Vector3())) > 0; const su = this.pRays.u.uSun.value.set(sp.x * .5 + .5, sp.y * .5 + .5); this.pRays.u.uAsp.value = c.aspect; const edge = vis ? THREE.MathUtils.smoothstep(1.5 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, .6) : 0; if (edge > 0) this.pRays.render(r, this.raysRT);
+    const k = this.pComp.u; k.uScene.value = this.sceneRT.texture; k.uRays.value = this.raysRT.texture; k.uRayAmt.value = this.look.rays * edge; this.pComp.render(r, this.compRT); yield; if (gently) yield* this.parts(this.fx, c, this.compRT);
+    r.setRenderTarget(this.compRT); r.render(this.fx, c); yield;
+    if (pit) { this.sunIn.color.copy(this.sun.color); this.sunIn.intensity = this.sun.intensity; this.sunIn.position.copy(U.uSunDir.value).multiplyScalar(6); if (gently) yield* this.parts(this.overlay, this.near, this.compRT); r.setRenderTarget(this.compRT); r.clearDepth(); r.render(this.overlay, this.near); }
+    yield;
     let src = this.compRT; for (let i = 0; i < 6; i++) { const d = this.pDown.u; d.uT.value = src.texture; d.uPx.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i === 0; this.pDown.render(r, this.bloom[i]); src = this.bloom[i]; }
     const L = this.pLum.u, a = this.lum[this.frame & 1], b = this.lum[(this.frame + 1) & 1]; L.uT.value = this.bloom[4].texture; L.uPrev.value = a.texture; L.uK.value = this.lumReset ? 1 : 1 - Math.exp(-dt * 1.4); this.lumReset = false; this.pLum.render(r, b);
     for (let i = 5; i > 0; i--) { this.pUp.u.uT.value = this.bloom[i].texture; this.pUp.u.uPx.value.set(1 / this.bloom[i].width, 1 / this.bloom[i].height); this.pUp.render(r, this.bloom[i - 1]); }
+    yield;
     const p = this.pFinal.u, l = this.look; p.uT.value = this.compRT.texture; p.uBloom.value = this.bloom[0].texture; p.uLum.value = b.texture; p.uLook.value.set(l.exposure, l.contrast, l.sat, l.vignette); p.uTint.value.copy(l.tint); p.uLift.value.copy(l.lift); p.uBloomK.value = l.bloom / 3; p.uEV.value.fromArray(l.ev || [.02, 60]); p.uPrevVP.value.copy(this.prevVP); p.uMB.value = this.noBlur ? 0 : this.q.mb; p.uFxP.value.w = Math.min(1, dt > 0 ? .011 / dt : 0); p.uSunV.value = edge; p.uRainK.value = this.rain;
     this.pFinal.render(r, this.ldr); this.pFxaa.u.uT.value = this.ldr.texture; this.pFxaa.u.uPx.value.set(1 / this.W, 1 / this.H); this.pFxaa.render(r, null);
     this.prevVP.copy(this.vp); this.frame++; r.info.reset(); c.quaternion.copy(level);

@@ -8,14 +8,15 @@ export const REGIONS = { spine: { x: 0, z: 0 }, sydney: { x: -44000, z: 0, city:
 
 export class World {
   constructor(engine) {
-    this.e = engine; this.t = engine.terrain; this.city = new City(engine); engine.city = this.city; this.regions = REGIONS; this.slot = [null, null]; this.ready = new Map(); this.marks = null; this.collide = [];
-    this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); this.wait = new Map(); this.n = 0; this.w.onmessage = ({ data }) => { const p = this.wait.get(data.id); this.wait.delete(data.id); data.error ? p[1](new Error(data.error)) : p[0](data); };
+    this.e = engine; this.t = engine.terrain; this.city = new City(engine); engine.city = this.city; this.regions = REGIONS; this.slot = [null, null]; this.ready = new Map(); this.marks = null; this.collide = []; this.tells = new Map();
+    this.w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); this.wait = new Map(); this.n = 0; this.w.onmessage = ({ data }) => { const p = this.wait.get(data.id); if (data.step) return p[2](data.step); this.wait.delete(data.id); data.error ? p[1](new Error(data.error)) : p[0](data); };
     this.w.onerror = (e) => { for (const p of this.wait.values()) p[1](new Error('World worker: ' + (e.message || 'failed to start'))); this.wait.clear(); };
   }
-  fetch(name) {
-    if (this.ready.has(name)) return this.ready.get(name); const g = REGIONS[name];
-    const p = (async () => { let marks = null; if (g.city) try { marks = await (await import('./landmarks.js')).loadLandmarks(name); } catch (e) { console.info('No landmarks for', name, e.message); }
-      const d = await new Promise((a, b) => { const id = ++this.n; this.wait.set(id, [a, b]); this.w.postMessage({ id, base: BASE, name, city: !!g.city, mapSize: this.e.q.cityMap || 4096, cars: this.e.q.cars || 16000, bridges: marks?.userData.bridges || [] }); }); d.marks = marks; return d; })();
+  // One download per region, however many wait for it. tell(0..1): the share that is here, by weight.
+  fetch(name, tell) {
+    if (tell) this.tells.set(name, tell); if (this.ready.has(name)) return this.ready.get(name); const g = REGIONS[name], say = k => this.tells.get(name)?.(k), own = g.city ? .3 : 0;
+    const p = (async () => { let marks = null; if (g.city) try { marks = await (await import('./landmarks.js')).loadLandmarks(name, (got, of) => say(own * Math.min(1, got / (of || 1.2e6)))); } catch (e) { console.info('No landmarks for', name, e.message); }
+      const d = await new Promise((a, b) => { const id = ++this.n; this.wait.set(id, [a, b, k => say(own + (1 - own) * k)]); this.w.postMessage({ id, base: BASE, name, city: !!g.city, mapSize: this.e.q.cityMap || 4096, cars: this.e.q.cars || 16000, bridges: marks?.userData.bridges || [] }); }); d.marks = marks; say(1); return d; })().finally(() => this.tells.delete(name));
     this.ready.set(name, p); p.catch(() => this.ready.delete(name)); return p;
   }
   // Put a region into one of the two resident slots.
@@ -26,7 +27,10 @@ export class World {
     d.H = null; d.chunks = null; this.regionMeta = this.regionMeta || {}; if (g.city) this.regionMeta[name] = d.meta;
   }
   // Start somewhere, with everything loaded. The Spine always stays resident.
-  async begin(name) { this.pending = null; if (this.slot[1] !== 'spine') await this.place_('spine', 1); if (name !== 'spine' && this.slot[0] !== name) await this.place_(name, 0); this.city.admit(1e9); }
+  async begin(name, onProgress = () => {}) {
+    this.pending = null; const P = [this.slot[1] === 'spine' ? 1 : 0, name === 'spine' || this.slot[0] === name ? 1 : 0], tell = i => k => { P[i] = Math.max(P[i], k); onProgress(name === 'spine' ? P[0] : P[0] * .35 + P[1] * .65); }; if (!P[0]) this.fetch('spine', tell(0)).catch(() => {}); if (!P[1]) this.fetch(name, tell(1)).catch(() => {});     // both at once: the line is the slow part
+    if (this.slot[1] !== 'spine') await this.place_('spine', 1); if (name !== 'spine' && this.slot[0] !== name) await this.place_(name, 0); this.city.admit(1e9);
+  }
   // Head for another city: it is unpacked in the background and swapped in once the old one is out of sight.
   travel(from, to) { if (to === 'spine' || this.slot[0] === to) return; this.pending = { to, got: false }; const p = this.pending; this.fetch(to).then(() => { p.got = true; }); }
   update(dt) {

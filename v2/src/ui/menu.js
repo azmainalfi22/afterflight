@@ -43,7 +43,7 @@ const SETTINGS = {
   ],
   Keys: 'keys',
   Picture: [
-    ['quality', 'Detail', 'choice', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Auto picks a level for this machine and lowers it when frames get slow.'], ['hud', 'HUD colour', 'choice', [['green', 'Green'], ['amber', 'Amber'], ['blue', 'Blue'], ['white', 'White']]], ['units', 'Units', 'choice', [['aviation', 'Knots and feet'], ['metric', 'Km/h and metres']]], ['shake', 'Camera shake', 'range', 0, 1, .05, v => v ? Math.round(v * 100) + '%' : 'off'], ['reduceFlash', 'Flashes', 'choice', [[false, 'Full'], [true, 'Softer']]], ['reducedMotion', 'Motion in menus and blur', 'choice', [[false, 'Full'], [true, 'Reduced']]],
+    ['quality', 'Detail', 'choice', [['auto', 'Auto'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Auto times your device and keeps the picture smooth. Lightest is for phones and older laptops.'], ['hud', 'HUD colour', 'choice', [['green', 'Green'], ['amber', 'Amber'], ['blue', 'Blue'], ['white', 'White']]], ['units', 'Units', 'choice', [['aviation', 'Knots and feet'], ['metric', 'Km/h and metres']]], ['shake', 'Camera shake', 'range', 0, 1, .05, v => v ? Math.round(v * 100) + '%' : 'off'], ['reduceFlash', 'Flashes', 'choice', [[false, 'Full'], [true, 'Softer']]], ['reducedMotion', 'Motion in menus and blur', 'choice', [[false, 'Full'], [true, 'Reduced']]],
   ],
   Sound: [['master', 'Volume', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['music', 'Music', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['captions', 'Radio captions', 'choice', [[true, 'On'], [false, 'Off']]]],
 };
@@ -51,7 +51,8 @@ const SETTINGS = {
 export class Menu {
   constructor({ root = document.getElementById('ui'), input = null, sound = null } = {}) {
     this.root = root; this.input = input; this.sound = sound; this.fns = {}; this.open = null; this.data = {}; this.stack = []; this.level = Math.min(store.progress.unlocked, MISSIONS.length - 1); this.tab = 'Flying'; this.photo = { fov: 60, hours: 0, hud: false };
-    root.innerHTML = '<div class="page"></div><p class="toast" role="status"></p>'; this.page = root.firstChild; this.note = root.lastChild; this.charts = null;
+    // index.html shows the loading page before any script runs. It is taken over as it stands, so the needle never jumps.
+    const early = root.querySelector('.p-loading'); this.page = early || document.createElement('div'); this.note = document.createElement('p'); this.note.className = 'toast'; this.note.setAttribute('role', 'status'); if (!early) this.page.className = 'page'; root.replaceChildren(this.page, this.note); if (early) { this.open = 'loading'; root.classList.add('on'); } this.charts = null;
     root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) this.act(b.dataset.act, b.dataset, b); }); root.addEventListener('input', e => this.changed(e.target));
     root.addEventListener('pointerover', e => { const b = e.target.closest('.row, .go, .alt, .tab'); if (b && b !== this.over && e.pointerType === 'mouse') this.beep('ui', .35); this.over = b; }); root.addEventListener('focusin', e => this.lit(e.target)); root.addEventListener('pointerover', e => this.lit(e.target));
     addEventListener('keydown', e => this.key(e)); const first = () => { for (const n of ['pointerdown', 'keydown']) removeEventListener(n, first, true); this.sound?.start?.(); this.emit('gesture'); }; for (const n of ['pointerdown', 'keydown']) addEventListener(n, first, true);
@@ -66,9 +67,11 @@ export class Menu {
   show(name, data = {}) {
     if (name === 'loading' && this.open === 'loading') { this.data = data; return this.progress(); } const from = this.open;
     if (name === 'settings' || name === 'credits') { if (from && from !== name) this.stack.push([from, this.data]); } else this.stack.length = 0; if (data.level !== undefined) this.level = data.level;
-    this.open = name; this.data = data; if (name === 'photo') this.photo = { fov: data.fov || 60, hours: data.hours || 0, hud: false }; this.root.classList.add('on'); this.render(true);
+    if (from === 'loading') this.lift(); this.open = name; this.data = data; if (name === 'photo') this.photo = { fov: data.fov || 60, hours: data.hours || 0, hud: false }; this.root.classList.add('on'); this.render(true);
   }
-  hide() { this.open = null; this.stack.length = 0; this.root.classList.remove('on'); this.page.className = 'page'; this.page.innerHTML = ''; this.stopGlobe(); }
+  // The loading page fades off whatever is behind it.
+  lift() { const s = this.page.querySelector('.load'); if (!s) return; const v = document.createElement('div'); v.className = 'page veil'; v.setAttribute('aria-hidden', 'true'); s.removeAttribute('aria-labelledby'); s.querySelectorAll('[id],[role]').forEach(e => { e.removeAttribute('id'); e.removeAttribute('role'); }); v.append(s); this.root.append(v); setTimeout(() => v.remove(), 500); }
+  hide() { if (this.open === 'loading') this.lift(); this.open = null; this.stack.length = 0; this.root.classList.remove('on'); this.page.className = 'page'; this.page.innerHTML = ''; this.stopGlobe(); }
   render(fresh = false) {
     this.stopGlobe(); const n = this.open, f = this['p_' + n]; if (!f) return; const keep = !fresh && document.activeElement?.dataset?.act + (document.activeElement?.dataset?.v || ''); this.page.className = 'page p-' + n; this.page.innerHTML = f.call(this, this.data); this['a_' + n]?.(fresh); if (fresh) this.page.classList.add('in');
     for (const b of this.page.querySelectorAll('.body, .card')) { const f = () => b.classList.toggle('more', b.scrollHeight - b.scrollTop - b.clientHeight > 6); b.addEventListener('scroll', f, { passive: true }); f(); }                       // a soft edge where there is more to read
@@ -114,10 +117,11 @@ export class Menu {
   }
 
   // --- pages -------------------------------------------------------------------------------------------------------------------
+  // The same markup stands in index.html, where it shows before this file is here. tools/page.mjs check compares the two.
   p_loading() { let t = ''; for (let i = 0; i <= 20; i++) { const a = (-130 + i * 13) * Math.PI / 180, r = i % 2 ? 84 : 78; t += `M${(Math.sin(a) * 90).toFixed(1)} ${(-Math.cos(a) * 90).toFixed(1)}L${(Math.sin(a) * r).toFixed(1)} ${(-Math.cos(a) * r).toFixed(1)}`; } let n = ''; for (let i = 0; i <= 10; i += 2) { const a = (-130 + i * 26) * Math.PI / 180; n += `<text x="${(Math.sin(a) * 62).toFixed(1)}" y="${(-Math.cos(a) * 62 + 5).toFixed(1)}">${i * 10}</text>`; }
-    return `<section class="load" aria-labelledby="h"><svg class="gauge" viewBox="-110 -110 220 220" aria-hidden="true"><circle r="104" class="rim"/><circle r="97" class="face"/><path d="${t}" class="ticks"/>${n}<g class="needle"><path d="M-3.5 18L-1.5-84h3L3.5 18z"/></g><circle r="9" class="hub"/></svg><div><h1 id="h">Starting the engine</h1><p class="what" role="status"></p></div></section>`; }
+    return `<section class="load" aria-labelledby="h"><svg class="gauge" viewBox="-110 -110 220 220" aria-hidden="true"><circle r="104" class="rim"/><circle r="97" class="face"/><path d="${t}" class="ticks"/>${n}<g class="needle"><path d="M-3.5 18L-1.5-84h3L3.5 18z"/></g><circle r="9" class="hub"/><g class="spin"><path d="M-22-101.6A104 104 0 0 1 22-101.6"/></g><text class="pct" y="62">0%</text></svg><div><h1 id="h">Starting the engine</h1><p class="what" role="status"></p><p class="wait">The first start takes the longest. After that the game stays on this device.</p></div></section>`; }
   a_loading() { this.progress(); }
-  progress() { const p = Math.max(0, Math.min(1, this.data.progress || 0)), n = this.page.querySelector('.needle'); if (!n) return; n.style.transform = `rotate(${-130 + p * 260}deg)`; const w = this.page.querySelector('.what'), t = this.data.text || ''; if (w.textContent !== t) w.textContent = t; }
+  progress() { const p = Math.max(0, Math.min(1, this.data.progress || 0)), n = this.page.querySelector('.needle'); if (!n) return; n.style.transform = `rotate(${-130 + p * 260}deg)`; const put = (q, t) => { const w = this.page.querySelector(q); if (w.textContent !== t) w.textContent = t; }; put('h1', this.data.title || 'Starting the engine'); if (this.data.title && this.data.title !== 'Starting the engine') put('.wait', ''); put('.what', this.data.text || ''); put('.pct', Math.round(p * 100) + '%'); }
   p_error(d) { return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h">${esc(d.title || 'The world could not be loaded')}</h1><p>${esc(d.text || 'Check your connection, then load the page again.')}</p><div class="acts"><button type="button" class="go" data-act="reload" data-first>Load again</button></div>`, 'alarm')}</section>`; }
 
   p_title() {

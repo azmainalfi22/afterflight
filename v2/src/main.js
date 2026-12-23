@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Engine, QUALITY } from './engine/engine.js';
+import { Engine, QUALITY, breath } from './engine/engine.js';
+import { limit } from './engine/glb.js';
 import { U } from './engine/gpu.js';
 import { World } from './world/world.js';
 import { FX } from './world/fx.js';
@@ -12,38 +13,75 @@ import { store } from './ui/store.js';
 import { Stage } from './ui/hangar.js';
 import { RoamHud } from './ui/roamhud.js';
 import { moneyFor, rankOf } from './game/roam.js';
+import { LEGS } from './game/campaign.js';
 
 
 const $ = (id) => document.getElementById(id), view = $('view'), S = store.settings;
 
-// A first guess from the hardware; the frame timer corrects it within seconds.
+// The level to begin with: what this device settled on last time, else a careful guess from the name of its graphics chip. suit() then times the real picture behind the loading screen.
+const LEVELS = Object.keys(QUALITY), touch = matchMedia('(pointer: coarse)').matches; let chip = '';
 function guess() {
-  const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'), n = (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '').toLowerCase(); g?.getExtension('WEBGL_lose_context')?.loseContext();
-  if (/swiftshader|llvmpipe|software/.test(n)) return 'low'; const small = matchMedia('(pointer: coarse)').matches; if (small) return /apple gpu/.test(n) ? 'medium' : 'low';
-  if (/rtx [345]0[789]0|rx (7|9)[89]\d\d|m[234] (max|ultra)/.test(n)) return 'ultra'; if (/intel(?!.*arc)|uhd|iris|hd graphics|vega \d\b|adreno|mali/.test(n)) return 'low'; if (/gtx|rtx|radeon rx|arc|apple m/.test(n)) return 'high'; return 'medium';
+  const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'), n = chip = (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '').toLowerCase(); g?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (S.level?.chip === n && QUALITY[S.level.q]) return S.level.q; if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'lite'; if (touch) return /apple gpu|adreno.*[78][3-9]\d|immortalis|mali-g(7[1-9]|9)\d|xclipse/.test(n) ? 'low' : 'lite';
+  if (/rtx [345]0[789]0|rx (7|9)[89]\d\d|m[2-5] (max|ultra)/.test(n)) return 'ultra'; if (/hd graphics|uhd|adreno|mali|geforce (mx|[678]\d\d|9[1-4]\d)/.test(n)) return 'lite'; if (/intel(?!.*arc)|iris|vega \d\b|radeon(\(tm\))? (r\d|graphics|\d{3}m)/.test(n)) return 'low'; if (/gtx|rtx|radeon rx|arc|apple m/.test(n)) return 'high'; return 'medium';
 }
 
 class App {
   constructor() {
-    this.auto = S.quality === 'auto'; const q = this.auto ? guess() : S.quality; this.engine = new Engine(view, q); this.world = new World(this.engine); this.sound = new Sound(); this.input = new Input(view); this.hud = new Hud($('hud'), { input: this.input });
-    this.menu = new Menu({ input: this.input, sound: this.sound }); this.sound.volume(S.master, S.music); this.last = 0; this.mode = 'boot'; this.cost = 16; this.slow = this.fast = 0; this.tour = { t: 0, i: 0 };
+    this.auto = S.quality === 'auto'; const q = this.auto ? guess() : S.quality; this.engine = new Engine(view, q); this.engine.terrain.soft = true; this.world = new World(this.engine); this.sound = new Sound(); this.input = new Input(view); this.hud = new Hud($('hud'), { input: this.input });
+    this.menu = new Menu({ input: this.input, sound: this.sound }); this.sound.volume(S.master, S.music); this.last = 0; this.mode = 'boot'; this.relax(); this.gauge(); this.tour = { t: 0, i: 0 };
     addEventListener('resize', () => { this.engine.resize(innerWidth, innerHeight, devicePixelRatio || 1); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); });
     view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'lost'; this.menu.show('error', { title: 'The graphics card stopped responding', text: 'Load the page again. If it keeps happening, close other tabs or lower the detail in Settings.' }); });
     view.addEventListener('pointermove', (e) => { const h = this.mode === 'photo' && e.buttons && this.game.rig.photo; if (h) { h.yaw -= e.movementX * .005; h.pitch = Math.max(-1.3, Math.min(1.3, h.pitch - e.movementY * .005)); } }); view.addEventListener('wheel', (e) => { const h = this.mode === 'photo' && this.game.rig.photo; if (h) h.dist = Math.max(9, Math.min(260, h.dist * Math.exp(e.deltaY * .001))); }, { passive: true });   // photo mode: drag to look around, wheel to go nearer
-    store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.engine.setQuality(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
+    store.onSetting((k, v) => { if (k === 'quality') { this.auto = v === 'auto'; this.half = this.timed = false; if (this.auto) S.level = null; this.tune(this.auto ? guess() : v); } if (k === 'master' || k === 'music') this.sound.volume(S.master, S.music); this.comfort(); }); this.comfort();
   }
   async boot() {
-    const m = this.menu, step = (text, progress) => m.show('loading', { text, progress }); step('Mapping the coastline', .05); await tick(); this.engine.bake(); step('Raising the city', .2); const at = this.world.begin('sydney'); this.fx = new FX(this.engine); this.comfort(); U.uLightP.value = this.fx.lights.uFxL.value; U.uLightC.value = this.fx.lights.uFxLC.value;   // fires light the city, the sea and the clouds
+    const m = this.menu, e = this.engine, at = this.loader('Starting the engine', { city: 5, sky: 1, light: 2, fire: 1, frames: 3 }); at('sky', .1, 'Mapping the coastline'); await breath();
+    const city = this.world.begin('sydney', k => at('city', k, k < .9 ? 'Bringing in the city' : 'Raising the city')), sky = e.bakeSoft().then(() => at('sky')); this.fx = new FX(e); this.comfort(); U.uLightP.value = this.fx.lights.uFxL.value; U.uLightC.value = this.fx.lights.uFxLC.value;   // fires light the city, the sea and the clouds
      this.game = new Game({ engine: this.engine, world: this.world, fx: this.fx, sound: this.sound, input: this.input, hud: this.hud });
-    await Promise.all([this.game.load((t, k) => step(t || 'Fuelling the jet', .3 + (k || 0) * .5)), at, this.fx.ready, m.ready]); step('Checking the light', .92); this.world.setMood('sydney'); await tick();
+    const light = e.build().then(() => at('light', .5)); await Promise.all([city, sky, light, this.fx.ready.then(() => at('fire')), m.ready]); at('light', .6, 'Checking the light'); this.world.setMood('sydney'); await breath(); await e.build(); at('light');
     const g = this.game; m.on('start', (o) => this.fly(o)); m.on('resume', () => this.resume()); m.on('restart', () => { this.leave(); g.restart(); this.resume(); }); m.on('quit', () => this.title());
     m.on('next', ({ level }) => { const d = this.shop; this.shop = null; if (d) this.hold('hangar', d); else if (level > 4) this.hold('ending', { cities: store.progress.cities }); else m.show('brief', { level }); });
     m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); }); m.on('openphoto', () => this.camera_()); m.on('photo', (p) => { g.photo(p); this.hour(p.hours || 0); }); m.on('savephoto', () => { this.snap = true; }); m.on('closephoto', () => { g.photo(null); this.hour(0); this.hold('pause', this.brief()); });
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
     g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false)); g.on('photo', () => this.camera_());
     this.roaming();
-    if (new URLSearchParams(location.search).has('roam')) this.roam(Object.fromEntries(new URLSearchParams(location.search))); else if (new URLSearchParams(location.search).has('fly')) this.fly({ level: +new URLSearchParams(location.search).get('fly') || 0 }); else this.title(); requestAnimationFrame((t) => { this.last = t; this.loop(t); });
+    const Q = new URLSearchParams(location.search); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(); }
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.ahead();
+  }
+  // While the title plays, the jets arrive and are made ready, so that a flight starts at once. No screen says so: nothing waits for it.
+  async ahead() { const g = this.game, e = this.engine; try { await g.load(); const M = g.models; await e.build(M.roots(g.first)); await e.upload(M.textures(g.first)); const i = LEVELS.indexOf(e.quality); if (this.spare && this.auto && i < LEVELS.length - 1 && i < (S.level?.top ?? 9)) await this.tune(LEVELS[i + 1]); const later = await g.rest; await e.build(M.roots(later)); if (!e.q.lite) await e.upload(M.textures(later)); } catch (x) { console.error(x); } }
+
+  // --- loading: there from the first moment, always moving, gone only when the game behind it runs --------------------------
+  // parts: what the wait is made of, by weight. The function that comes back moves one of them on: at('city', .4, 'Raising the city').
+  loader(title, parts) {
+    const P = {}, all = Object.values(parts).reduce((a, b) => a + b); let text = ''; const show = () => { let s = 0; for (const k in parts) s += parts[k] * (P[k] || 0); this.menu.show('loading', { title, text, progress: s / all }); };
+    const at = (k, v = 1, t) => { if (at.over) return; P[k] = Math.max(P[k] || 0, Math.min(1, v)); if (t && v < 1) text = t; show(); }; show(); return at;
+  }
+  // Draws behind the loading screen until frames come evenly: whatever a graphics card does for the first time, it does slowly.
+  async steady(draw, say, most = 2600, focus) {
+    await this.engine.debut(.016, focus, k => say(k * .4)); const t0 = performance.now(); let was = t0, even = 0, best = 1e3; for (let i = 0; i < 120 && even < 6; i++) { draw(); await this.engine.idle(); const t = performance.now(); best = Math.min(best, t - was); even = t - was < 45 ? even + 1 : 0; was = t; say(.4 + Math.max(even / 6, (t - t0) / most) * .45); if (t - t0 > most && i > 1) break; }
+    if (this.auto && !this.timed) { this.timed = true; await this.suit(draw, best, say); }
+  }
+  // Which level suits this device? The real picture is timed once, before anyone sees it: some frames handed over together, then the wait until they are done. Later starts remember the answer.
+  async suit(draw, one, say) {
+    const e = this.engine, clock = async () => { const n = 6; await e.idle(); const t = performance.now(); for (let i = 0; i < n; i++) draw(); await e.idle(); return Math.max(1, performance.now() - t - 8) / n; };
+    let c = one > 60 ? one : await clock(); for (let n = 0; n < 2 && c > 14 && e.quality !== 'lite'; n++) { say(.88 + n * .05); const k = LEVELS[Math.max(0, LEVELS.indexOf(e.quality) - (c > 34 ? 2 : 1))]; await e.prepare(k); e.setQuality(k); this.gauge(); draw(); draw(); await e.idle(); c = await clock(); }
+    this.relax(); if (c > 14) { this.half = c > 26; e.setScale(Math.max(this.least(), Math.sqrt((this.half ? 28 : 14) / c))); } this.spare = c < 5; this.keep();
+  }
+  // top: a level above it has been tried on this device and was too slow.
+  keep(top = S.level?.top) { S.level = { chip, q: this.engine.quality, top }; store.save(); }
+  // Changes the level while the game goes on: the new shaders are made ready first.
+  async tune(k) { const e = this.engine; if (this.tuning || k === e.quality) return; this.tuning = true; try { await e.prepare(k); e.setQuality(k); this.gauge(); this.relax(); if (this.auto) this.keep(); } finally { this.tuning = false; } }
+  gauge() { const k = this.engine.quality; limit.size = k === 'lite' ? 512 : k === 'low' || touch ? 1024 : 4096; this.hud.display.gap = k === 'lite' ? 1 / 18 : k === 'low' ? 1 / 30 : 1 / 46; }
+  // Every flight begins here, a mission or free roam.
+  async takeoff(title, leg, region, go) {
+    this.leave(); this.shop = null; this.mode = 'load'; this.sound.start(); const g = this.game, e = this.engine, at = this.loader(title, { fleet: 4, city: 4, light: 1, frames: 3 }); await breath();
+    try {
+      const [names] = await Promise.all([g.need(leg, k => at('fleet', k, 'Fuelling the jets')), this.world.begin(region, k => at('city', k, 'Raising the city'))]); at('fleet'); at('city'); await go(); at('light', .3, 'Checking the light'); await e.build(g.models.roots(names)); if (leg !== 'roam') await e.upload(g.models.textures(names)); at('light');
+      g.update(0); await this.steady(() => { g.update(0); e.render(0, g.focus); }, k => at('frames', k, 'Ready'), 2600, g.focus); at.over = true;
+    } catch (x) { at.over = true; return fail(x, this.menu); } this.relax(); this.resume(); if (document.hidden) this.pause();
   }
   // Free roam and the hangar: what the pages ask for, and what a flight brings home.
   roaming() {
@@ -52,12 +90,16 @@ class App {
     g.on('roamkeep', r => { P.roam.run = { ...r, city: g.free.here || g.free.o.city }; store.save(); }); g.on('sight', s => { const k = s.city + '/' + s.id; if (!P.roam.sights.includes(k)) { P.roam.sights.push(k); store.earn(100, 200); } }); g.on('race', r => { const b = P.roam.races[r.city]; if (!b || r.time < b) P.roam.races[r.city] = +r.time.toFixed(1); store.earn(r.medal === 'gold' ? 600 : r.medal === 'silver' ? 350 : 150, 400); });
     g.on('roamover', r => { const was = rankOf(P.roam.xp).i, d = store.roamDone(r); setTimeout(() => { if (this.mode === 'play') this.hold('roamend', { ...r, ...d, promoted: rankOf(P.roam.xp).i > was }); }, 3200); });
   }
-  async roam(o) { this.leave(); this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Opening the whole sky', progress: .6 }); try { await this.game.roam({ mode: 'defend', city: 'sydney', sky: 'own', ...o }); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
+  roam(o) { o = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; return this.takeoff('Opening the whole sky', 'roam', o.city, () => this.game.roam(o)); }
   // What a peaceful flight or a broken-off defence earned is kept too.
   leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
   comfort() { const e = this.engine; e.noBlur = S.reducedMotion; e.shakeK = S.reducedMotion ? 0 : S.shake ?? 1; if (this.fx) this.fx.reduceFlash = !!S.reduceFlash; }
-  title() { this.leave(); this.shop = null; this.mode = 'title'; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false); this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (this.world.slot?.[0] !== 'sydney') this.world.begin('sydney'); this.world.setMood('sydney'); }
-  async fly({ level = 0, upgrades = store.progress.upgrades } = {}) { this.leave(); this.shop = null; this.mode = 'load'; this.menu.show('loading', { text: 'Getting you airborne', progress: .6 }); try { await this.game.start(level, upgrades); } catch (e) { return fail(e, this.menu); } this.resume(); this.sound.start(); }
+  async title() {
+    this.leave(); this.shop = null; this.game.stop?.(); this.fx.clear?.(); this.input.play?.(false);
+    if (this.world.slot?.[0] !== 'sydney') { this.mode = 'load'; const at = this.loader('Flying home', { city: 1 }); try { await this.world.begin('sydney', k => at('city', k, 'Raising the city')); } catch (x) { at.over = true; return fail(x, this.menu); } at.over = true; }
+    this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; this.world.setMood('sydney');
+  }
+  fly({ level = 0, upgrades = store.progress.upgrades } = {}) { const leg = this.game.story.indexOf(Math.max(0, Math.min(4, level | 0))); return this.takeoff('Getting you airborne', leg, LEGS[leg].region, () => this.game.start(level, upgrades)); }
   brief() { const g = this.game, R = g.campaign?.free && g.free; return { objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
   hold(page, data) { this.mode = page === 'hangar' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
@@ -72,21 +114,24 @@ class App {
     const T = this.tour, c = this.engine.camera; T.t += dt; const k = T.t * .012, a = 2.2 + k, x = -44000 + Math.sin(a) * 2300 - 300, z = 600 - Math.cos(a) * 2600, y = 360 + Math.sin(k * 3) * 60; c.position.set(x, y, z); c.fov = 52; this.look ||= new THREE.Vector3(); this.look.set(-44000 - 300, 170, 300); c.lookAt(this.look); c.rotateZ(Math.sin(k * 2) * .03);
   }
   loop(t) {
-    requestAnimationFrame((n) => this.loop(n)); const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
+    requestAnimationFrame((n) => this.loop(n)); if (t - this.last < (this.half ? 29 : touch ? 10 : 0)) return; const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (m === 'load' || document.hidden) return;
     this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } const live = m === 'play' || m === 'photo' || m === 'debrief' || m === 'ending', still = m === 'pause';
     if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(m === 'photo' ? 0 : dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
     if (!live) this.world.update(dt); e.render(still || m === 'photo' ? 0 : dt, live || still ? this.game.focus : undefined); if (this.snap) { this.snap = false; view.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-blaster-3d.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); }
     if (m === 'play') { this.hud.draw(this.game.state, dt); this.glass.draw(this.game.state.roam, dt); } else { this.hud.clear?.(); this.glass?.clear(); } this.pace(raw);
   }
-  // Hold the frame rate: first the resolution gives, then the quality level. A hidden tab is not a slow one; a crawling one gets help at once.
+  // Hold the frame rate: first the resolution gives, then the level, and at the lightest one an even 30 frames a second replaces an uneven 40. A hidden tab is not a slow one; a crawling one gets help at once.
   pace(raw) {
-    if (raw > 1.5) return; raw = Math.min(raw, .12); this.cost += (raw * 1000 - this.cost) * (raw > .06 ? .2 : .04);
-    const e = this.engine, c = this.cost; this.slow = c > 20.5 ? this.slow + 1 : 0; this.fast = c < 17.2 ? this.fast + 1 : 0;
-    if (this.slow > (c > 60 ? 8 : 45)) { this.slow = 0; if (e.dyn > .62) e.setScale(Math.max(.6, e.dyn * Math.max(.82, 16.6 / c))); else if (this.auto && e.quality !== 'low') { const k = Object.keys(QUALITY); e.setQuality(k[k.indexOf(e.quality) - 1]); } this.cost = 17; }
-    if (this.fast > 400 && e.dyn < 1) { this.fast = 0; e.setScale(Math.min(1, e.dyn + .1)); }
+    if (raw > 1.5 || this.tuning) return; raw = Math.min(raw, .12); this.cost += (raw * 1000 - this.cost) * Math.min(.5, raw * (raw > .05 ? 4 : 2.4));
+    const e = this.engine, c = this.cost, aim = this.half ? 33.4 : 16.7, least = this.least(); this.slow = c > aim * 1.22 ? this.slow + raw : 0; this.fast = c < aim * 1.03 ? this.fast + raw : 0;
+    if (this.slow > (c > 50 ? .5 : .9)) {
+      if (e.dyn > least + .02) e.setScale(Math.max(least, e.dyn * Math.max(.8, Math.sqrt(aim / c)))); else if (this.auto && e.quality !== 'lite') { const i = LEVELS.indexOf(e.quality) - 1; this.keep(i); this.tune(LEVELS[i]); return; } else if (!this.half) { this.half = true; e.setScale(Math.max(least, Math.min(1, e.dyn * Math.sqrt(29 / c)))); } this.relax();
+    }
+    if (this.fast > 7 && e.dyn < 1 && !this.half) { this.fast = 0; e.setScale(Math.min(1, e.dyn + .1)); }
   }
+  relax() { this.cost = this.half ? 33.4 : 16.7; this.slow = this.fast = 0; }
+  least() { return this.engine.q.lite ? .7 : .62; }
 }
-const tick = () => new Promise((r) => setTimeout(r, 30));
 function fail(e, menu = window.app?.menu) { console.error(e); window.fail = e?.stack || String(e); const t = document.createElement('canvas').getContext('webgl2') ? undefined : 'This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration turned on.'; if (menu) menu.show('error', { text: t }); else $('ui').textContent = t || 'The game could not start. Load the page again.'; }
 try { const app = window.app = new App(); await app.boot(); window.ready = true; } catch (e) { fail(e); }

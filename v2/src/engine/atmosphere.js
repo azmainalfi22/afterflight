@@ -6,6 +6,7 @@ const F = THREE.FloatType;
 
 export class Atmosphere {
   constructor(renderer) {
+    this.stale = true; this.seen = 0;
     this.r = renderer;
     this.trans = rt(256, 64); this.multi = rt(32, 32); this.sky = rt(192, 144); this.ap = rt(1024, 32); this.amb = rt(2, 1);
     U.uTransLUT.value = this.trans.texture; U.uMultiLUT.value = this.multi.texture; U.uSkyLUT.value = this.sky.texture;
@@ -46,8 +47,9 @@ export class Atmosphere {
   }
   // Tables that only depend on the air itself: once per mission.
   bake() { this.pTrans.render(this.r, this.trans); this.pMulti.render(this.r, this.multi); }
-  update(camera) {
-    this.pSky.render(this.r, this.sky); this.pAmb.render(this.r, this.amb);
+  // The sky hangs on height and sun alone, so it can wait a few frames; a jump cannot.
+  update(camera, sky = true, air = true) {
+    const y = camera.position.y; if (this.stale || Math.abs(y - this.seen) > 60 + y * .04) sky = air = true; if (sky) { this.pSky.render(this.r, this.sky); this.pAmb.render(this.r, this.amb); this.seen = y; this.stale = false; } if (!air) return;
     const c = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     for (let i = 0; i < 4; i++) this.pAP.u.uRay.value[i].set(c[i][0], c[i][1], .5).unproject(camera).sub(camera.position).normalize();
     this.pAP.render(this.r, this.ap);

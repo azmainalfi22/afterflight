@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from '../engine/glsl.js';
-import { U } from '../engine/gpu.js';
+import { U, defines } from '../engine/gpu.js';
+import { SIZES } from './sizes.js';
 
 const VERT = COMMON + /* glsl */`
 in float aRun; in vec4 aTag; centroid out vec3 vW, vL; flat out vec3 vN; flat out vec4 vT; centroid out float vU;
@@ -77,7 +78,7 @@ void main(){
 export class City {
   constructor(engine) {
     this.e = engine; this.scene = new THREE.Scene(); this.scene.matrixAutoUpdate = false; engine.scene.add(this.scene); this.chunks = []; this.queue = [];
-    this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uTone: { value: new THREE.Vector4(.3, .3, .5, .4) } } });
+    this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: defines(), vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, uniforms: { ...U, uTone: { value: new THREE.Vector4(.3, .3, .5, .4) } } });
     this.depthMat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }', side: THREE.DoubleSide, colorWrite: false });
     this.taxi = { value: 0 }; this.near = this.makeCars(); this.sun = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000); this.at = new THREE.Vector3(1e9); this.sunAt = new THREE.Vector3(); this.setShadow(engine.q.cityShadow || 4096);
     this.carMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: false, uniforms: { ...U, uPx: { value: 1 } }, vertexShader: COMMON + /* glsl */`in vec3 aA, aB; in vec2 aS; out vec3 vC; uniform float uPx; void main(){ vec3 p = mix(aA, aB, fract(aS.x + uTime * aS.y)); p = (modelMatrix * vec4(p, 1.)).xyz; vec2 e = p.xz - uCamPos.xz; p.y -= dot(e, e) * EARTH_K; vec3 d = normalize(aB - aA), v = uCamPos - p; float l = length(v), f = dot(v / l, d); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); float s = 2.6 * uPx / gl_Position.w; gl_PointSize = clamp(s, 1.2, 9.); float k = min(1., s / 1.2); vC = (f > 0. ? vec3(1., .93, .78) * 9. * (.3 + f) : vec3(1., .05, .02) * 4.5) * k * k * max(uNight, .0); if (uNight <= .02 || l > 14000.) gl_Position = vec4(2., 2., 2., 1.); }`, fragmentShader: 'precision highp float; in vec3 vC; out vec4 o; void main(){ vec2 q = gl_PointCoord - .5; if (dot(q, q) > .25) discard; o = vec4(vC, 1.); }' });
@@ -109,19 +110,20 @@ export class City {
   admit(n) {
     while (n-- > 0 && this.queue.length) {
       const c = this.queue.pop(), g = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(c.v, 8); g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('aRun', new THREE.InterleavedBufferAttribute(b, 1, 3)); g.setAttribute('aTag', new THREE.InterleavedBufferAttribute(b, 4, 4)); g.setIndex(new THREE.BufferAttribute(c.i, 1));
-      const m = new THREE.Mesh(g, this.material); m.scale.set(.25, .1, .25); m.position.set(this.x + c.x, 0, this.z + c.z); m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true); const h = (c.top - c.bot) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (c.top + c.bot) * 5, 0), Math.hypot(860, h) * 4); m.userData = { far: c.far, mid: c.mid, all: c.i.length, top: c.top }; this.scene.add(m); this.chunks.push(m); this.dirty = true;
+      const m = new THREE.Mesh(g, this.material); m.scale.set(.25, .1, .25); m.position.set(this.x + c.x, 0, this.z + c.z); m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true); const h = (c.top - c.bot) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (c.top + c.bot) * 5, 0), Math.hypot(860, h) * 4); m.userData = { now: true, n: c.far, cut: c.cut, far: c.far, mid: c.mid, all: c.i.length, top: c.top }; this.scene.add(m); this.chunks.push(m); this.dirty = true;
     }
   }
   roof(x, z) { if (!this.roofs) return -1; const [a, b, c, e] = this.core, u = (x - this.x - a) / (c - a), v = (z - this.z - b) / (e - b); if (u < 0 || v < 0 || u >= 1 || v >= 1) return -1; return this.roofs[(v * 2048 | 0) * 2048 + (u * 2048 | 0)] * 2.2; }
 
   update(cam, detail = 5200) {
     this.admit(3); if (!this.chunks.length) return; const p = cam.position; this.gather(p); this.carMat.uniforms.uPx.value = this.e.H / Math.tan(cam.fov * Math.PI / 360) / 2;
-    for (const m of this.chunks) { const d = Math.hypot(m.position.x - p.x, p.y * .8, m.position.z - p.z) - 700, u = m.userData; m.geometry.setDrawRange(0, d < detail * .4 ? u.all : d < detail ? u.mid : u.far); m.visible = d < 26000; }
+    const px = 2 * Math.tan(cam.fov * Math.PI / 360) / this.e.H * (this.e.q.lite ? 2 : 1.3);   // a building smaller than a pixel or two is not worth its triangles
+    for (const m of this.chunks) { const d = Math.hypot(m.position.x - p.x, p.y * .8, m.position.z - p.z) - 700, u = m.userData; let n = d < detail * .4 ? u.all : d < detail ? u.mid : u.far; if (d >= detail) for (let i = 0; i < SIZES.length; i++) if (d * px >= SIZES[i]) { n = u.cut[i]; break; } u.now = m.visible = n > 0 && d < 26000; m.geometry.setDrawRange(0, u.n = n); }
     const s = U.uSunDir.value; if (s.y < -.01) return; const f = this.f ||= new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0; f.normalize().multiplyScalar(1300).add(p); f.y = 0;
-    if (this.dirty || f.distanceToSquared(this.at) > 260 * 260 || s.distanceToSquared(this.sunAt) > 2e-5) this.shadow(f, s);
+    if (this.dirty || f.distanceToSquared(this.at) > (this.e.q.lite ? 2.5e5 : 6.8e4) || s.distanceToSquared(this.sunAt) > 2e-5) this.shadow(f, s);
   }
   shadow(f, s) {
     const R = 3000, c = this.sun, r = this.e.r; this.at.copy(f); this.sunAt.copy(s); this.dirty = false; c.left = c.bottom = -R; c.right = c.top = R; c.near = 10; c.far = 16000; c.position.copy(f).addScaledVector(s, 8000); c.up.set(0, 1, 0); if (Math.abs(s.y) > .98) c.up.set(0, 0, 1); c.lookAt(f); c.updateMatrixWorld(); const t = 2 * R / this.rt.width, v = this.v ||= new THREE.Vector3(); v.setFromMatrixColumn(c.matrixWorld, 0); let q = v.dot(c.position); c.position.addScaledVector(v, Math.round(q / t) * t - q); v.setFromMatrixColumn(c.matrixWorld, 1); q = v.dot(c.position); c.position.addScaledVector(v, Math.round(q / t) * t - q); c.updateMatrixWorld(); c.updateProjectionMatrix();
-    U.uCityVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const auto = r.shadowMap.enabled; r.shadowMap.enabled = false; this.scene.overrideMaterial = this.depthMat; for (const m of this.chunks) m.geometry.setDrawRange(0, m.userData.mid); r.setRenderTarget(this.rt); r.clear(true, true, false); r.render(this.scene, c); this.scene.overrideMaterial = null; r.shadowMap.enabled = auto;
+    U.uCityVP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const auto = r.shadowMap.enabled; r.shadowMap.enabled = false; this.scene.overrideMaterial = this.depthMat; for (const m of this.chunks) { m.visible = true; m.geometry.setDrawRange(0, this.e.q.lite ? m.userData.far : m.userData.mid); } r.setRenderTarget(this.rt); r.clear(true, true, false); r.render(this.scene, c); this.scene.overrideMaterial = null; r.shadowMap.enabled = auto; for (const m of this.chunks) { m.visible = m.userData.now; m.geometry.setDrawRange(0, m.userData.n); }
   }
 }

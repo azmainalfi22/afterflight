@@ -15,6 +15,10 @@ export const U = {
   uLightP: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLightC: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
 };
 
+// The lightest level leaves things out inside the shaders too: they are then built with LITE defined.
+export const tier = { lite: false };
+export const defines = () => tier.lite ? { LITE: 1 } : {};
+
 const VERT = /* glsl */`out vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 1., 1.); }`;
 const tri = new THREE.BufferGeometry();
 tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -24,7 +28,7 @@ export class Pass {
   constructor(frag, uniforms = {}, opts = {}) {
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: COMMON + 'in vec2 vUv;\n' + frag,
-      uniforms: { ...U, ...uniforms }, depthTest: false, depthWrite: false, ...opts,
+      uniforms: { ...U, ...uniforms }, defines: defines(), depthTest: false, depthWrite: false, ...opts,
     });
     this.u = this.material.uniforms;
     this.mesh = new THREE.Mesh(tri, this.material); this.mesh.frustumCulled = false;

@@ -96,7 +96,7 @@ export class Visuals {
 
   // Rain under the storm, shreds of cloud while we are inside one. The mood says what the air holds, the height says whether we are in it.
   sky() {
-    const g = this.g, m = g.world.mood, y = g.engine.camera.position.y; if (!m) return; const base = m.cloud[0], top = m.cloud[1], wet = (m.rain || 0) * (1 - smooth(base + 900, base + 2600, y)), full = g.engine.quality === 'low' ? .6 : 1; const r = wet > .02 ? Math.round(wet * full * 25) / 25 : 0; if (r !== this.wet) g.fx.rain(this.wet = r);
+    const g = this.g, m = g.world.mood, y = g.engine.camera.position.y; if (!m) return; const base = m.cloud[0], top = m.cloud[1], wet = (m.rain || 0) * (1 - smooth(base + 900, base + 2600, y)), full = g.engine.q.lite ? .4 : g.engine.quality === 'low' ? .6 : 1; const r = wet > .02 ? Math.round(wet * full * 25) / 25 : 0; if (r !== this.wet) g.fx.rain(this.wet = r);
     const w = y > base - 150 && y < top + 250 && m.cloud[2] + (m.fog?.[3] || 0) > .02 ? 1 : 0; if (w !== this.wisp) { this.wisp = w; g.fx.wisps(w, null, true); }
   }
   // Places that were hit keep burning, with smoke that is seen across the city. After the win they go out one by one.
@@ -126,7 +126,7 @@ export class Visuals {
   // The fortress far off in the sky of every mission. It keeps its place among the clouds however far you fly, so it always seems out of reach.
   omen(dt) {
     const g = this.g, at = g.playing && !g.boss ? g.campaign.omen : null; let o = this.far; if (!at) { if (o) o.visible = false; return; }
-    if (!o) { try { o = g.models.make('obsidian'); } catch { return; } this.far = o; o.wide = 420; if (o.userData.parts?.shield) o.userData.parts.shield.visible = false; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
+    if (!o) { if (g.models.has && !g.models.has('obsidian')) return; try { o = g.models.make('obsidian'); } catch { return; } this.far = o; o.wide = 420; if (o.userData.parts?.shield) o.userData.parts.shield.visible = false; o.traverse(m => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; }); g.engine.scene.add(o); this.beatFar = 0; }
     const c = g.engine.camera.position, R = 3600, w = g.wp;     // near enough to stay in front of the clouds
     if (at[1]) { const a = at[0] / 57.3, e = at[1] / 57.3; v1.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); } else v1.set(w.pos.x - c.x, w.pos.y - c.y, w.pos.z - c.z).normalize();
     o.visible = true; o.position.copy(c).addScaledVector(v1, R); const size = 2 * R * Math.tan(at[2] / 114.6) * (g.campaign.leg.climb ? .8 + 1.2 * clamp((c.y - 2000) / 19000, 0, 1) : 1); o.scale.setScalar(size / o.wide); o.rotation.set(.12, Math.atan2(-v1.x, -v1.z) + 2.5, 0);

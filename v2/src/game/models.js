@@ -1,32 +1,39 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three';
+import { glb } from '../engine/glb.js';
 import { U } from '../engine/gpu.js';
 
-// Every vehicle in the game. `await loadModels()` once, then `make(name)` as often as needed: copies share
+// Every vehicle in the game. `await loadModels(onProgress, names)`, then `make(name)` as often as needed: copies share
 // geometry and materials, only the node tree is new. Named nodes are in `userData.parts`.
 // Hard points (nozzle_*, gun, tip_*, pylon_*, light_*, eye, ...) are direct children of the root, so their
 // `.position` is in the aircraft's own space. Moving parts carry their hinge as `userData.axis`.
 
 const BASE = new URL('../../assets/models/', import.meta.url);
 export const MODELS = ['sb3d', 'cockpit', 'viper', 'wasp', 'hive', 'anvil', 'destroyer', 'obsidian', 'siphon', 'missile', 'sam', 'meteor', 'viper_lod', 'wasp_lod'];
-const lib = {}, lit = new Set(), HULLS = { obsidian: 15, siphon: 11, hive: 7, destroyer: 6 };         // size in metres of the large plates
+/** What any flight shows within its first minute. Everything else is fetched behind the title, or when a flight asks for it. */
+export const FIRST = ['sb3d', 'cockpit', 'viper', 'wasp', 'viper_lod', 'wasp_lod', 'missile'];
+const lib = {}, busy = {}, lit = new Set(), HULLS = { obsidian: 15, siphon: 11, hive: 7, destroyer: 6 };         // size in metres of the large plates
 let SHIELD = null;
 let night = -1;
 
 export async function loadModels(onProgress = () => {}, names = MODELS) {
-  const loader = new GLTFLoader(); let done = 0;
+  const tell = () => { let a = 0, b = 0; for (const n of names) { const q = busy[n]; a += q.done ? q.of : Math.min(q.got, q.of * .97); b += q.of; } onProgress(b ? a / b : 1); };
   await Promise.all(names.map(async n => {
-    try { lib[n] = prepare(n, (await loader.loadAsync(new URL(n + '.glb', BASE).href)).scene); }
-    catch (e) { console.error('model', n, e); lib[n] = placeholder(n); }
-    onProgress(++done / names.length, n);
+    const q = busy[n] ||= { got: 0, of: 7e5, done: false, tell: new Set() }; q.tell.add(tell);                      // one download, however many wait for it
+    await (q.job ||= glb(new URL(n + '.glb', BASE).href, (got, of) => { q.got = got; if (of) q.of = of; for (const f of q.tell) f(); }, /cockpit|_pit$|^sb3d$/.test(n) ? 1024 : 0).then(g => { lib[n] = prepare(n, g.scene); q.done = true; if (night >= 0) { const v = night; night = -1; setNight(v); } }, e => { console.error('model', n, e); lib[n] = placeholder(n); delete busy[n]; })); q.tell.delete(tell);
+    if (busy[n]) tell();
   }));
   setNight(U.uNight?.value ?? 0);
 }
 
 export const has = name => name in lib;
+/** Every texture of these models, so that they can be handed to the graphics card before the first of them flies past. */
+export function textures(names) { const T = new Set(); for (const n of names) lib[n]?.traverse(o => { for (const m of [o.material].flat()) if (m) for (const k in m) if (m[k]?.isTexture) T.add(m[k]); }); return [...T]; }
+
+/** The loaded files themselves, so that their shaders can be built before the first of them flies in. */
+export const roots = names => names.map(n => lib[n]).filter(Boolean);
 
 export function make(name) {
-  const src = lib[name] || (console.warn('no model', name), lib[name] = placeholder(name));
+  const src = lib[name] || (busy[name] ? placeholder(name) : (console.warn('no model', name), lib[name] = placeholder(name)));
   const o = src.clone(true); index(o); return o;
 }
 
