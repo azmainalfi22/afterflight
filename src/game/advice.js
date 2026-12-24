@@ -14,6 +14,7 @@ export const FOES = {
   destroyer: ['Destroyer', 'Its rail gun is aimed at the bridge.', 'Hold Blaster. Let go when the reactor glows.'],
   jammer: ['Jammer', 'It blinds your radar and your missiles.', 'Gun and Blaster still work.'],
   anchor: ['Anchor', 'Three of these hold the siphon over the city.', 'Hold Blaster and let go close to it.'],
+  manta: ['Manta', 'It sows glowing pearls right ahead of you.', 'Slip between them, or roll through.'],
   coil: ['Serpent', 'As long as a street, made of burning rings.', 'Break the rings one by one, then its open jaw.'],
   siphon: ['The siphon', 'It drinks the light out of the city.', 'Hold Blaster and let go at the glowing heart.'],
   obsidian: ['Obsidian', 'One shot from it ends every city on Earth.', 'Turrets first, then the open bays, then the core.'],

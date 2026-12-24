@@ -64,7 +64,7 @@ export class Campaign {
     g.chat('screen', 'HALE', ['Small flock ahead, screening it. Go through them.', 'They are putting drones in your way, Comet.', 'More of them, dead ahead.'], 30);
   }
   // The fight is behind us: what is left of it stops shooting, turns for home and is gone once out of sight.
-  retire() { const g = this.g; for (const s of this.swarms) s.leave(); for (const u of g.units) if (u.team === 1 && u.alive && !u.k.small) { u.brain = u.f ? u.brain : null; u.left = true; if (u.lock) u.lock = 0; } this.off = true; }
+  retire() { const g = this.g; for (const s of this.swarms) s.leave(); for (const u of g.units) if (u.k.pearl) { u.alive = false; u.gone = true; } else if (u.team === 1 && u.alive && !u.away && !u.k.small) { u.brain = u.f ? u.brain : null; u.left = true; if (u.lock) u.lock = 0; } this.off = true; }
   sweep() { const g = this.g, p = g.player.pos; let n = 0; for (const u of g.units) if (u.team === 1 && u.alive && !u.gone && (u.left || u.brain?.swarm?.gone)) { if (u.pos.distanceTo(p) > 2200) u.gone = true; else n++; } if (!n) this.off = false; }
   talk(...lines) { let t = 0; for (const [who, text, gap = 0] of lines) { t += gap; if (t <= 0) this.g.say(who, text); else this.after(t, () => this.g.say(who, text)); } }
   // Light and weather follow the flight.
