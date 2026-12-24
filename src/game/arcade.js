@@ -21,7 +21,7 @@ import { store } from '../ui/store.js';
 import { PAINT } from './paints.js';
 
 const H = 'HALE', M = 'MAGPIE', v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, D = Math.PI / 180, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const SKY = ['morning', 'evening', 'dusk', 'newyork', 'melbourne', 'sydney'], SECTOR = 5, FAR = 5200, CROWD = 44;       // the sky of each sector; past FAR metres from the city new enemies come from its side, so nobody needs a wall
+const SKY = ['morning', 'evening', 'dusk', 'newyork', 'melbourne', 'sydney'], SECTOR = 5, FAR = 4500, CROWD = 44;       // the sky of each sector; nobody needs a wall round the city: the farther out, the more the enemies lead back to it (pull)
 export const LIVES = 3, dice = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 // The same flight for everybody on one day, wherever they are: city, jet, waves, upgrades, and the one rule that is different (twists.js).
 export const today = (d = new Date()) => { const n = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 864e5); return { day: n, seed: 7919 * n + 17, city: CITIES[n % 4], jet: JETS[n * 5 % JETS.length].id, twist: twistOf(n) }; };
@@ -92,8 +92,10 @@ export class Arcade extends Campaign {
 
   // --- waves -------------------------------------------------------------------------------------------------------------------
   // A point ahead of the jet, and which way something there has to fly to meet it. wide: how far to the sides, 1 is all round the nose.
+  // The skyline is where the fight belongs. How much everything leans towards the city: 0 above it, 1 from FAR metres on. The heading there is left in `home`.
+  pull() { const p = this.g.player.pos, x = this.mid.x - p.x, z = this.mid.z - p.z, k = clamp((Math.hypot(x, z) - 1200) / (FAR - 1200), 0, 1); this.home = Math.atan2(x, -z); return k * k * (3 - 2 * k); }
   ahead(d, wide = .7, up = 0) {
-    const g = this.g, p = g.player, x = this.mid.x - p.pos.x, z = this.mid.z - p.pos.z, off = Math.hypot(x, z), h = p.f.heading; let a = h + (this.dice() - .5) * 2 * wide; if (off > FAR) { const to = Math.atan2(x, -z); a = to + clamp(wrap(a - to), -.5, .5); }
+    const g = this.g, p = g.player, k = this.pull(), most = Math.PI - (Math.PI - .4) * k, a = this.home + clamp(wrap(p.f.heading + (this.dice() - .5) * 2 * wide - this.home), -most, most);
     const X = p.pos.x + Math.sin(a) * d, Z = p.pos.z - Math.cos(a) * d, y = Math.max(clamp(p.pos.y + (this.dice() - .35) * 260 + up, 560, 1500), g.world.roof(X, Z) + 190, g.skyline.at(X, Z) + 150); this.spot.set(X, y, Z); g.fx.flash(this.spot, 90); g.fx.ring(this.spot, 120, 0xff7a50, .8); this.dir = a + Math.PI; return this.spot;
   }
   room() { let n = 0; for (const u of this.g.units) if (u.team === 1 && u.alive && !u.gone && !u.k.pearl) n++; return Math.max(0, CROWD - n); }
@@ -102,7 +104,7 @@ export class Arcade extends Campaign {
   bombers(n) { const g = this.g, p = g.player; for (let i = 0; i < n; i++) { const q = this.ahead(3600 + i * 500, .45, 160), u = g.spawn('anvil', q.x, q.y + i * 60, q.z, this.dir, 170); u.f.fuel *= .5; u.brain = new Bomber(u, g, { goal: { x: p.pos.x - (q.x - p.pos.x) * 2.4, z: p.pos.z - (q.z - p.pos.z) * 2.4 }, alt: q.y + i * 60, speed: 165 }); this.tough([u], .5 * (1 + .05 * (this.wave - 1))); } }
   mantas(n) { const g = this.g; if (g.models?.has && !g.models.has('manta')) return 0; const S = new Stage(g); for (let i = 0; i < n; i++) { const u = g.spawn('manta', S.o.x, S.o.y, S.o.z, S.h, 0); u.brain = new Manta(u, g, S, { slot: i, many: n, dice: this.dice, wave: this.wave }); this.tough([u], 1 + .035 * (this.wave - 4)); } return n; }
   hive() { const g = this.g, q = this.ahead(3000, .3), y = Math.max(620, g.world.roof(q.x, q.z) + 260), S = this.drones(12, 2400), u = g.spawn('hive', q.x, y, q.z, 0, 0), a = this.dir + 1.2; u.brain = new Hive(u, g, { goal: new Vector3(q.x + Math.sin(a) * 9e4, y, q.z - Math.cos(a) * 9e4), speed: 58, alt: y, swarm: S || g.swarm({ guns: .2 }), most: 24, heading: a }); this.tough([u], .26 * (1 + .035 * (this.wave - 1))); return u; }
-  serpent() { const g = this.g, W = this.wave, q = this.ahead(2600, .35, 120), p = g.player.pos, S = new Serpent(g, { at: q, dir: new Vector3(p.x - q.x, 0, p.z - q.z).applyAxisAngle(new Vector3(0, 1, 0), this.dice() < .5 ? 1.2 : -1.2), rings: Math.min(22, 16 + 2 * this.sector), tough: .9 + .035 * (W - 5), err: Math.max(.006, .0125 - .0004 * W), home: { x: this.mid.x, z: this.mid.z, r: FAR } }); return S.u; }
+  serpent() { const g = this.g, W = this.wave, q = this.ahead(2600, .35, 120), p = g.player.pos, S = new Serpent(g, { at: q, dir: new Vector3(p.x - q.x, 0, p.z - q.z).applyAxisAngle(new Vector3(0, 1, 0), this.dice() < .5 ? 1.2 : -1.2), rings: Math.min(22, 16 + 2 * this.sector), tough: .9 + .035 * (W - 5), err: Math.max(.006, .0165 - .0004 * W), home: { x: this.mid.x, z: this.mid.z, r: FAR } }); return S.u; }
   tough(L, k) { for (const u of L || []) { u.hp = u.max = u.max * k; for (const q of u.parts) q.max = q.hp = q.max * k; } }
 
   // After every boss a round of show flying: forty drones in five figures, none of them shoots, and all of them together pay a prize.
