@@ -18,6 +18,8 @@ export const WEATHER = {
   clearing: { sunEl: 33, sunAz: 255, haze: .8, cloud: [1700, 5400, .49, .045], cloudShape: [54000, 8600, 1000, .9], cirrus: .5, sea: 12, wind: [14, 7], snow: 900, wet: .5, rain: .3, dark: .25, look: { exposure: 1.3, sat: 1.2, contrast: 1.28, rays: .7 } },
   // Sun and showers: big clouds with rain under them and blue sky between
   showers: { sunEl: 24, sunAz: 238, haze: .7, cloud: [1500, 5200, .50, .045], cloudShape: [38000, 7600, 960, .85], cloudShadow: .7, cirrus: .4, sea: 10, wind: [13, 6], snow: 1500, wet: .75, rain: .8, dark: .45, deck: .4, look: { exposure: 1.42, sat: 1.2, contrast: 1.26, rays: .9, tint: [1.04, 1, .95] } },
+  // Golden hour without the fog, for any city.
+  evening: { sunEl: 7.5, sunAz: 268, haze: 1.15, hazeH: 1, cloud: [1700, 4300, .46, .042], cloudShape: [46000, 7600, 950, .5], cirrus: .8, sea: 8, wind: [8, 3], snow: 1900, look: { exposure: 1.4, sat: 1.26, contrast: 1.2, rays: 1 } },
   // San Francisco, golden hour, fog through the Gate
   sanfrancisco: { sunEl: 7, sunAz: 262, haze: 1.2, hazeH: .9, cloud: [85, 200, .0, .05], cloudShape: [15000, 2300, 420, .55], fog: [38200, -2300, .15, 1], cirrus: .85, sea: 7, wind: [7, 1], snow: 2400, look: { exposure: 1.4, sat: 1.26, contrast: 1.2, rays: 1 } },
   // The Spine, dusk

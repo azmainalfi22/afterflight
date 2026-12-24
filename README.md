@@ -9,6 +9,7 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 ## What you can do
 
 - **Campaign**: five missions in three chapters and the flights between them, one story from first light over Sydney to the edge of space. World Defense: Sydney and Melbourne. Air Dominance: San Francisco and New York. Final Frontier: Obsidian.
+- **Arcade**: tap, fly, shoot, one more go. Waves that never end and get harder, a boss every fifth, three jets and one score to beat. Every few waves you pick one of three upgrades. The daily flight is the same for everybody, and small orders pay credits for the hangar.
 - **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
 - **Hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings. What you earn buys jets and better parts.
 - **Enemies that work together**: one comes from the front while another hooks round behind you. They bait you, break off when they burn, and learn how you fly.
@@ -38,7 +39,7 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 | Change view | V |
 | Look around | R |
 | World map (free roam) | M, or G |
-| Photo mode | O |
+| Next filter | O |
 | Pause | P, or Esc |
 
 Every key can be changed in the settings. A gamepad works too.

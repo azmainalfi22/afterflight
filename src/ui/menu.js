@@ -4,13 +4,14 @@
 //   menu.show(name, data)     loading { progress 0..1, text } | error { title, text } | title | map { level } | brief { level } |
 //                             hangar { options: [{ id, name, text, part }], title } | pause { level, objective } | settings |
 //                             debrief { win, level, score, time, kills, accuracy, medals: [id or { id, name, text }], integrity 0..1, cause } |
-//                             ending { cities: { id: integrity } } | photo { fov, hours } | credits
+//                             ending { cities: { id: integrity } } | credits
 //   menu.hide()               back to the flight. menu.open is the name of the page on show, or null.
 //   menu.on(name, fn)         start { level } | resume | restart | quit | next { level } | upgrade { id } | setting { key, value, all }
-//                             openphoto | photo { fov, hours, hud } | savephoto | closephoto | gesture (first click or key: sound may start)
+//                             gesture (first click or key: sound may start)
 import { store } from './store.js'; import { mark, line as oneline, NAME, LINE } from './mark.js';
 import { wide, isWide, wideName, wideFor, side, spot, box } from './side.js';
 import { ACTIONS, keyName } from './input.js';
+import { FILTERS, filterAfter, filterName } from '../engine/filters.js';
 import { Globe, distance, course } from './globe.js';
 import { MISSIONS, VOICES, WORLD, loadMissions, cityState, people } from './missions.js';
 
@@ -47,6 +48,7 @@ const SETTINGS = {
   ],
   Keys: 'keys',
   Picture: [
+    ['filter', 'Filter', 'choice', FILTERS.map(f => [f.id, f.name]), 'The look of the whole game. Vivid is clear, sharp and full of colour, Natural is the picture as it comes out of the camera.'],
     ['quality', 'Detail', 'choice', [['auto', 'Auto'], ['lite', 'Lightest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], s => `Auto times the real picture and takes the best one your device can keep smooth. ${s.quality === 'auto' && s.level ? `Here that is ${LEVEL[s.level.q]}.` : 'Lightest is for older phones and laptops.'}`], ['hud', 'HUD colour', 'choice', [['green', 'Green'], ['amber', 'Amber'], ['blue', 'Blue'], ['white', 'White']]], ['units', 'Units', 'choice', [['aviation', 'Knots and feet'], ['metric', 'Km/h and metres']]], ['shake', 'Camera shake', 'range', 0, 1, .05, v => v ? Math.round(v * 100) + '%' : 'off'], ['reduceFlash', 'Flashes', 'choice', [[false, 'Full'], [true, 'Softer']]], ['reducedMotion', 'Motion in menus and blur', 'choice', [[false, 'Full'], [true, 'Reduced']]], ['speed', 'Show the speed', 'choice', [[false, 'Off'], [true, 'On']], 'One line at the top: pictures a second, how fine they are, and your graphics chip.'],
   ],
   Sound: [['master', 'Volume', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['music', 'Music', 'range', 0, 1, .05, v => Math.round(v * 100) + '%'], ['captions', 'Radio captions', 'choice', [[true, 'On'], [false, 'Off']]]],
@@ -58,7 +60,7 @@ const stars = (list, got, on) => list?.length ? `<ul class="stars${on ? ' won' :
 
 export class Menu {
   constructor({ root = document.getElementById('ui'), input = null, sound = null } = {}) {
-    this.root = root; this.input = input; this.sound = sound; this.fns = {}; this.open = null; this.data = {}; this.stack = []; this.level = Math.min(store.progress.unlocked, MISSIONS.length - 1); this.tab = 'Flying'; this.photo = { fov: 60, hours: 0, hud: false };
+    this.root = root; this.input = input; this.sound = sound; this.fns = {}; this.open = null; this.data = {}; this.stack = []; this.level = Math.min(store.progress.unlocked, MISSIONS.length - 1); this.tab = 'Flying';
     // index.html shows the loading page before any script runs. It is taken over as it stands, so the needle never jumps.
     const early = root.querySelector('.p-loading'); this.page = early || document.createElement('div'); this.note = document.createElement('p'); this.note.className = 'toast'; this.note.setAttribute('role', 'status'); if (!early) this.page.className = 'page'; root.replaceChildren(this.page, this.note); this.offers(); if (early) { this.open = 'loading'; root.classList.add('on'); } this.charts = null;
     root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) this.act(b.dataset.act, b.dataset, b); }); root.addEventListener('input', e => this.changed(e.target));
@@ -84,7 +86,7 @@ export class Menu {
   show(name, data = {}) { if (name !== this.open) this.note?.classList.remove('on');
     if (name === 'loading' && this.open === 'loading') { this.data = data; return this.progress(); } const from = this.open;
     if (name === 'settings' || name === 'credits') { if (from && from !== name) this.stack.push([from, this.data]); } else this.stack.length = 0; if (data.level !== undefined) this.level = data.level;
-    if (from === 'loading') this.lift(); this.open = name; this.data = data; if (name === 'photo') this.photo = { fov: data.fov || 60, hours: data.hours || 0, hud: false }; this.root.classList.add('on'); this.render(true);
+    if (from === 'loading') this.lift(); this.open = name; this.data = data; this.root.classList.add('on'); this.render(true);
   }
   // The loading page fades off whatever is behind it.
   lift() { const s = this.page.querySelector('.load'); if (!s) return; const v = document.createElement('div'); v.className = 'page veil'; v.setAttribute('aria-hidden', 'true'); s.removeAttribute('aria-labelledby'); s.querySelectorAll('[id],[role]').forEach(e => { e.removeAttribute('id'); e.removeAttribute('role'); }); v.append(s); this.root.append(v); setTimeout(() => v.remove(), 500); }
@@ -100,7 +102,7 @@ export class Menu {
   status(i) { const m = MISSIONS[i], u = store.progress.unlocked, v = this.cities[m.id], t = cityState(v); if (m.up) return u > i ? 'Gone' : u === i ? 'Charging' : 'Waiting'; return t === 'lit' ? 'Lit' : t === 'damaged' ? 'Damaged' : t === 'dark' ? 'Dark, standing' : i === u ? 'Under attack' : i < u ? 'Safe' : 'Holding out'; }
   total() { let n = 0; for (let i = 0; i < 4; i++) n += this.safe(i); return store.progress.unlocked >= MISSIONS.length ? WORLD : n; }
   back() {
-    const p = this.stack.pop(), n = this.open; this.beep('uiback'); if (p) { this.open = p[0]; this.data = p[1]; this.render(true); } else if (n === 'map' || n === 'settings' || n === 'credits' || n === 'roam') this.show('title'); else if (n === 'jets') { this.emit('stage', null); this.show(this.data.from === 'roam' ? 'roam' : 'title'); } else if (n === 'worldmap') this.emit('resume'); else if (n === 'roamend') this.emit('quit'); else if (n === 'brief') this.show('map', { level: this.level }); else if (n === 'debrief' || n === 'hangar' || n === 'ending' || n === 'error') return; else if (n === 'pause') this.emit('resume'); else if (n === 'photo') this.emit('closephoto');
+    const p = this.stack.pop(), n = this.open; this.beep('uiback'); if (p) { this.open = p[0]; this.data = p[1]; this.render(true); } else if (n === 'map' || n === 'settings' || n === 'credits' || n === 'roam' || n === 'arcade') this.show('title'); else if (n === 'jets') { this.emit('stage', null); this.show(this.data.from || 'title'); } else if (n === 'worldmap') this.emit('resume'); else if (n === 'roamend' || n === 'arcadeend') this.emit('quit'); else if (n === 'brief') this.show('map', { level: this.level }); else if (n === 'debrief' || n === 'hangar' || n === 'pick' || n === 'ending' || n === 'error') return; else if (n === 'pause') this.emit('resume');
   }
   act(a, d, el) {
     if (a !== 'back') this.beep('ui');
@@ -108,14 +110,13 @@ export class Menu {
       case 'back': return this.back(); case 'campaign': return this.show('brief', { level: Math.min(store.progress.unlocked, MISSIONS.length - 1) }); case 'map': case 'settings': case 'credits': return this.show(a);
       case 'pick': this.level = +d.v; for (const b of this.page.querySelectorAll('[data-act=pick]')) b.setAttribute('aria-current', b === el); this.globe?.select(this.level); this.page.querySelector('.leg').innerHTML = this.leg(); this.page.querySelector('.go').disabled = this.level > store.progress.unlocked; return;
       case 'brief': return this.show('brief', { level: this.level }); case 'fly': return this.emit('start', { level: this.level }); case 'again': return this.data.win || this.data.won ? this.emit('start', { level: this.level }) : this.emit('restart'); case 'tomap': this.emit('quit'); return this.show('map'); case 'next': return this.emit('next', { level: this.level + 1 });
-      case 'openphoto': return this.emit('openphoto'); case 'resume': case 'restart': case 'quit': case 'savephoto': case 'closephoto': return this.emit(a); case 'fit': return this.emit('upgrade', { id: d.v });
+      case 'resume': case 'restart': case 'quit': return this.emit(a); case 'fit': return this.emit('upgrade', { id: d.v });
       case 'tab': this.tab = d.v; return this.render(); case 'bind': el.textContent = 'Press a key'; el.classList.add('wait'); return this.input?.capture(c => { if (c) this.input.bind(d.v, c); this.render(); }); case 'resetkeys': this.input?.resetKeys(); return this.render();
-      case 'hidehud': this.photo.hud = !this.photo.hud; el.setAttribute('aria-pressed', this.photo.hud); return this.emit('photo', this.photo); case 'reload': return location.reload(); default: return this['x_' + a]?.(d, el);
+      case 'reload': return location.reload(); default: return this['x_' + a]?.(d, el);
     }
   }
   changed(el) {
     const k = el.dataset.set; if (k) { const v = el.type === 'range' ? +el.value : JSON.parse(el.value); if (k === 'tilt' && v) this.input?.askTilt(); store.set(k, v); if (k === 'master' || k === 'music') this.sound?.volume?.(store.settings.master, store.settings.music); const o = el.closest('.set')?.querySelector('output'); if (o) o.textContent = this.fmt[k](v); if (el.type === 'range') el.style.setProperty('--v', (v - el.min) / (el.max - el.min)); else this.beep('ui'); }
-    else if (el.dataset.photo) { this.photo[el.dataset.photo] = +el.value; el.style.setProperty('--v', (el.value - el.min) / (el.max - el.min)); el.parentNode.querySelector('output').textContent = el.dataset.photo === 'fov' ? el.value + '°' : this.hour(+el.value); this.emit('photo', this.photo); }
   }
   lit(t) { const o = t.closest?.('[data-part]'); if (!o || this.open !== 'hangar') return; const p = SPOTS[o.dataset.part], c = this.page.querySelector('.spot'); c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', p[2]); for (const b of this.page.querySelectorAll('[data-part]')) b.classList.toggle('lit', b === o); }
 
@@ -123,6 +124,7 @@ export class Menu {
   focusables() { return [...this.page.querySelectorAll('button:not(:disabled), input, a[href]')].filter(e => e.offsetParent && (e.type !== 'radio' || e.checked)); }
   key(e) {
     if (!this.open || this.input?.grab) return; this.keyboard = true; if (e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault();                  // a key held down presses once
+    if (this.open === 'pick' && /^[1-3]$/.test(e.key)) return this.page.querySelectorAll('[data-act=take]')[e.key - 1]?.click();
     const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key], a = document.activeElement; if (e.key === 'Escape' || (e.key === 'p' && this.open === 'pause')) { e.preventDefault(); if (this.open !== 'title' && this.open !== 'loading') this.back(); }
     else if (d && !((d === 'left' || d === 'right') && (a?.type === 'range' || a?.type === 'radio'))) { e.preventDefault(); this.nav(d); }
   }
@@ -144,8 +146,10 @@ export class Menu {
   p_title() {
     const u = store.progress.unlocked, all = u >= MISSIONS.length, m = MISSIONS[Math.min(u, MISSIONS.length - 1)], s = store.settings;
     return `<section class="front" aria-labelledby="h"><h1 id="h" class="mark" aria-label="${NAME}">${oneline()}${mark()}</h1><p class="motto">${LINE}</p>${this.full()}
-      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city, 'data-first')}${row('roam', 'Free roam', 'Fly or defend the world')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', this.input?.s.device === 'touch' ? `Flying help ${s.help ? 'on' : 'off'}` : s.mouseAim ? 'Point and follow' : 'Direct stick')}${this.offer || navigator.standalone === false ? row('install', 'Install the game', 'Its own icon, full screen') : ''}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
+      ${card(`<p class="lead">The fleet that guards the Pacific stopped taking orders last night. Four cities have one jet left between them, and it is yours.</p><nav>${row('arcade', 'Arcade', this.beat(), 'data-first')}${row('campaign', u ? (all ? 'Fly the last mission again' : 'Continue the campaign') : 'Start the campaign', m.city)}${row('roam', 'Free roam', 'Fly or defend the world')}${row('jets', 'Hangar', 'Six jets', 'data-v="title"')}${row('map', 'Open the map', u ? `${people(this.total())} people safe` : 'Four cities, one route')}${row('settings', 'Settings', this.input?.s.device === 'touch' ? `Flying help ${s.help ? 'on' : 'off'}` : s.mouseAim ? 'Point and follow' : 'Direct stick')}${this.offer || navigator.standalone === false ? row('install', 'Install the game', 'Its own icon, full screen') : ''}${row('credits', 'Credits')}</nav>`)}<p class="fine">${CREDIT}</p></section>`;
   }
+
+  beat() { const b = store.progress.arcade.best[0]; return b ? `Beat ${num(b.score)}` : 'Endless waves, one score'; }
 
   leg() {
     const i = this.level, m = MISSIONS[i], open = i <= store.progress.unlocked, b = store.progress.best[i]; let t = ''; if (i > 0) { const a = MISSIONS[i - 1], km = distance(a, m), met = store.settings.units === 'metric'; t = m.up ? `<p>Straight up from the Pacific, as high as the SB-3D can go.</p>` : `<p>From ${a.city}: ${num(met ? km : km / 1.852)} ${met ? 'kilometres' : 'nautical miles'}, first heading ${String(Math.round(course(a, m))).padStart(3, '0')}°.</p>`; }
@@ -180,8 +184,9 @@ export class Menu {
     const L = a => esc(this.input?.label(a) ?? ''), d = this.input?.s.device; if (d === 'touch') return `<p>${store.settings.help ? 'Left thumb steers. Push towards an enemy and the jet follows it. The gun fires by itself.' : 'Left thumb steers. The lever on the left edge is the throttle, all the way up is afterburner.'} Press any button that glows.</p><dl class="keys">${[['Dodge', 'When something comes at you. At the last moment it pays most'], ['Blaster', 'Hold it, then let go'], ['Target', 'Turns the jet to the next enemy'], ['Nova', 'Shows up when it is full']].map(([a, n]) => line(a, n)).join('')}</dl>`;
     return `<dl class="keys">${[['fire', 'Gun'], ['blaster', 'Blaster'], ['nova', 'Nova drive'], ['missile', 'Missile'], ['gift', 'Call for help'], ['flare', 'Dodge'], ['target', 'Next target'], ['faster', 'Throttle up'], ['slower', 'Throttle down'], ['boost', 'Afterburner'], ['view', 'Change view'], ['look', 'Look around']].map(([a, n]) => line(n, L(a))).join('')}</dl>`;
   }
-  p_pause(d) { const w = d.roam, m = w ? { city: w.where } : MISSIONS[this.level], o = d.objective; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Paused</h1>${o ? `<p>${esc(m.city)}. ${esc(o.title || o)}${o.total > 1 ? `, ${o.done} of ${o.total} done` : ''}.</p>` : ''}<nav>${row('resume', 'Back to the flight', '', 'data-first')}${row('openphoto', 'Take a photo')}${row('settings', 'Settings')}${wideFor() === null ? '' : row('wide', wideName(), '', wideFor())}${w ? `${row('atlas', 'World map', this.input?.s.device === 'touch' ? '' : 'M')}${row('restart', w.mode === 'defend' ? 'Start the defence again' : 'Start again')}${row('quit', 'End the flight', w.mode === 'defend' && w.saved ? 'You can go on later' : '')}` : `${row('restart', 'Restart from the checkpoint')}${row('quit', 'Leave the mission')}`}</nav>${w ? '' : `<h2>Three stars</h2>${stars(m.stars, store.progress.stars?.[this.level] || [])}`}<h2>Controls</h2>${this.legend()}`)}</section>`; }
+  p_pause(d) { const w = d.roam, q = d.arcade, m = w ? { city: w.where } : MISSIONS[this.level], o = q ? null : d.objective; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Paused</h1>${o ? `<p>${esc(m.city)}. ${esc(o.title || o)}${o.total > 1 ? `, ${o.done} of ${o.total} done` : ''}.</p>` : q ? `<p>Wave ${q.wave}, ${num(q.score)} points.</p>` : ''}<nav>${row('resume', 'Back to the flight', '', 'data-first')}${row('filter', 'Filter', filterName(store.settings.filter))}${row('settings', 'Settings')}${wideFor() === null ? '' : row('wide', wideName(), '', wideFor())}${q ? `${row('restart', 'Start again')}${row('quit', 'End the flight', 'The score counts')}` : w ? `${row('atlas', 'World map', this.input?.s.device === 'touch' ? '' : 'M')}${row('restart', w.mode === 'defend' ? 'Start the defence again' : 'Start again')}${row('quit', 'End the flight', w.mode === 'defend' && w.saved ? 'You can go on later' : '')}` : `${row('restart', 'Restart from the checkpoint')}${row('quit', 'Leave the mission')}`}</nav>${w || q ? '' : `<h2>Three stars</h2>${stars(m.stars, store.progress.stars?.[this.level] || [])}`}<h2>Controls</h2>${this.legend()}`)}</section>`; }
 
+  x_filter() { store.set('filter', filterAfter(store.settings.filter)); this.render(); }
   p_settings() {
     const touch = matchMedia('(any-pointer: coarse)').matches, fine = matchMedia('(any-pointer: fine)').matches, pages = Object.keys(SETTINGS).filter(t => t !== 'Keys' || fine); if (!pages.includes(this.tab)) this.tab = 'Flying'; this.fmt = {}; const S = SETTINGS[this.tab]; let body = '';
     if (S === 'keys') body = `<p>Pick an action, then press the key or mouse button for it.</p><dl class="binds">${Object.entries(ACTIONS).map(([a, n]) => `<div class="line"><dt>${n}</dt><i></i><dd><button type="button" class="bind" data-act="bind" data-v="${a}" aria-label="${n}, now ${esc(this.names(a, ' or '))}. Press to change">${esc(this.names(a, ', ') || 'Not set')}</button></dd></div>`).join('')}</dl><p><button type="button" class="alt" data-act="resetkeys">Put all keys back</button></p>`;
@@ -207,8 +212,6 @@ export class Menu {
     const t0 = performance.now() + 15200, from = this.sum, f = now => { if (!o.isConnected || p.classList.contains('all')) return; const k = Math.min(1, Math.max(0, (now - t0) / 3600)); if (k > 0) o.textContent = people(from * Math.pow(WORLD / from, k * k * (3 - 2 * k))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f);
   }
 
-  hour(h) { return h === 0 ? 'as it is' : `${h > 0 ? '+' : '−'}${Math.abs(h)} h`; }
-  p_photo() { const p = this.photo, r = (k, n, a, b, s, v, t) => `<div class="dial"><label for="p-${k}">${n}</label><output>${t}</output><input type="range" id="p-${k}" data-photo="${k}" min="${a}" max="${b}" step="${s}" value="${v}" style="--v:${(v - a) / (b - a)}"></div>`; return `<section class="camera" aria-label="Photo mode"><div class="bar">${r('fov', 'Field of view', 20, 110, 1, p.fov, p.fov + '°')}${r('hours', 'Time of day', -6, 6, .5, p.hours, this.hour(p.hours))}<button type="button" class="alt" data-act="hidehud" aria-pressed="${p.hud}">HUD in the picture</button><button type="button" class="go" data-act="savephoto" data-first>Save picture</button><button type="button" class="alt" data-act="closephoto">Done</button></div></section>`; }
 
   p_credits() { return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Credits</h1><div class="body"><p>Afterflight runs in one browser tab, with no plug-ins and nothing to install. The four cities are real: every street and roof line comes from open map data.</p><h2>Map and terrain</h2><p>${CREDIT}</p><p>Coastlines on the globe: Natural Earth, public domain.</p><h2>Type</h2><p>B612 and B612 Mono, drawn for the cockpit screens of Airbus and published by the B612 project authors under the SIL Open Font License 1.1.</p><h2>Code</h2><p>three.js, by its authors, and meshoptimizer, by Arseny Kapoulkine, under the MIT licence. earcut, by Mapbox, under the ISC licence. Coastlines were read through the world-atlas package by Michael Bostock.</p><h2>Everything else</h2><p>The aircraft, the ships and the landmarks were modelled for this game. The sky, the sea, every sound and all of the music are made by the game itself while it runs.</p><p class="hint">The Spine, the Obsidian, the jets and the war are invented. The landmarks are only here to be flown around.</p></div><div class="acts"><button type="button" class="go" data-act="back" data-first>Back</button></div>`)}</section>`; }
 }

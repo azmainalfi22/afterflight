@@ -6,16 +6,16 @@ const ease = (v, to, k, dt) => v + (to - v) * (1 - Math.exp(-k * dt));
 export const VIEWS = ['cockpit', 'chase', 'target'];
 
 export class Rig {
-  constructor(g) { this.g = g; this.view = 'cockpit'; this.cine = null; this.q = new Quaternion(); this.head = new Vector3(); this.hv = new Vector3(); this.yaw = this.pitch = this.lean = 0; this.fov = 64; this.arm = 20; this.eye = new Vector3(0, 1.1, -4.6); this.snap = true; this.photo = null; this.kick = 0; this.calm = false; }
+  constructor(g) { this.g = g; this.view = 'cockpit'; this.cine = null; this.q = new Quaternion(); this.head = new Vector3(); this.hv = new Vector3(); this.yaw = this.pitch = this.lean = 0; this.fov = 64; this.arm = 20; this.eye = new Vector3(0, 1.1, -4.6); this.snap = true; this.kick = 0; this.calm = false; }
   // Recoil: a push against the seat that the neck gives way to.
   punch(k) { if (this.calm) k *= .3; const r = this.g.rnd; this.hv.z += .3 * k; this.hv.x += (r() - .5) * .16 * k; this.hv.y += (r() - .45) * .2 * k; }
-  get inside() { return this.view === 'cockpit' && !this.cine && !this.photo; }
-  get mode() { return this.photo ? 'photo' : this.cine ? 'cine' : this.view === 'cockpit' ? 'cockpit' : 'chase'; }
+  get inside() { return this.view === 'cockpit' && !this.cine; }
+  get mode() { return this.cine ? 'cine' : this.view === 'cockpit' ? 'cockpit' : 'chase'; }
   next() { this.cut(); this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length]; if (this.view === 'target' && !this.g.selected) this.view = 'cockpit'; this.snap = true; }
   cut() { if (this.cine && !this.cine.hold) this.cine = null; this.snap = true; }
   // Film cameras. They end by themselves, and any key ends them early.
   film(type, secs, unit = null, o = {}) {
-    const g = this.g, p = g.player; if (this.photo || this.cine?.hold) return; const c = this.cine = { type, t: 0, secs, unit, hold: !!o.hold, pos: new Vector3(), a: g.rnd() * 6.28, side: g.rnd() < .5 ? 1 : -1, at: new Vector3() };
+    const g = this.g, p = g.player; if (this.cine?.hold) return; const c = this.cine = { type, t: 0, secs, unit, hold: !!o.hold, pos: new Vector3(), a: g.rnd() * 6.28, side: g.rnd() < .5 ? 1 : -1, at: new Vector3() };
     if (type === 'flyby') { v1.copy(p.vel).setY(p.vel.y * .4).normalize(); v2.crossVectors(v1, UP).normalize(); c.pos.copy(p.pos).addScaledVector(p.vel, secs * .52).addScaledVector(v2, 17 * c.side); c.pos.y += 5; c.pos.y = Math.max(c.pos.y, g.world.roof(c.pos.x, c.pos.z) + 5); }
     // a big one on its way into the water: from low over the place where it will go in, a little to the side
     if (type === 'kill' && unit?.end) { const q = unit.end, h = Math.hypot(q.X - q.x, q.Z - q.z) || 1, X = (q.X - q.x) / h, Z = (q.Z - q.z) / h, d = unit.radius * 2.1 + 40; c.pos.set(q.X + X * d - Z * c.side * d * .75, 0, q.Z + Z * d + X * c.side * d * .75); c.pos.y = Math.max(q.Y + unit.radius * .35 + 12, g.world.roof(c.pos.x, c.pos.z) + 8); c.at.copy(unit.pos); }
@@ -27,7 +27,6 @@ export class Rig {
   update(dt, sdt) {
     const g = this.g, c = g.engine.camera, p = g.player, f = p.f, P = f.rPos, Q = f.rQuat, s = g.input.s; let fov = 64;
     v1.set(0, 0, -1).applyQuaternion(Q); const fwd = this.fwd ||= new Vector3(); fwd.copy(v1); const up = this.up ||= new Vector3(); up.set(0, 1, 0).applyQuaternion(Q);
-    if (this.photo) { const h = this.photo; e1.set(h.pitch, h.yaw, 0); v1.set(0, 0, h.dist).applyEuler(e1).add(P); v1.y = Math.max(v1.y, g.world.roof(v1.x, v1.z) + 2); this.look(v1, P, h.roll); c.fov = h.fov; return; }
     const k = this.cine; if (k) {
       k.t += dt; if (k.t > k.secs && !k.hold) { this.cine = null; this.snap = true; } else {
         if (k.type === 'flyby') { this.look(k.pos, v2.copy(P).addScaledVector(f.vel, .02)); fov = clamp(1500 / Math.max(18, k.pos.distanceTo(P)), 14, 62); }

@@ -71,7 +71,7 @@ void main(){ if (vZ > sceneZ()) discard; vec2 p = vUv; float r = length(p), t = 
   float beat = .85 + .15 * sin(t * 6.); c += vC * (exp(-r * r * 26.) * 90. + exp(-r * r * 7.) * 11. * beat + .16 / (r * r + .05) * smoothstep(1.6, .5, r)); c += vec3(dot(vC, vec3(.4))) * exp(-r * r * 60.) * 160.;
   if (r < 1.15) c += vC * (hoop(p, n1, .62, w) * 30. + hoop(p, n2, .80, w) * 24. + hoop(p, n3, .98, w) * 18.);
   c += vC * exp(-p.x * p.x * 420.) * smoothstep(4., .4, abs(p.y)) * 3.2; o = vec4(c * vAir, 0.); }`;
-const KINDS = { repair: [.18, 1, .38], missiles: [1, .55, .12], nova: [.2, .52, 1] };
+const KINDS = { repair: [.18, 1, .38], missiles: [1, .55, .12], nova: [.2, .52, 1], double: [1, .78, .16], rapid: [1, .26, .16], shock: [.62, .36, 1] };
 
 export class Cores {
   constructor(shared, scene) { this.geo = strip(1); this.a = new Float32Array(NC * 8); this.buf = new THREE.InstancedInterleavedBuffer(this.a, 8); this.buf.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < 2; i++) this.geo.setAttribute('b' + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)); this.geo.instanceCount = 0; this.mesh = mesh(this.geo, material(shared, CORE_V, CORE_F), 39); scene.add(this.mesh); this.map = new Map(); }

@@ -8,7 +8,7 @@
 //     free          true while the browser has not given us the mouse: then aimX, aimY is how far the pointer is from the middle of the page, and it works like a stick.
 //     moveX, moveY  raw mouse movement this frame in the units of aimX, aimY, not held inside the circle. 0 for other devices.
 //     boost, brake, fire, blaster: held. blasterUp: true for the frame the blaster is let go.
-//     nova, gift, missile, flare, target, view, pause, photo: true for one frame.
+//     nova, gift, missile, flare, target, view, pause, filter: true for one frame.
 //     lookX, lookY  -1..1 head turned right / up while looking around. device: mouse, keys, touch, pad.
 //
 // Pointer lock can be refused (some embeds, some phones). Then the pointer's place on the page aims instead.
@@ -17,16 +17,16 @@ import { side, spot, box } from './side.js';
 
 export const ACTIONS = {
   up: 'Nose up', down: 'Nose down', left: 'Turn left', right: 'Turn right', rollLeft: 'Roll left', rollRight: 'Roll right', yawLeft: 'Rudder left', yawRight: 'Rudder right',
-  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', blaster: 'Nova blaster (hold to charge)', missile: 'Fire missile', nova: 'Nova drive', gift: 'Call for help', flare: 'Dodge', target: 'Next target', view: 'Change view', look: 'Look around', photo: 'Photo mode', pause: 'Pause',
+  faster: 'Throttle up', slower: 'Throttle down', boost: 'Afterburner', brake: 'Air brake', fire: 'Fire gun', blaster: 'Nova blaster (hold to charge)', missile: 'Fire missile', nova: 'Nova drive', gift: 'Call for help', flare: 'Dodge', target: 'Next target', view: 'Change view', look: 'Look around', filter: 'Next filter', pause: 'Pause',
 };
 const KEYS = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], rollLeft: ['KeyA'], rollRight: ['KeyD'], yawLeft: ['KeyZ'], yawRight: ['KeyX'], faster: ['KeyW'], slower: ['KeyS'],
-  boost: ['ShiftLeft', 'ShiftRight'], brake: ['KeyB'], fire: ['Space', 'Mouse0'], blaster: ['KeyF', 'Mouse2'], missile: ['KeyE', 'Mouse1'], nova: ['KeyQ'], gift: ['KeyG'], flare: ['KeyC'], target: ['KeyT', 'Tab'], view: ['KeyV'], look: ['KeyR'], photo: ['KeyO'], pause: ['KeyP', 'Escape'],
+  boost: ['ShiftLeft', 'ShiftRight'], brake: ['KeyB'], fire: ['Space', 'Mouse0'], blaster: ['KeyF', 'Mouse2'], missile: ['KeyE', 'Mouse1'], nova: ['KeyQ'], gift: ['KeyG'], flare: ['KeyC'], target: ['KeyT', 'Tab'], view: ['KeyV'], look: ['KeyR'], filter: ['KeyO'], pause: ['KeyP', 'Escape'],
 };
-const ONCE = ['nova', 'gift', 'missile', 'flare', 'target', 'view', 'pause', 'photo'], isOnce = new Set(ONCE);
+const ONCE = ['nova', 'gift', 'missile', 'flare', 'target', 'view', 'pause', 'filter'], isOnce = new Set(ONCE);
 // Standard gamepad: triggers are the throttle, the right shoulder is the blaster, the left one the Nova drive.
-const PAD = { 0: 'fire', 1: 'missile', 2: 'flare', 3: 'target', 4: 'nova', 5: 'blaster', 8: 'photo', 9: 'pause', 10: 'brake', 11: 'view', 12: 'gift', 14: 'yawLeft', 15: 'yawRight' };
-const PADNAME = { fire: 'A', missile: 'B', flare: 'X', target: 'Y', blaster: 'Right shoulder', nova: 'Left shoulder', gift: 'D-pad up', photo: 'View button', pause: 'Menu button', view: 'Right stick press', faster: 'Right trigger', boost: 'Right trigger', slower: 'Left trigger', brake: 'Left stick press', yawLeft: 'D-pad left', yawRight: 'D-pad right', look: 'Right stick', up: 'Left stick', down: 'Left stick', left: 'Left stick', right: 'Left stick', rollLeft: 'Not set', rollRight: 'Not set' };
+const PAD = { 0: 'fire', 1: 'missile', 2: 'flare', 3: 'target', 4: 'nova', 5: 'blaster', 8: 'filter', 9: 'pause', 10: 'brake', 11: 'view', 12: 'gift', 14: 'yawLeft', 15: 'yawRight' };
+const PADNAME = { fire: 'A', missile: 'B', flare: 'X', target: 'Y', blaster: 'Right shoulder', nova: 'Left shoulder', gift: 'D-pad up', filter: 'View button', pause: 'Menu button', view: 'Right stick press', faster: 'Right trigger', boost: 'Right trigger', slower: 'Left trigger', brake: 'Left stick press', yawLeft: 'D-pad left', yawRight: 'D-pad right', look: 'Right stick', up: 'Left stick', down: 'Left stick', left: 'Left stick', right: 'Left stick', rollLeft: 'Not set', rollRight: 'Not set' };
 const CODENAME = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', Tab: 'Tab', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' };
 export const keyName = c => CODENAME[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 
@@ -54,7 +54,7 @@ const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost'
 export class Input {
   constructor(el, { root = document.body } = {}) {
     this.el = el; this.root = root; this.cfg = store.settings; this.playing = false; this.locked = false; this.lockRefused = false; this.fns = {};
-    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, photo: false, lookX: 0, lookY: 0, free: false, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
+    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, filter: false, lookX: 0, lookY: 0, free: false, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
     this.held = Object.fromEntries(Object.keys(ACTIONS).map(k => [k, 0])); this.pending = Object.fromEntries(ONCE.map(k => [k, false]));
     this.dx = this.dy = 0; this.mx = this.my = 0; this.kx = this.ky = 0; this.kr = this.kyaw = 0; this.wheel = 0; this.lx = this.ly = 0;           // mouse aim, key aim, key roll and rudder, wheel, head
     this.pad = { on: false, x: 0, y: 0, rx: 0, ry: 0, rt: 0, lt: 0, yaw: 0, b: new Uint8Array(20), nav: 0, id: '' };

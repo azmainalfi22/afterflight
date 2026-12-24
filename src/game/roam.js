@@ -13,7 +13,7 @@ import { SITES, BRIDGES, RACES, NAMES, CITIES } from './places.js';
 
 const H = 'HALE', M = 'MAGPIE', clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), UP = new Vector3(0, 1, 0);
-export const SKIES = [['own', 'Each city as it is'], ['sydney', 'First light'], ['morning', 'Clear morning'], ['sanfrancisco', 'Golden hour'], ['dusk', 'Dusk'], ['newyork', 'Night'], ['showers', 'Sun and showers'], ['melbourne', 'Thunderstorm']];
+export const SKIES = [['own', 'Each city as it is'], ['sydney', 'First light'], ['morning', 'Clear morning'], ['evening', 'Golden hour'], ['dusk', 'Dusk'], ['newyork', 'Night'], ['showers', 'Sun and showers'], ['melbourne', 'Thunderstorm']];
 export const RANKS = [[0, 'Officer Cadet'], [6e3, 'Pilot Officer'], [2e4, 'Flying Officer'], [5e4, 'Flight Lieutenant'], [1.1e5, 'Squadron Leader'], [2.2e5, 'Wing Commander'], [4e5, 'Group Captain'], [7e5, 'Air Commodore'], [1.2e6, 'Air Marshal']];
 export const rankOf = xp => { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { i, name: RANKS[i][1], next: n ? n[1] : null, k: n ? (xp - RANKS[i][0]) / (n[0] - RANKS[i][0]) : 1, need: n ? n[0] - xp : 0 }; };
 // Money: a tenth of the score, and more for each attack beaten.

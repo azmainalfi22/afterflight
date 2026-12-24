@@ -25,7 +25,7 @@ export class Advice {
 
   // The introduction. One at a time, never while something is about to hit, and only once for each kind.
   meet(dt) {
-    const g = this.g, C = this.card; if (C) { if ((C.left -= dt) <= 0) this.card = null; return; } if ((this.wait -= dt) > 0) return; const T = g.selected; if (!T || g.over || g.auto > 0 || g.rig.cine || !g.player.alive || g.nova.on > 0 || g.dodge.soon < 4 || g.state.note.left > 0) return;
+    const g = this.g, C = this.card; if (C) { if ((C.left -= dt) <= 0) this.card = null; return; } if (g.campaign.arcade || (this.wait -= dt) > 0) return; const T = g.selected; if (!T || g.over || g.auto > 0 || g.rig.cine || !g.player.alive || g.nova.on > 0 || g.dodge.soon < 4 || g.state.note.left > 0) return;
     const kind = T.boss ? 'obsidian' : T.kind, F = FOES[kind], met = store.progress.met ||= {}; if (!F || met[kind] || T.pos.distanceTo(g.player.pos) > (T.k.small || T.f ? 2300 : 6500)) return; met[kind] = 1; store.save();
     this.card = { name: F[0], what: F[1], how: F[2], left: 5.5, secs: 5.5, kind }; this.wait = 6; g.radio = null; g.lapse(.22, 2.6); g.play2('card', 'radio', .7);
   }

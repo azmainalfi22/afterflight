@@ -95,12 +95,12 @@ Local metres come from `tools/cities/cities.py` (`merc`, `scale`; `x = (mx - cx)
 
 ## Input (`src/ui/input.js`), class `Input`
 
-`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, photo` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist). On touch screens it also owns the buttons; the HUD tells it what to show with `power()`. The class `hands` brings back the throttle lever and the flare button when the flying help is off.
+`input.update(dt)` then read `input.s`: `aimX, aimY` (-1..1, where the mouse aims on screen), `pitch, roll, yaw` (-1..1 stick), `throttle` (-1..1 change), `boost, brake, fire` (held), `missile, flare, target, view, pause, filter` (true for one frame), `lookX, lookY` (free look while held), `device` (`mouse`, `keys`, `touch`, `pad`), `direct` (true: raw stick, false: mouse-aim assist). On touch screens it also owns the buttons; the HUD tells it what to show with `power()`. The class `hands` brings back the throttle lever and the flare button when the flying help is off.
 
 ## HUD (`src/ui/hud.js`), class `Hud`
 
 `hud.draw(s, dt)` with the frame state the game fills in (`game.state`):
-`mode` (`cockpit|chase|cine|photo`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
+`mode` (`cockpit|chase|cine`), `speed` m/s, `mach, alt, agl, g, aoa` (deg), `heading` (deg), `pitch, roll` (rad), `throttle` 0..1, `burner`, `fuel`, `hp, shield` 0..1, `ammo, heat, missiles, flares`,
 `aim {x,y}` / `bore {x,y}` / `velocity {x,y}` / `lead {x,y}|null` in CSS pixels, `horizon` (project function given),
 `targets[] {x, y, on, dist, kind, name, hp, locked, lock 0..1, selected, closure, ang}`, `threats[] {ang, dist}` incoming missiles, `radar[] {dx, dz, kind}`,
 `warnings[]` (`PULL UP`, `STALL`, `MISSILE`, `OVER G`, `BINGO`), `objective {title, detail, done, total}`, `card {name, what, how, left}|null`, `advice {a: action, t: words}`, `raid {x, y, on, ang, left, n, name}|null` (the attack run to stop), `dodge {ready, wait, soon, last, counter, on}`, `boss {name, hp, phase, phases}|null`, `radio {who, text}|null`, `score, combo, wave`, `hits` (hit marker 0..1), `transit {from, to, progress}|null`.
@@ -141,6 +141,12 @@ To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:
 
 Measure before and after changing any of this, all in `test/game`: `player.test.mjs` (gun, dodge, attack runs, wrecks, messages), `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
 
+## Arcade
+- `src/game/arcade.js`, class `Arcade extends Campaign`: `game.arcade({ seed, city, jet, levels, daily })`, kept as `game.quick`; `game.campaign` is then the Arcade. Five waves make a sector with its own sky: drones, fighters, bombers or meteors, a mix, a boss. Each wave rolls its dice from `seed` and its own number, so a daily flight (`today()`) is the same for everybody whatever happened before; what lies in the sky comes from other dice.
+- Difficulty is one object, `Arcade.level`, set in `fitted()` for every wave and given to the game as `g.hard`. The setting "The enemy" does not count here. `node test/game/waves.mjs [pro | thumbs]` flies bots and prints seconds a wave and jets lost: change numbers only with it.
+- Events: `pick { wave, cards }`, then `game.quick.take(id)`; `order` when a small task is done (`orders.js`); `arcadeover` with the account of the flight. `game.state.arcade` feeds `src/ui/arcadehud.js`, which draws on the HUD's own canvas. Pages: `src/ui/arcade.js`; the picture to share: `src/ui/share.js`, loaded when a flight ends. Scores, streak and orders: `store.progress.arcade`.
+- Links: `?arcade` and `?daily` open the page, `?arcade=sydney` and `?daily=1` fly at once. Tests: `test/game/arcade.test.mjs`.
+
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 
 - `jets.js` one record per jet, `loadout(id, levels)` the resolved numbers. `game.board(id)` puts them on the player: `f.spec`, `gun`, `arms`, `blaster`, `sensors`, `sig`, `trait`, `size`, `model`; `game.kit` is the loadout, `game.jet` the record. The campaign uses the same call.
@@ -156,4 +162,4 @@ Measure before and after changing any of this, all in `test/game`: `player.test.
 
 ## Menus (`src/ui/menu.js`), `index.html`, `style.css`
 
-Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, photo mode, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").
+Title, campaign map, briefing, hangar upgrade, pause, settings, debrief, credits (must show "Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS").
