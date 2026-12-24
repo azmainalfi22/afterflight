@@ -121,7 +121,7 @@ class App {
     m.on('share', async r => { const { share } = await card(); this.engine.render(0, g.focus); const how = await share(r, view, `over ${NAMES[r.city]}`);          // the picture has to be drawn in the same breath in which it is copied
       if (how === 'copied') m.toast('Copied: your score and the link'); });
   }
-  arcade({ city = 'sydney', daily = false, beat = null } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet], ...beat && { beat, city: beat.city, seed: beat.seed } }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
+  arcade({ city = 'sydney', daily = false, beat = null } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet], ...beat && { beat, city: beat.city, seed: beat.seed, twist: beat.twist } }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
   book(r) { const list = orders(r.tally), d = store.arcadeDone(r); settle(r.tally); return { ...r, ...d, list }; }
   // What a peaceful flight or a broken-off defence earned is kept too.
   leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.campaign.arcade) { if (g.playing && !g.quick.ended && g.score > 0) { g.quick.ended = true; this.book(g.quick.summary()); } return; } if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }
@@ -135,7 +135,7 @@ class App {
     this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (!lit) this.world.setMood('sydney');
   }
   fly({ level = 0, upgrades = store.progress.upgrades } = {}) { const leg = this.game.story.indexOf(Math.max(0, Math.min(4, level | 0))); return this.takeoff('Getting you airborne', leg, LEGS[leg].region, () => this.game.start(level, upgrades)); }
-  brief() { const g = this.game, A = g.campaign?.arcade && g.quick, R = !A && g.campaign?.free && g.free; return { arcade: A ? { wave: A.wave, score: g.score, cards: A.got } : null, objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
+  brief() { const g = this.game, A = g.campaign?.arcade && g.quick, R = !A && g.campaign?.free && g.free; return { arcade: A ? { wave: A.wave, score: g.score, cards: A.got, rule: A.rule } : null, objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
   hold(page, data) { this.mode = page === 'hangar' || page === 'pick' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
   resume() { if (this.game.campaign?.arcade && this.game.quick.ended && this.mode === 'pause') return;          // the score is on its way

@@ -43,6 +43,8 @@ export class Unit {
   // Start again as if new, so units can be pooled.
   revive(scale = 1) { this.guard = this.guardMax ||= 0; this.soaked = 0; this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
   // Scale the hit volumes, for rocks of every size.
+  // Bigger or smaller, body and boxes. Structure grows with it; `grow` leaves that as it is.
+  grow(k) { const h = this.max; this.size(k); this.hp = this.max = h; return this; }
   size(k) { this.scale = k; this.radius = this.k.radius * k; this.hp = this.max = this.k.hp * k; for (let i = 0; i < this.parts.length; i++) { const p = this.parts[i], q = this.k.parts[i]; p.x = q[1] * k; p.y = q[2] * k; p.z = q[3] * k; p.hx = q[4] * k; p.hy = q[5] * k; p.hz = q[6] * k; } return this; }
   part(name) { for (const p of this.parts) if (p.name === name) return p; return null; }
   // Axes of things that do not fly.

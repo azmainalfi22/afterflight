@@ -5,6 +5,8 @@ import { Wasp } from './swarm.js';
 import { Stage } from './manta.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, p0 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
+// In the arcade a drone is more than twice its true size: on a phone four metres are three dots of light, and here everybody should see a machine.
+export const BODY = 2.4;
 // Lines through the sky: right, up, forward, in metres from the middle of the stage, evenly spaced in time.
 const LINES = {
   loop: [[-560, 120, 160], [-330, 20, 60], [-110, -70, 0], [80, -60, -20], [130, 50, -20], [30, 130, 0], [-90, 80, 0], [-70, -40, 0], [90, -70, 20], [330, 20, 80], [590, 130, 180]],
@@ -36,7 +38,7 @@ export class Show extends Stage {
   }
   update(dt) {
     const g = this.g; this.t += dt; this.frame(dt); if (this.set < this.sets.length && (this.next -= dt) <= 0) {
-      const S = this.sets[this.set++]; this.next = this.every; for (let i = 0; i < S.n; i++) { this.at(S, i, 0, p0); p0.y = Math.max(p0.y, g.world.roof(p0.x, p0.z) + 60); const u = g.spawn('wasp', p0.x, p0.y, p0.z, this.h, 250); u.vel.copy(u.fwd).multiplyScalar(250); u.size(1.8); u.hp = u.max = 14; for (const q of u.parts) q.hp = q.max = 14; u.brain = new Dancer(u, this, S, i); u.gun = null; this.units.push(u); } g.sfx('whoosh', this.o, .7);
+      const S = this.sets[this.set++]; this.next = this.every; for (let i = 0; i < S.n; i++) { this.at(S, i, 0, p0); p0.y = Math.max(p0.y, g.world.roof(p0.x, p0.z) + 60); const u = g.spawn('wasp', p0.x, p0.y, p0.z, this.h, 250); u.vel.copy(u.fwd).multiplyScalar(250); u.size(BODY); u.hp = u.max = 14; for (const q of u.parts) q.hp = q.max = 14; u.brain = new Dancer(u, this, S, i); u.gun = null; this.units.push(u); } g.sfx('whoosh', this.o, .7);
     }
     let n = 0; for (const u of this.units) if (u.alive && !u.gone) n++; else if (u.brain.smoke) { u.brain.smoke.end(); u.brain.smoke = null; } this.over = !n && this.set >= this.sets.length;
   }

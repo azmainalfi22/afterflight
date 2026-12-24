@@ -1,9 +1,11 @@
-// The seven kinds of attack that free roam can start anywhere. Each is a plain record; `r` is the Roam, `e` the running attack:
+// The nine kinds of attack that free roam can start anywhere. Each is a plain record; `r` is the Roam, `e` the running attack:
 //   e.x, e.z, e.at (top of the place), e.wave, e.str (share of it still standing, 1..0), e.left seconds, e.d own data, e.mark (where the HUD points)
 //   start: put it in the sky when the player comes near; it must respect e.str and e.left, for the player may have been away.
 //   step: true when beaten. stop: the player left, or it is over. own: the attack keeps its own clock while it is on stage.
 import { Vector3 } from 'three';
 import { Hive } from './swarm.js';
+import { Manta, Stage } from './manta.js';
+import { Serpent } from './serpent.js';
 import { WATER } from './places.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, D = 180 / Math.PI, LEG = [[0, -100], [-88, 50], [88, 50]];
@@ -11,6 +13,8 @@ const skill = (W, i = 0) => W + i > 12 ? 'ace' : W + i > 8 ? 'veteran' : W + i >
 // Fighters that come with the bigger attacks.
 const escort = (r, e, n, y = 1200) => { if (n <= 0) return; const a = r.g.rnd() * 6.28, s = Array.from({ length: n }, (_, i) => skill(e.wave - 2, i)); r.flight(n, 'viper', null, e.x + Math.sin(a) * 5200, y, e.z - Math.cos(a) * 5200, a * D + 180, s, { v: 250, home: new Vector3(e.x, y, e.z) }); };
 const flock = (r, e, n, o = {}) => { const g = r.g, W = e.wave, S = g.swarm({ goal: e.at, first: o.first ?? 13, every: clamp(8.6 - W * .32, 3.6, 9), divers: W > 7 ? 2 : 1, guns: Math.min(.4, .1 + W * .02), radius: o.radius || 560, height: o.height || 230, onStrike: u => r.strike(e, u, 1.7) }); S.mine = true; for (let i = 0, a = g.rnd() * 6; n > 0; i++, n -= 9, a += 1.7) S.burst(Math.min(9, n), e.x + Math.cos(a) * (1300 + i * 170), e.at.y + 260 + i * 34, e.z + Math.sin(a) * (1300 + i * 170), a - 1.57, 26, 170); return S; };
+// Whoever circles over the place sets it alight from time to time.
+const scorch = (r, e, g, u, color, dt) => { const q = e.d; if ((q.shot = (q.shot ?? 5) - dt) > 0) return; q.shot = 8; if (Math.hypot(u.pos.x - e.x, u.pos.z - e.z) > 900) return; g.fx.beam(v1.copy(u.pos), e.at, 1.8, color, .5); r.hurt(e.city, .6, e.at); };
 
 export const ATTACKS = {
   swarm: {
@@ -40,22 +44,39 @@ export const ATTACKS = {
     step(r, e, g, dt) { const q = e.d; let n = 0, b = null, d = 1e18; for (const u of q.u) if (u.alive && !u.gone) { n++; const k = u.pos.distanceToSquared(g.player.pos); if (k < d) { d = k; b = u; } } e.done = e.of - n; e.str = clamp(n / e.of, .1, 1); if (b) { e.mark.copy(b.pos); e.mark.y += 14; } if (n && (q.shot = (q.shot ?? 6) - dt) <= 0) { q.shot = 7; const u = b && q.u[Math.floor(g.rnd() * q.u.length)]; if (u?.alive) { v1.copy(u.pos).setY(u.pos.y + 4); g.fx.beam(v1, e.at, 1.6, 0xff7a30, .5); r.hurt(e.city, .9, e.at); } } return n === 0; },
   },
   hive: {
-    name: 'Hive', title: 'Bring down the hive', from: 4, secs: 170, blow: 30, own: true,
+    name: 'Hive', title: 'Bring down the hive', from: 5, secs: 170, blow: 30, own: true,
     say: ['A hive, low and slow, and it is heading for $.', 'Something big is casting a shadow on the way to $. It is a hive.'], won: ['The hive is coming down. $ will need a very large broom.', 'It is breaking up! $ is safe.'],
     detail: e => 'Hold Blaster, let go when a bay glows', clock: () => 'The hive arrives',
     start(r, e, g) { const q = e.d, a = q.a ??= g.rnd() * 6.28, v = 56, R = Math.max(1500, e.left * v + 260), x = e.x + Math.sin(a) * R, z = e.z - Math.cos(a) * R, S = q.s = flock(r, e, 12 + Math.min(18, e.wave)); const u = q.u = g.spawn('hive', x, 430 + e.at.y * .3, z, 0, 0); const B = u.brain = new Hive(u, g, { goal: e.at, speed: v, alt: 430 + e.at.y * .3, swarm: S, most: Math.min(46, 26 + e.wave), heading: a + Math.PI, onArrive: () => { q.here = true; } }); e.of = B.pairs; const gone = Math.round((1 - e.str) * B.pairs); for (let i = 0; i < gone; i++) for (const k of [i * 2, i * 2 + 1]) { const p = B.bays[k]; p.dead = p.immune = true; p.hp = 0; } },
     step(r, e, g) { const u = e.d.u, B = u.brain; if (!u.alive) return true; let n = 0; for (const p of B.bays) if (!p.dead) n++; n /= 2; e.done = e.of - n; e.str = clamp(n / e.of, .15, 1); e.left = Math.max(.1, B.eta); e.mark.copy(u.pos); if (e.d.here) { e.d.here = false; e.left = 0; } return false; },
   },
   wraiths: {
-    name: 'Wraith squadron', title: 'Beat the Wraiths', from: 5, secs: 175, more: W => (W > 8 ? 60 : 0) + (W > 9 ? 70 : 0),      // aces carry a shield, and then there are three
+    name: 'Wraith squadron', title: 'Beat the Wraiths', from: 7, secs: 175, more: W => (W > 8 ? 60 : 0) + (W > 9 ? 70 : 0),      // aces carry a shield, and then there are three
     blow: 22,
     say: ['Wraiths over $. Aces, all of them. They are waiting for you.', 'Black jets circling $. It is the Wraith squadron, and they called you by name.'], won: ['The Wraiths are gone. People at $ are climbing out on the roofs to cheer.', 'Nobody beats Wraiths over a city. Except, apparently, you.'],
     detail: e => 'Dodge when they fire, then hit back',
     start(r, e, g) { const of = e.of = e.wave > 9 ? 3 : 2, n = Math.max(1, Math.round(of * e.str)), a = g.rnd() * 6.28, q = e.d; g.director.max = 2; q.u = r.flight(n, 'ace', null, e.x + Math.sin(a) * 3800, 1100, e.z - Math.cos(a) * 3800, a * D + 180, e.wave > 8 ? 'ace' : 'veteran', { v: 260, home: new Vector3(e.x, 1000, e.z), names: ['Wraith 1', 'Wraith 2', 'Wraith 3'] }); if (e.wave > 6) escort(r, e, 1); },
     step(r, e, g, dt) { const q = e.d; let n = 0, b = null, d = 1e18; for (const u of q.u) if (u.alive && !u.gone) { n++; const k = u.pos.distanceToSquared(g.player.pos); if (k < d) { d = k; b = u; } } e.done = e.of - n; e.str = clamp(n / e.of, .3, 1); if (b) e.mark.copy(b.pos); if (n && (q.shot = (q.shot ?? 8) - dt) <= 0) { q.shot = 9; v1.copy(b.pos); g.fx.beam(v1, e.at, 1.4, 0xff4030, .4); r.hurt(e.city, .9, e.at); } return n === 0; },
   },
+  mantas: {
+    name: 'Mantas', title: 'Shoot the Mantas', from: 4, model: 'manta', secs: 135, blow: 20,
+    say: ['Mantas over $. Wings as wide as a street, and full of fire.', 'Something is circling $ like a shark. More than one of them. Mantas.'], won: ['The last Manta is down. $ has its sky back.', 'No more wings over $. Clean work, Comet.'],
+    detail: () => 'Slip between the pearls, or roll through',
+    start(r, e, g) { const of = e.of = e.wave > 8 ? 3 : 2, n = Math.max(1, Math.round(of * e.str)), q = e.d; let y = e.at.y; for (let i = 0; i < 24; i++) y = Math.max(y, g.world.roof(e.x + Math.sin(i * .262) * 330, e.z - Math.cos(i * .262) * 330)); const S = new Stage(g, undefined, undefined, { x: e.x, y: y + 130, z: e.z }), k = 1.1 + .04 * (e.wave - 4); q.u = []; for (let i = 0; i < n; i++) { const u = g.spawn('manta', e.x, y + 130, e.z, 0, 0); u.brain = new Manta(u, g, S, { slot: i, many: n, dice: g.rnd, wave: Math.min(14, e.wave), stay: 1e9 }); u.hp = u.max *= k; for (const p of u.parts) p.hp = p.max *= k; u.name = 'Manta ' + (of - n + i + 1); q.u.push(u); } if (e.wave > 6) escort(r, e, 1); },
+    step(r, e, g, dt) { const q = e.d; let n = 0, b = null, d = 1e18; for (const u of q.u) if (u.alive && !u.gone) { n++; const k = u.pos.distanceToSquared(g.player.pos); if (k < d) { d = k; b = u; } } e.done = e.of - n; e.str = clamp(n / e.of, .1, 1); if (b) { e.mark.copy(b.pos); scorch(r, e, g, b, 0xff5a86, dt); } return n === 0; },
+    stop(r, e) { for (const u of e.d.u || []) { u.away = true; u.brain?.leave(); } },
+  },
+  serpent: {
+    name: 'Serpent', title: 'Break the serpent', from: 6, model: 'serpent', secs: 190, blow: 27,
+    say: ['A serpent has wound itself around $. It is as long as a street.', 'Fire over $, going round and round. That is one of their serpents.'], won: ['It broke like a chain. $ is safe, and nobody there will believe it.', 'The serpent is gone. $ is still standing.'],
+    detail: e => e.done < e.of ? 'Break it ring by ring' : 'Its jaw is open: hit the core',
+    start(r, e, g) { const of = e.of = Math.min(18, 8 + e.wave), n = Math.max(1, Math.round(of * e.str)), a = g.rnd() * 6.28, R = 260, x = e.x + Math.sin(a) * R, z = e.z - Math.cos(a) * R, y = Math.max(e.at.y, g.world.roof(x, z)) + 180; const S = new Serpent(g, { at: { x, y, z }, dir: new Vector3(Math.cos(a), 0, Math.sin(a)), rings: n, tough: .8 + .03 * (e.wave - 6), err: Math.max(.008, .016 - .0006 * e.wave), home: { x: e.x, y, z: e.z, r: 2400, coil: R } }); e.d.s = S; e.d.t = 0; },
+    // Whoever has fought it for a minute sees it get tired: no serpent goes on for ever.
+    step(r, e, g, dt) { const q = e.d, S = q.s, u = S.u; if (!u.alive) { e.done = e.of; return true; } e.done = e.of - S.rings.length; e.str = clamp(S.rings.length / e.of, .06, 1); e.mark.copy(u.pos); if (S.near && (q.t += dt) > 65 && !S.tired) { S.tired = true; for (const w of S.rings) { w.u.hp = Math.min(w.u.hp, w.u.max * .4); for (const p of w.u.parts) p.hp = Math.min(p.hp, p.max * .4); } g.say('HALE', 'It is getting tired. Finish it!'); } if (!S.near) scorch(r, e, g, u, 0xff7a30, dt); return false; },
+    stop(r, e) { const S = e.d.s; if (!S?.u.alive) return; S.u.away = true; for (const w of S.rings) w.u.away = true; S.leave(); },
+  },
   rail: {
-    name: 'Rail gun ship', title: 'Sink the ship', from: 6, needs: 'w', secs: 205, blow: 32,
+    name: 'Rail gun ship', title: 'Sink the ship', from: 8, needs: 'w', secs: 205, blow: 32,
     say: ['A destroyer has slipped in off $. Its rail gun is charging.', 'Rail gun, aimed straight at $. The reactor is behind the bridge of the ship.'], won: ['She is going down by the stern. $ will be talking about that one.', 'Rail gun is scrap. $ is safe.'],
     detail: e => 'Hold Blaster, let go when the reactor glows', clock: e => `Rail gun fires at ${e.name}`,
     start(r, e, g) {
@@ -67,7 +88,7 @@ export const ATTACKS = {
     stop(r, e, g) { g.fx.beamOff?.('rail'); },
   },
   siphon: {
-    name: 'Siphon', title: 'Bring down the siphon', from: 7, needs: 'n', secs: 215, blow: 30,
+    name: 'Siphon', title: 'Bring down the siphon', from: 9, needs: 'n', secs: 215, blow: 30,
     say: ['A siphon has dropped out of the cloud over $. It is drinking the lights.', 'The lights around $ are going out, block by block. Siphon. Cut its anchors.'], won: ['It is down! Look at the lights around $. Look at them come back!', 'The heart is out. $ is lit again.'],
     detail: e => e.done < 3 ? 'Destroy the three anchors between the towers' : 'Now its heart. It glows under the ring', clock: e => `${NAME(e)} goes dark`,
     start(r, e, g) {
@@ -84,5 +105,5 @@ export const ATTACKS = {
     stop(r, e, g) { e.d.open = false; r.beamsOff(); g.world.power?.(); },
   },
 };
-export const ORDER = ['swarm', 'bombers', 'nest', 'hive', 'wraiths', 'rail', 'siphon'];
+export const ORDER = ['swarm', 'bombers', 'nest', 'mantas', 'hive', 'serpent', 'wraiths', 'rail', 'siphon'];
 const NAME = e => ({ sydney: 'Sydney', melbourne: 'Melbourne', sanfrancisco: 'San Francisco', newyork: 'New York' })[e.city], CORD = { radius: 3.2, color: 0xffb050, power: .8 }, CORE = { radius: 5, color: 0xffd080, power: .7 }, rail = { radius: 1, color: 0xff5020, power: .3 }, RAIL = (r, p) => { rail.radius = r; rail.power = p; return rail; }, dark = { x: 0, z: 0, radius: 0, inside: 1, outside: .05 }, DARK = (x, z, r) => { dark.x = x; dark.z = z; dark.radius = r; return dark; };
