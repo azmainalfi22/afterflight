@@ -18,14 +18,18 @@ export class Help {
   // Free roam with nothing to do: no attack, no course set, no race begun. Then nobody pulls at the stick, and low between the towers it goes slowly enough to look at them.
   get idle() { const C = this.g.campaign; return !!C.free && !C.race && !C.gateway && !C.fight; }
 
-  // Which enemy. What the mission is about comes first, then what is near and ahead; it does not jump about. The one picked by hand stays until it is gone.
+  // Which enemy. What the mission is about comes first, then what is near and ahead; it does not jump about. The one picked by hand stays, until it is gone or has left the picture while another one flies in front of the nose.
   pick(dt) {
-    const g = this.g, p = g.player; if (this.mine && !g.valid(this.mine)) this.mine = null; if (this.mine) { if (g.selected !== this.mine) { g.selected = this.mine; g.lock = 0; } return; } if ((this.look -= dt) > 0 && g.selected) return; this.look = .5; let best = 1e18, T = null;
+    const g = this.g, p = g.player; if (this.mine && (!g.valid(this.mine) || this.lost(dt))) this.mine = null; if (this.mine) { if (g.selected !== this.mine) { g.selected = this.mine; g.lock = 0; } return; } if ((this.look -= dt) > 0 && g.selected) return; this.look = .5; let best = 1e18, T = null;
     for (const u of g.units) {
       if (!g.valid(u)) continue; const w = g.weakOf(u, v1), d = w.distanceTo(p.pos); let k = 1 + v1.sub(p.pos).angleTo(p.fwd) * 2.6 + Math.abs(d - 450) / 130 + (d < 160 ? 2 : 0); if (u.kind === 'hive') k *= u.brain.open < 0 ? 3 : .3; else if (u.brain?.dive && d < 3800) k *= .28; if (u.bonus) k *= 5; if (u.kind === 'siphon' && u.part('heart').immune) k *= 30; if (u.boss) k *= u.parts.some(q => !q.immune && !q.dead) ? .22 : 2;
       if (g.wp.on && !u.k.small && u.pos.distanceTo(g.wp.pos) < 80) k = Math.min(k, 2 + Math.min(d, 4000) / 1300); else if (u.f && g.wp.on && d > 1800) k *= 1.6; if (u === g.selected) k *= .6; if (k < best) { best = k; T = u; }
     }
     if (T !== g.selected) { g.selected = T; g.lock = 0; }
+  }
+  lost(dt) {
+    const g = this.g, p = g.player, T = this.mine, d = v1.copy(T.pos).sub(p.pos).length(), off = v1.angleTo(p.fwd); if (this.chase > 0 || off < .8 && d < 2600) { this.away = 0; return false; } if ((this.away = (this.away || 0) + dt) < 1.2) return false;
+    for (const u of g.units) { if (u === T || !g.valid(u)) continue; const e = v1.copy(u.pos).sub(p.pos).length(); if (e < 1600 && e < d && v1.angleTo(p.fwd) < .5) { this.away = 0; return true; } } return false;
   }
   // The target button: first "turn me onto it", and when it is ahead already, the next one.
   next() { const g = this.g, T = g.selected; if (!T || !(T.k.small && T.brain?.dive) && g.raider() || T.pos.clone().sub(g.player.pos).angleTo(g.player.fwd) < .8) { g.nextTarget(); this.mine = g.selected; } else { this.mine = T; g.sound.play('ui', { gain: .4 }); } this.chase = 9; this.hold = 0; }

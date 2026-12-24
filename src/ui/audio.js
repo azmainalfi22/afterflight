@@ -10,6 +10,7 @@
 //   sound.foe({ gain, pan, rate, dist } | null)      the engine of the nearest other jet, every frame
 //   sound.heat(0..1)   how hot the fight is: the same music, thinner or fuller.   sound.accent()   a blow on the next beat
 //   sound.music('menu' | 'cruise' | 'combat' | 'arcade' | 'threat' | 'nova' | 'boss' | 'finale' | 'saved' | 'win' | 'off')    changes on the next bar line
+//   sound.chime(n)     the n-th link of a chain, a step higher each time, in the key of the music
 //   sound.rise(wave)   arcade: each wave a little faster and with one more layer, each sector a step higher; 0 is the score as it was written
 //   sound.volume(master, music)
 //
@@ -29,7 +30,7 @@ const SFX = {
   thunder: [['thunder1', 'thunder2'], 1, 'o', 3, .2, .2], splash: [['splash'], .7, 'o', 4, .05, .1], whoosh: [['whoosh1', 'whoosh2'], .8, 'o', 3, .15, .05], light: [['light'], .5, 'o', 1, .3, 0], inhale: [['inhale'], .22, 'i', 1, .3, 0], exhale: [['exhale'], .2, 'i', 1, .3, 0],
 };
 const LOOPS = { whine: 'o', core: 'o', burner: 'o', wind: 'o', buffet: 'o', cabin: 'i' }, TONES = { seek: .20, locked: .22, incoming: .24, stall: .22, rain: .5, charge: .30, beam: .34 };
-const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33], lead: [64, 71, 78, 85] };
+const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33], lead: [64, 71, 78, 85], glass: [69, 84] };
 const EARLY = ['ui', 'uiback', 'radio', 'strings38', 'strings45', 'strings52', 'strings59', 'strings66', 'strings73', 'piano50', 'piano57', 'piano62', 'piano69', 'piano74'];
 
 export class Sound {
@@ -98,6 +99,11 @@ export class Sound {
   }
   heat(k) { this.hot = k; }
   rise(wave) { this.wave = wave; }
+  // A chain you can hear: each link one step higher in the key of the music, and round and round at the top. Links that come at once are strung out into a run.
+  chime(i) {
+    if (!this.awake()) return; const c = this.ctx, t = c.currentTime, at = max(t, this.rung || 0); if (at - t > .4) return; this.rung = at + .068; if (!this.bells) { this.bells = c.createGain(); this.bells.gain.value = .42; this.bells.connect(this.inside); const w = c.createGain(); w.gain.value = .3; this.bells.connect(w).connect(this.air); }
+    const k = i < 13 ? i : 9 + [0, 2, 4, 1, 3][i % 5]; this.sample('glass', 62 + 12 * Math.floor(k / 5) + [0, 3, 5, 7, 10][k % 5] + (this.score.key || 0), at, .5 + .03 * min(k, 12), 1, this.bells, .001);
+  }
   accent() { if (this.awake()) this.score.accent(); }
 
   // --- tones --------------------------------------------------------------------------------------------------------------------

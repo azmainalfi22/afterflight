@@ -8,7 +8,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, UP = new Vector3(0, 1, 0),
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 
 // Each wasp's own small state. The swarm writes `dir` and `want`, the wasp turns towards them as fast as it can.
-class Wasp {
+export class Wasp {
   constructor(u, swarm, i) { this.u = u; this.swarm = swarm; this.i = i; this.dir = new Vector3().copy(u.fwd); this.want = 170; this.dive = false; this.rate = 1.9; this.trigger = false; this.gunDir = new Vector3(0, 0, -1); this.home = null; this.seen = 0; this.k = 0; this.bang = 0; this.pass = -1; this.side = 1; this.slot = 0; }
   act(dt) {
     const u = this.u, f = u.fwd, d = this.dir, v = u.vel; let V = v.length() || 1; V += clamp(this.want - V, -60 * dt, 70 * dt); const k = Math.min(1, this.rate * (this.dive ? 1 : this.swarm.g.hard?.calm ?? 1) * dt / Math.max(.05, Math.acos(clamp(f.dot(d), -1, 1)))), ax = v.x, ay = v.y, az = v.z; f.x += (d.x - f.x) * k; f.y += (d.y - f.y) * k; f.z += (d.z - f.z) * k; const l = 1 / (Math.hypot(f.x, f.y, f.z) || 1); f.x *= l; f.y *= l; f.z *= l;

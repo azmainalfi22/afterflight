@@ -9,6 +9,7 @@ export const PAINTS = [
   { id: 'tiger', name: 'Tiger', kind: 3, a: 0xf08a1c, b: 0x14100e, c: 0xf6e7cf, metal: .05, rough: .45, cost: 4000 },
   { id: 'night', name: 'Night shift', kind: 4, a: 0x0b0e13, b: 0x0b0e13, c: 0x6fd0ff, metal: .2, rough: .42, glow: 5, cost: 6000 },
   { id: 'mirror', name: 'Mirror', kind: 5, a: 0xf4f7fa, b: 0xf4f7fa, c: 0xffffff, metal: .72, rough: .12, cost: 9000 },
+  { id: 'airshow', name: 'Air show', kind: 2, a: 0x12357a, b: 0xf4f6f8, c: 0xd0182c, metal: .1, rough: .3, feat: 'Hit all 40 in a bonus round' },
   { id: 'serpent', name: 'Serpent', kind: 6, a: 0x100d0e, b: 0x241a19, c: 0xff3a10, metal: .45, rough: .38, glow: 4, feat: 'Beat the serpent in the arcade' },
   { id: 'gold', name: 'Gold', kind: 5, a: 0xffa61c, b: 0xffa61c, c: 0xffffff, metal: .5, rough: .22, feat: 'Reach wave 15 in the arcade' },
 ];
