@@ -8,7 +8,7 @@ import { U } from '../engine/gpu.js';
 // `.position` is in the aircraft's own space. Moving parts carry their hinge as `userData.axis`.
 
 const BASE = new URL('../../assets/models/', import.meta.url);
-export const MODELS = ['sb3d', 'cockpit', 'viper', 'wasp', 'hive', 'anvil', 'destroyer', 'obsidian', 'siphon', 'missile', 'sam', 'meteor', 'serpent', 'viper_lod', 'wasp_lod'];
+export const MODELS = ['sb3d', 'cockpit', 'viper', 'wasp', 'hive', 'anvil', 'destroyer', 'obsidian', 'siphon', 'missile', 'sam', 'meteor', 'serpent', 'manta', 'viper_lod', 'wasp_lod'];
 /** What any flight shows within its first minute. Everything else is fetched behind the title, or when a flight asks for it. */
 export const FIRST = ['sb3d', 'cockpit', 'viper', 'wasp', 'viper_lod', 'wasp_lod', 'missile'];
 const lib = {}, busy = {}, lit = new Set(), HULLS = { obsidian: 15, siphon: 11, hive: 7, destroyer: 6 };         // size in metres of the large plates
