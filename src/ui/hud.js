@@ -68,8 +68,12 @@ export class Hud {
   // --- text ---------------------------------------------------------------------------------------------------
   sheet(size, col = this.col, bold = true) { size = round(size * 2) / 2; const k = size * 1e4 + (bold ? 5e3 : 0) + (col[0] * 7 + col[1] * 3 + col[2]) % 4999; let s = this.sheets.get(k); if (!s) { if (this.sheets.size > 30) this.sheets.clear(); this.sheets.set(k, s = new Sheet(size, col, this.dpr, bold)); } return s; }
   // align: -1 text starts at x, 0 is centred on x, 1 ends at x. y is the middle of the line.
-  text(f, str, x, y, align = 0) { const n = str.length, a = f.adv; x -= align < 0 ? 0 : align ? n * a : n * a / 2; for (let i = 0; i < n; i++) f.put(this.c, EXTRA[str[i]] || str.charCodeAt(i), x + i * a, y); return x + n * a; }
-  // Numbers, straight from the value to the sheet. A point or comma takes half the room of a digit.
+  // A point or comma takes half the room of a digit.
+  text(f, str, x, y, align = 0) {
+    const n = str.length, a = f.adv, slim = i => str[i] === ',' || str[i] === '.'; let w = n * a; for (let i = 0; i < n; i++) if (slim(i)) w -= a * .5; x -= align < 0 ? 0 : align ? w : w / 2;
+    for (let i = 0; i < n; i++) { const p = slim(i); f.put(this.c, EXTRA[str[i]] || str.charCodeAt(i), p ? x - a * .25 : x, y); x += p ? a * .5 : a; } return x;
+  }
+  // Numbers, straight from the value to the sheet.
   int(f, v, x, y, align = 0, digits = 1, sep = false) { return this.dec(f, v, 0, x, y, align, digits, sep); }
   dec(f, v, places, x, y, align = 0, digits = 1, sep = false) {
     const b = this.buf, neg = v < 0; let q = round(abs(v) * 10 ** places), n = 0, k = 0; if (!(q < 1e9)) q = 0;
@@ -244,7 +248,8 @@ export class Hud {
   // --- a phone, both views: only what a glance can take in. Speed and height, the horizon, where the gun points, where to shoot.
   simple(s) {
     const { c, W, H, u, ink, pale, bx, by } = this, F = this.sheet(15), f = this.sheet(12), cy = H * (W < 620 ? .385 : .44), off = min(W * .2, H * .46), k = 11, T = this.selected(s);
-    c.globalAlpha = .85; this.int(F, s.speed * u.v, W / 2 - off - 18, cy, 1); const e = this.int(s.agl * u.h < u.low ? this.sheet(15, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1); c.globalAlpha = 1; this.label(u.vn, 10, W / 2 - off, cy + 1, 1, this.col, false, .8); this.label(u.hn, 10, e + 4, cy + 1, -1, this.col, false, .8);
+    // In the arcade the sky belongs to the enemies: no speed, and the height only when it gets very low.
+    const low = s.agl * u.h < u.low * (s.arcade ? .4 : 1); c.globalAlpha = .85; if (!s.arcade) this.int(F, s.speed * u.v, W / 2 - off - 18, cy, 1); const e = !s.arcade || low ? this.int(low ? this.sheet(15, AMBER) : F, s.alt * u.h, W / 2 + off, cy, -1) : 0; c.globalAlpha = 1; if (!s.arcade) this.label(u.vn, 10, W / 2 - off, cy + 1, 1, this.col, false, .8); if (e) this.label(u.hn, 10, e + 4, cy + 1, -1, this.col, false, .8);
     this.ladder(s, 45, k * 7, k * 3.4, 40, f, this.dim); this.dim.flush(c, this.css, 1.6, .7, .5);
     pale.arc(bx, by, 9); pale.arc(bx, by, 1.1); for (let i = -1; i <= 1; i += 2) { pale.line(bx + i * 9, by, bx + i * 17, by); pale.line(bx, by + i * 9, bx, by + i * 14); }
     if (T && s.missiles > 0 && T.lock > 0) this.seeker(s, ink, k); if (s.lead) this.pipper(s, ink, k, T); this.scope(s, 10, true);

@@ -7,6 +7,9 @@ import { Mount } from './enemies.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, UP = new Vector3(0, 1, 0), t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3();
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 
+// How many times its true size a drone is in the game. Four metres are three dots of light on a phone, and everybody should see a machine.
+export const BODY = 2.4;
+
 // Each wasp's own small state. The swarm writes `dir` and `want`, the wasp turns towards them as fast as it can.
 export class Wasp {
   constructor(u, swarm, i) { this.u = u; this.swarm = swarm; this.i = i; this.dir = new Vector3().copy(u.fwd); this.want = 170; this.dive = false; this.rate = 1.9; this.trigger = false; this.gunDir = new Vector3(0, 0, -1); this.home = null; this.seen = 0; this.k = 0; this.bang = 0; this.pass = -1; this.side = 1; this.slot = 0; }
@@ -20,7 +23,7 @@ export class Wasp {
 export class Swarm {
   // goal: what they are after. mode: 'ring' round the goal and dive on it, 'chase' the player, 'path' along a line.
   constructor(g, o = {}) { this.g = g; this.units = []; this.goal = o.goal || null; this.mode = o.mode || (this.goal ? 'ring' : 'chase'); this.radius = o.radius || 620; this.height = o.height || 300; this.every = o.every || 6; this.next = o.first ?? 12; this.guns = Math.min(1, (o.guns ?? .4) * 2.4 * (g.hard?.hurt || 1)); this.onStrike = o.onStrike || (() => {}); this.path = o.path || null; this.floor = o.floor ?? 45; this.t = 0; this.turn = 0; this.lead = new Vector3(); this.pack = Math.max(2, (o.divers > 1 ? 4 : 3) + (g.hard?.max || 0)); this.raid = null; this.from = new Vector3(); this.tease = 1; this.flip = 1; this.rams = o.rams || 0; this.pause = o.pause || 5; this.charge = 2.5; }
-  add(x, y, z, heading, v = 170) { const u = this.g.spawn('wasp', x, y, z, heading, v); u.vel.copy(u.fwd).multiplyScalar(v); u.brain = new Wasp(u, this, this.units.length); u.gun = this.guns > 0 ? new Gun('wasp') : null; this.units.push(u); return u; }
+  add(x, y, z, heading, v = 170) { const u = this.g.spawn('wasp', x, y, z, heading, v).grow(BODY); u.vel.copy(u.fwd).multiplyScalar(v); u.brain = new Wasp(u, this, this.units.length); u.gun = this.guns > 0 ? new Gun('wasp') : null; this.units.push(u); return u; }
   burst(n, x, y, z, heading, spread = 26, v = 170) { for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt(i + .5) * spread; this.add(x + Math.cos(a) * r, y + Math.sin(i * 1.7) * spread * .8, z + Math.sin(a) * r, heading, v); } return this; }
   leave() { this.gone = true; this.guns = 0; this.mode = 'chase'; this.goal = null; this.run = 1e9; this.out = null; this.raid = null; for (const u of this.units) u.brain.dive = false; }
   get left() { let n = 0; for (const u of this.units) if (u.alive) n++; return n; }

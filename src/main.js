@@ -21,6 +21,7 @@ import { NAMES } from './game/places.js';
 import { moneyFor, rankOf } from './game/roam.js';
 import { LEGS } from './game/campaign.js';
 import { touch, wide } from './ui/side.js';
+import { awake } from './ui/awake.js';
 
 
 const $ = (id) => document.getElementById(id), view = $('view'), S = store.settings;
@@ -148,7 +149,7 @@ class App {
   }
   loop(t) {
     requestAnimationFrame((n) => this.loop(n)); if (t - this.last < (this.half ? 29 : touch ? 10 : 0)) return; const raw = (t - this.last) / 1000; this.last = t; const dt = Math.min(.05, Math.max(.001, raw)), e = this.engine, m = this.mode; if (document.hidden) return; if ((this.asked += raw) > .25) this.measure(); if (m === 'load') return;
-    this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } if (m === 'play' && this.input.s.filter) this.refilter(); const live = m === 'play' || m === 'debrief' || m === 'ending', still = m === 'pause';
+    awake(m === 'play', raw); this.input.update(dt); if (m === 'play' && this.input.s.pause) { this.pause(); return; } if (m === 'play' && this.input.s.filter) this.refilter(); const live = m === 'play' || m === 'debrief' || m === 'ending', still = m === 'pause';
     if (!still) U.uTime.value += dt; if (m === 'title') { if (this.staged) this.stage.update(dt, e.camera); else this.fly_by(dt); this.fx.update(dt); } else if (live) this.game.update(dt);   // a flight runs its own world, effects and sound, so slow motion reaches all of them
     if (m !== 'play') { const F = e.pFinal.u.uFxP.value; F.y = F.z = 0; F.w = 1; }   // the pilot's grey or red vision stays with the pilot
     if (!live) this.world.update(dt); e.render(still ? 0 : dt, live || still ? this.game.focus : undefined);

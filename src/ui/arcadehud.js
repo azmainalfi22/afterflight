@@ -21,7 +21,7 @@ export function arcade(h, s, dt) {
     // Things to pick up, by name.
     for (const q of A.cores) if (q.on) h.label(q.text, small ? 12 : 14 * K, q.x, q.y + (small ? 20 : 24 * K), 0, KIND[q.kind] || WHITE, true, .95);
     // Points, rising from where something fell.
-    for (const q of A.pops) { if (!q.on || !q.see) continue; const t = q.t, f = h.sheet(q.big ? small ? 20 : 24 * K : small ? 14 : 16 * K, q.big ? SUN : WHITE); c.globalAlpha = min(1, (1 - t) * 2.6); h.text(f, q.text, q.x, q.y - 14 - ease(t) * (q.big ? 40 : 26), 0); c.globalAlpha = 1; }
+    for (const q of A.pops) { if (!q.on || !q.see) continue; const t = q.t, f = h.sheet(q.big ? small ? 20 : 24 * K : small ? 14 : 16 * K, q.big ? SUN : WHITE); c.globalAlpha = min(1, (1 - t) * 2.6); const y = q.y - 14 - ease(t) * (q.big ? 40 : 26); if (q.hop > 0) { const z = 1 + .4 * q.hop; c.save(); c.translate(q.x, y); c.scale(z, z); h.text(f, q.text, 0, 0, 0); c.restore(); } else h.text(f, q.text, q.x, y, 0); c.globalAlpha = 1; }
   }
   // The name of the wave: in with a stamp, out with a fade.
   if (A.id !== Q.id) { Q.id = A.id; Q.t = 0; } else Q.t += dt; const t = Q.t, last = 1.9; if (t < last && A.title) {
