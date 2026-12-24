@@ -15,6 +15,7 @@ import { Stage } from './ui/hangar.js';
 import { RoamHud } from './ui/roamhud.js';
 import './ui/arcade.js';
 import { today } from './game/arcade.js';
+import { read as duel } from './game/duel.js';
 import { orders, settle } from './game/orders.js';
 import { NAMES } from './game/places.js';
 import { moneyFor, rankOf } from './game/roam.js';
@@ -57,7 +58,7 @@ class App {
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
     g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null, r.stars); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false));
     this.roaming(); this.arcades();
-    const Q = new URLSearchParams(location.search), quick = Q.has('arcade') || Q.has('daily'); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.get('arcade') || Q.get('daily')) await this.arcade({ city: NAMES[Q.get('arcade')] ? Q.get('arcade') : undefined, daily: Q.has('daily') }); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); if (quick) m.show('arcade'); }
+    const Q = new URLSearchParams(location.search), quick = Q.has('arcade') || Q.has('daily'), beat = duel(Q); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.get('arcade') || Q.get('daily')) await this.arcade({ city: NAMES[Q.get('arcade')] ? Q.get('arcade') : undefined, daily: Q.has('daily') }); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); if (beat) m.show('duel', beat); else if (quick) m.show('arcade'); }
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.stay(); this.ahead().then(() => this.stay(true));
   }
   // What came before sw.js was at work is handed to it, so that the next start needs no download: once with the title, for those who leave soon, and again when the jets are here. Then an installed game fetches the rest of the world too, one file after the other, and then flies without a connection.
@@ -120,7 +121,7 @@ class App {
     m.on('share', async r => { const { share } = await card(); this.engine.render(0, g.focus); const how = await share(r, view, `over ${NAMES[r.city]}`);          // the picture has to be drawn in the same breath in which it is copied
       if (how === 'copied') m.toast('Copied: your score and the link'); });
   }
-  arcade({ city = 'sydney', daily = false } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet] }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
+  arcade({ city = 'sydney', daily = false, beat = null } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet], ...beat && { beat, city: beat.city, seed: beat.seed } }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
   book(r) { const list = orders(r.tally), d = store.arcadeDone(r); settle(r.tally); return { ...r, ...d, list }; }
   // What a peaceful flight or a broken-off defence earned is kept too.
   leave() { const g = this.game, R = g.free; this.staged = false; this.stage?.hide(); if (g.campaign.arcade) { if (g.playing && !g.quick.ended && g.score > 0) { g.quick.ended = true; this.book(g.quick.summary()); } return; } if (g.playing && g.campaign.free && !R.ended && g.score > (R.paid || 0)) { store.earn(moneyFor(g.score - (R.paid || 0), 0), R.defend() ? 0 : g.score * .25); R.paid = g.score; const q = store.progress.roam.run; if (q && R.defend()) { q.paid = q.score = Math.round(g.score); store.save(); } } }

@@ -2,8 +2,9 @@
 // The figures are flown in a frame of their own that stays ahead of the jet and turns after it lazily, so whoever steers calmly has them in view.
 import { Vector3 } from 'three';
 import { Wasp } from './swarm.js';
+import { Stage } from './manta.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), p0 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, p0 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
 // Lines through the sky: right, up, forward, in metres from the middle of the stage, evenly spaced in time.
 const LINES = {
   loop: [[-560, 120, 160], [-330, 20, 60], [-110, -70, 0], [80, -60, -20], [130, 50, -20], [30, 130, 0], [-90, 80, 0], [-70, -40, 0], [90, -70, 20], [330, 20, 80], [590, 130, 180]],
@@ -23,20 +24,15 @@ class Dancer extends Wasp {
   }
 }
 
-export class Show {
+export class Show extends Stage {
   // dice: numbers of this flight, so that a daily flight has the same show for everybody.
   constructor(g, { sector = 1, dice }) {
-    this.g = g; this.t = 0; this.next = .2; this.long = Math.max(6.6, 10 - .5 * sector); this.every = this.long * .5; this.of = 40; this.hits = 0; this.over = false; this.units = []; this.h = g.player.f.heading; this.o = new Vector3(); this.y = null;
-    const L = ['loop', 'eight', 'dive', 'weave', 'wheel']; for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(dice() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } this.sets = L.map((name, i) => ({ name, smoke: SMOKE[i % 3], side: dice() < .5 ? -1 : 1, n: 8, gap: name === 'wheel' ? 0 : name === 'dive' ? .2 : .24 })); this.set = 0; this.frame(1);
-  }
-  // Where the stage is: ahead of the jet, level with it and over the roofs. It keeps its bearing while the jet turns to aim, and comes round only for somebody who flies off.
-  frame(dt) {
-    const g = this.g, p = g.player, w = g.world, off = wrap(p.f.heading - this.h), el = p.fwd.y; this.h = wrap(this.h + Math.sign(off) * Math.min(.7, Math.max(0, Math.abs(off) - .36) * 2) * Math.min(dt, .1)); const s = Math.sin(this.h), c = -Math.cos(this.h), x = p.pos.x + s * FAR, z = p.pos.z + c * FAR; let y = p.pos.y + Math.sign(el) * Math.max(0, Math.abs(el) - .3) * FAR;
-    for (let k = -1; k < 2; k++) { const X = x - c * k * 320, Z = z + s * k * 320; y = Math.max(y, Math.max(w.roof(X, Z), g.skyline.at(X, Z)) + 170); } this.y = this.y === null ? y : this.y + (y - this.y) * Math.min(1, dt * 1.5); this.o.set(x, this.y, z); this.sx = -c; this.sz = s; this.fx = s; this.fz = c;
+    super(g, FAR); this.t = 0; this.next = .2; this.long = Math.max(6.6, 10 - .5 * sector); this.every = this.long * .5; this.of = 40; this.hits = 0; this.over = false; this.units = [];
+    const L = ['loop', 'eight', 'dive', 'weave', 'wheel']; for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(dice() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } this.sets = L.map((name, i) => ({ name, smoke: SMOKE[i % 3], side: dice() < .5 ? -1 : 1, n: 8, gap: name === 'wheel' ? 0 : name === 'dive' ? .2 : .24 })); this.set = 0;
   }
   at(set, i, t, out) {
     if (set.name === 'wheel') wheel(i, set.n, t, set.side, out); else { curve(LINES[set.name], t, out); out.x *= set.name === 'dive' ? i % 2 ? -1 : 1 : set.side; }
-    const { x, y, z } = out; return out.set(this.o.x + this.sx * x + this.fx * z, this.o.y + y, this.o.z + this.sz * x + this.fz * z);
+    return this.put(out);
   }
   update(dt) {
     const g = this.g; this.t += dt; this.frame(dt); if (this.set < this.sets.length && (this.next -= dt) <= 0) {

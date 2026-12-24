@@ -56,13 +56,13 @@ export class Dodge {
 }
 
 // Somebody has to shoot for there to be something to dodge. Where nobody else does, a machine ahead sends the player one missile at a time,
-// always from where it can be seen coming. Those that have missiles of their own (jets, launchers, destroyers) are left to it.
-const OWN = new Set(['viper', 'ace', 'sam', 'destroyer', 'bomb', 'meteor']), GAP = [15, 11, 8.5], ONE = [null], THIN = { ...MISSILES.sting, tvc: 260, burn: 9, boost: 80, gimbal: 1.5 };          // up there is no air for fins: it steers with its engine, and so that burns longer
+// always from where it can be seen coming. Those that have missiles of their own (jets, launchers, destroyers), or pearls, are left to it.
+const OWN = new Set(['viper', 'ace', 'sam', 'destroyer', 'bomb', 'meteor', 'manta']), GAP = [15, 11, 8.5], ONE = [null], THIN = { ...MISSILES.sting, tvc: 260, burn: 9, boost: 80, gimbal: 1.5 };          // up there is no air for fins: it steers with its engine, and so that burns longer
 export class Hunt {
   constructor(g) { this.g = g; this.at = new Vector3(); this.reset(); }
   reset() { this.wait = 15; }
   step(dt) {
-    const g = this.g, p = g.player, c = g.campaign; if (!p.alive || g.over || g.auto > 0 || g.rig.cine || g.advice.card || g.nova.on > 0 || !(c.city || c.free || g.boss)) return;
+    const g = this.g, p = g.player, c = g.campaign; if (!p.alive || g.over || g.auto > 0 || g.rig.cine || g.advice.card || g.nova.on > 0 || !(c.city || c.free || g.boss)) return; if (c.show) { this.wait = Math.max(this.wait, 5); return; }          // the bonus round is for shooting, not for being shot at
     if (g.weapons.missiles.some(m => m.on && m.target === p)) { this.wait = Math.max(this.wait, g.hard.hunt ? g.hard.hunt * .5 : 6); return; } if ((this.wait -= dt) > 0 || !g.dodge.ready) return;
     let best = 1e9, T = null; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.bonus || u.rock || u.brain?.dive || OWN.has(u.kind)) continue; for (const q of u.boss ? u.parts : ONE) { if (q && q.dead) continue; if (q) u.point(q.x, q.y, q.z, v2); else v2.copy(u.pos); v1.copy(v2).sub(p.pos); const d = v1.length(); if (d < (u.boss ? 800 : 1000) || d > 3800) continue; const a = v1.angleTo(p.fwd); if (a > (u.boss ? 1.5 : .9)) continue; const s = a * 900 + Math.abs(d - 1700) * .5 + (u.k.small ? 900 : 0); if (s < best && !g.world.hit(v2, p.pos, null)) { best = s; T = u; this.at.copy(v2); } } }
     if (!T) { this.wait = .8; return; } if (p.pos.y > 9000) (T.arms ||= {}).sting = THIN; this.wait = (g.hard.hunt || GAP[store.settings.difficulty ?? 1]) * (.8 + g.rnd() * .4) * (T.boss ? .6 : 1);

@@ -8,9 +8,9 @@ export const ORDERS = [
   ['nova', 1, 'Use the Nova drive', 250], ['bonus', 20, 'Hit 20 in bonus rounds', 400, 1], ['score', 25000, 'Score 25,000 points', 400], ['bombers', 2, 'Shoot down 2 bombers', 400, 1],
   ['drones', 60, 'Shoot down 60 drones in one flight', 450], ['clean', 1, 'Clear a wave without a scratch', 400], ['wave', 8, 'Reach wave 8', 500],
   ['fighters', 12, 'Shoot down 12 fighters', 500, 1], ['fast', 1, 'Clear a wave in under 15 seconds', 400], ['perfect', 3, 'Make 3 perfect dodges in one flight', 500],
-  ['meteors', 8, 'Shoot 8 meteors in one flight', 500], ['score', 75000, 'Score 75,000 points', 700], ['cores', 6, 'Pick up 6 power-ups in one flight', 500],
+  ['meteors', 8, 'Shoot 8 meteors in one flight', 500], ['slips', 10, 'Slip past 10 pearls', 500, 1], ['score', 75000, 'Score 75,000 points', 700], ['cores', 6, 'Pick up 6 power-ups in one flight', 500],
   ['boss', 2, 'Beat 2 bosses in one flight', 800], ['clean', 4, 'Clear 4 waves without a scratch in one flight', 700], ['wave', 12, 'Reach wave 12', 800],
-  ['kills', 150, 'Shoot down 150 in one flight', 800], ['nova', 4, 'Use the Nova drive 4 times in one flight', 600], ['wraiths', 5, 'Beat 5 Wraiths', 800, 1],
+  ['kills', 150, 'Shoot down 150 in one flight', 800], ['nova', 4, 'Use the Nova drive 4 times in one flight', 600], ['wraiths', 5, 'Beat 5 Wraiths', 800, 1], ['mantas', 6, 'Shoot down 6 mantas', 800, 1],
   ['score', 200000, 'Score 200,000 points', 1200], ['perfect', 8, 'Make 8 perfect dodges in one flight', 1000], ['wave', 20, 'Reach wave 20', 1500], ['shows', 1, 'Hit all 40 in a bonus round', 1500],
 ].map(([key, n, text, pay, all]) => ({ key, n, text, pay, all: !!all }));
 

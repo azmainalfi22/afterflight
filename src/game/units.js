@@ -20,6 +20,8 @@ export const KINDS = {
   // The serpent's head, and one ring of its body. Only the head's core can be hurt for real.
   serpent: { name: 'Serpent', hp: 2600, radius: 44, big: true, parts: [['hull', 0, 2, -4, 11, 10, 34, .3, 1], ['heart', 0, -5.4, -1.5, 8.5, 7.5, 11, 1.25, .92], ['fin_l', -16, 3, 20, 7, 6, 24, .3, 1], ['fin_r', 16, 3, 20, 7, 6, 24, .3, 1]], heat: 3, rcs: 12, score: 1200 },
   coil: { name: 'Serpent', hp: 330, radius: 19, coil: true, parts: [['body', 0, 0, 0, 14.5, 14.5, 12, 1, 1]], heat: 1.3, rcs: 3, score: 90 },
+  manta: { name: 'Manta', most: .3, wide: 15.5, hp: 230, radius: 15, parts: [['body', 0, .2, 0, 2.9, 1.5, 8, 1, 1], ['wing_l', -7.4, .4, 1.6, 5, 1, 4.6, .8, 1], ['wing_r', 7.4, .4, 1.6, 5, 1, 4.6, .8, 1], ['bay_l', -5.7, .3, 5, 3.2, 1.3, 1.8, 1.6, .5], ['bay_r', 5.7, .3, 5, 3.2, 1.3, 1.8, 1.6, .5]], heat: 1.2, rcs: 2, score: 350 },
+  pearl: { name: 'Pearl', hp: 6, radius: 8, pearl: true, parts: [['body', 0, 0, 0, 6, 6, 6, 1, 1]], heat: 0, rcs: .1, score: 15 },
   bomb: { name: 'City-breaker', hp: 46, radius: 7, parts: [['body', 0, 0, 0, 3, 3, 5, 1, 1]], heat: .8, rcs: 1, score: 400 },
   // the ring is four sides with air between them, so a brave pilot can fly through it
   siphon: { name: 'Siphon', hp: 1e7, radius: 190, big: true, parts: [['ring', 0, 4, -96, 72, 12, 9, 0, 1], ['ring_2', 0, 4, 96, 72, 12, 9, 0, 1], ['ring_3', -96, 4, 0, 9, 12, 72, 0, 1], ['ring_4', 96, 4, 0, 9, 12, 72, 0, 1], ['spire', 0, 85, 0, 13, 62, 13, 0, 1], ['heart', 0, 0, 0, 17, 20, 17, 1, 1]], heat: 3, rcs: 40, score: 2500 },
@@ -41,7 +43,7 @@ export class Unit {
   // Start again as if new, so units can be pooled.
   revive(scale = 1) { this.guard = this.guardMax ||= 0; this.soaked = 0; this.hp = this.max = this.k.hp * scale; for (const p of this.parts) { p.max = p.hp = p.hp0 ?? p.max; p.dead = false; p.on = true; } this.alive = true; this.gone = false; this.falling = 0; this.lastHit = 99; this.burn = 0; this.lockedBy = 0; this.intent = ''; return this; }
   // Scale the hit volumes, for rocks of every size.
-  size(k) { this.scale = k; this.radius = this.k.radius * k; this.hp = this.max = this.k.hp * k; for (let i = 0; i < this.parts.length; i++) { const p = this.parts[i], q = this.k.parts[i]; p.hx = q[4] * k; p.hy = q[5] * k; p.hz = q[6] * k; } return this; }
+  size(k) { this.scale = k; this.radius = this.k.radius * k; this.hp = this.max = this.k.hp * k; for (let i = 0; i < this.parts.length; i++) { const p = this.parts[i], q = this.k.parts[i]; p.x = q[1] * k; p.y = q[2] * k; p.z = q[3] * k; p.hx = q[4] * k; p.hy = q[5] * k; p.hz = q[6] * k; } return this; }
   part(name) { for (const p of this.parts) if (p.name === name) return p; return null; }
   // Axes of things that do not fly.
   face(heading) { this.fwd.set(Math.sin(heading), 0, -Math.cos(heading)); this.right.set(Math.cos(heading), 0, Math.sin(heading)); this.up.set(0, 1, 0); this.quat.set(0, -Math.sin(heading / 2), 0, Math.cos(heading / 2)); }
@@ -67,9 +69,9 @@ export class Unit {
   // World position of a point given in body axes.
   point(x, y, z, out) { const p = this.pos, r = this.right, u = this.up, f = this.fwd; return out.set(p.x + r.x * x + u.x * y - f.x * z, p.y + r.y * x + u.y * y - f.y * z, p.z + r.z * x + u.z * y - f.z * z); }
 
-  // Takes damage on a part. Broken parts change how it flies. Returns true when this blow finished it.
+  // Takes damage on a part; from a kind with `most` one blow takes no more than that share. Broken parts change how it flies. Returns true when this blow finished it.
   hurt(amount, part = 0) {
-    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; this.soaked = 0; if (p.immune) return false; amount *= this.armour; this.over = 0;
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; this.soaked = 0; if (p.immune) return false; amount *= this.armour; if (this.k.most) amount = Math.min(amount, this.max * this.k.most / p.take); this.over = 0;
     if (this.guard > 0) { this.guard = Math.max(0, this.guard - amount); this.soaked = this.guard > 0 ? 1 : 2; return false; }   // an energy shield takes the whole blow, and breaks with it (soaked 2)
     this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
     if (this.hp <= 0) { this.over = -this.hp; this.hp = 0; this.alive = false; return true; } return false;

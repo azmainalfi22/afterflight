@@ -13,7 +13,7 @@ export function arcade(h, s, dt) {
   const gap = A.score - Q.shown; if (gap > 900) Q.hit = 1; Q.shown = gap < 2 ? A.score : Q.shown + gap * min(1, dt * 9); Q.hit = max(0, Q.hit - dt * 3.2); const size = small ? 25 : 30 * K, pop = h.calm ? 0 : Q.hit * .16, X = small ? W / 2 : W - h.sr - 26 * K, y = small ? 24 : 26 * K + size * .5;
   if (!A.over) {
     c.save(); c.translate(X, y); c.scale(1 + pop, 1 + pop); h.int(h.sheet(size, A.beaten ? SUN : WHITE), Q.shown, 0, 0, small ? 0 : 1, 1, true); c.restore();
-    const line = A.beaten ? 'New best' : A.best > A.score ? 'Best ' + num(A.best) : ''; if (line) h.label(line, small ? 11.5 : 13 * K, X, y + size * .82, small ? 0 : 1, A.beaten ? SUN : WHITE, A.beaten, .85);
+    const line = A.beaten ? A.goal ? 'You beat it' : 'New best' : A.best > A.score ? (A.goal ? 'To beat ' : 'Best ') + num(A.best) : ''; if (line) h.label(line, small ? 11.5 : 13 * K, X, y + size * .82, small ? 0 : 1, A.beaten ? SUN : WHITE, A.beaten, .85);
     // Jets in reserve, then whatever runs out by itself.
     const x = h.sl + (small ? 18 : 26 * K + 8), z = small ? 1 : 1.25 * K; let Y = small ? 116 : 150 * K; wing ||= new Path2D(WING); c.fillStyle = css(WHITE);
     for (let i = 0; i < min(A.lives, 6); i++) { c.save(); c.translate(x + 7 * z + i * 20 * z, Y); c.scale(z, z); c.shadowColor = 'rgba(2,10,14,.8)'; c.shadowBlur = 4; c.fill(wing); c.restore(); } if (A.lives) Y += 26 * z;

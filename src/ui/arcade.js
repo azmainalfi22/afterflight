@@ -32,6 +32,13 @@ Object.assign(P, {
       <div class="acts"><button type="button" class="go" data-act="wave" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },
   a_arcade() { for (const i of this.page.querySelectorAll('input[type=radio]')) i.addEventListener('change', () => { this.quickSet[i.name] = i.value; }); },
+  // Somebody sent their score: the same waves over the same city, and the number to beat.
+  p_duel(d) {
+    if (d.score) this.duel = d; d = this.duel; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Beat ${num(d.score)}</h1><p>Somebody made that many points over ${NAMES[d.city]}${d.wave ? ` and got as far as wave ${d.wave}` : ''}. You meet the same waves. You have three jets.</p>
+      <div class="body"><nav>${jets('duel')}</nav></div>
+      <div class="acts"><button type="button" class="go" data-act="accept" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
+  },
+  x_duel() { this.show('duel', this.duel); }, x_accept() { this.emit('arcade', { beat: this.duel }); },
   x_arcade() { this.show('arcade'); }, x_wave() { this.emit('arcade', { ...this.quickSet }); }, x_daily() { this.emit('arcade', { daily: true }); },
 
   // --- between two waves: three things, one of them stays -------------------------------------------------------------------------
@@ -44,9 +51,9 @@ Object.assign(P, {
 
   // --- after it --------------------------------------------------------------------------------------------------------------------
   p_arcadeend(d) {
-    const D = d.day, more = d.top - d.score, said = D ? D.best ? D.top ? 'Your best try today.' : 'Your first try today. Fly it again as often as you like.' : `${num(D.top - d.score)} points short of your best try today.` : d.place === 0 ? d.top ? `Your best flight, ${num(-more)} points more than before.` : 'The first flight on your list.' : more > 0 ? `${num(more)} points short of your best.` : '';
+    const D = d.day, B = d.beat, won = B && d.score > B.score, more = d.top - d.score, said = B ? won ? `You beat ${num(B.score)}. Send yours back.` : `${num(B.score - d.score + 1)} more points and you would have beaten ${num(B.score)}.` : D ? D.best ? D.top ? 'Your best try today.' : 'Your first try today. Fly it again as often as you like.' : `${num(D.top - d.score)} points short of your best try today.` : d.place === 0 ? d.top ? `Your best flight, ${num(-more)} points more than before.` : 'The first flight on your list.' : more > 0 ? `${num(more)} points short of your best.` : '';
     const paid = d.money + (D?.bonus || 0) + d.orders.reduce((n, o) => n + o.pay, 0);
-    return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h"${!D && d.place === 0 || D?.best && D.top ? ' class="new"' : ''}><span class="run">${num(d.score)}</span> points</h1><p>${said}${D?.bonus ? ` ${D.streak > 1 ? `Day ${D.streak} in a row` : 'Daily flight'}: ${num(D.bonus)} credits.` : ''}</p>
+    return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h"${B ? won ? ' class="new"' : '' : !D && d.place === 0 || D?.best && D.top ? ' class="new"' : ''}><span class="run">${num(d.score)}</span> points</h1><p>${said}${D?.bonus ? ` ${D.streak > 1 ? `Day ${D.streak} in a row` : 'Daily flight'}: ${num(D.bonus)} credits.` : ''}</p>
       <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}${(d.paints || []).map(p => line('New paint', PAINT[p].name)).join('')}</dl><h2>Orders</h2>${list(d.list)}</div>
       <div class="acts"><button type="button" class="go" data-act="restart" data-first>Fly again</button><button type="button" class="alt" data-act="share">Share</button><button type="button" class="alt" data-act="jets" data-v="arcade">Hangar</button><button type="button" class="alt" data-act="quit">Title</button></div>`, 'wide')}</section>`;
   },
