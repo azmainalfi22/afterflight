@@ -1,7 +1,7 @@
-// node test/game/roam.test.mjs [attacks | late | rules | giants | races | thumbs | bridges | approach | careless | runs] [jet]   Bot pilots fly free roam. No word: everything, side by side in child processes.
+// node test/game/roam.test.mjs [attacks | late | rules | giants | races | thumbs | bridges | approach | answer | careless | runs] [jet]   Bot pilots fly free roam. No word: everything, side by side in child processes.
 //   attacks: every kind of attack, the six jets in turn. late: the same at attack 10, where aces carry shields; two of four must be won, because one try depends much on chance. rules: numbers of the hangar, the slipstream, a lost jet, the end of a run, saving.
 //   giants: the Mantas and the serpent circle over a place nobody helps, never touch a roof, and fly off when it is over.
-//   bridges: under each of them with a thumb, and over it; while the ring of light is there, pushing the stick is enough. approach: 360 times at a bridge from anywhere, in any way, and hardly ever a jet lost. careless: low over the houses, stick anywhere, hardly ever a crash.
+//   bridges: under each of them with a thumb, and over it; while the ring of light is there, pushing the stick is enough. approach: 360 times at a bridge from anywhere, in any way, and hardly ever a jet lost. answer: the way `escape()` flies ahead in thought is the way each jet then really flies. careless: low over the houses, stick anywhere, hardly ever a crash.
 //   races: the ring race of every city, flown by the bot. thumbs: the same with a thumb, half a dozen moves a second, a little late and never exact: every ring can be had.
 //   runs: Defend the world with each jet for some minutes.
 import { check, yes, done } from './setup.mjs'; import { spawn } from 'node:child_process';
@@ -77,9 +77,20 @@ const T = {
       all += crash; console.log(`       ${city.padEnd(13)} ${crash} lost`); }
     Math.random = real; check('jets lost in careless low flying', all, 0, only ? 1 : 2, `in ${(T / 60).toFixed(0)} minutes`);
   },
+  async answer() {
+    const g = await make(3), I = g.input.s, p = g.player; let hope = 0, care = 0, M = 0; Object.assign(g.world, { roof: () => 0, house: () => -1, ground: () => 0, height: () => -40, hit: () => null }); const look = Object.getPrototypeOf(g).escape;
+    for (const j of JETS) { await g.roam({ mode: 'peace', city: 'sydney', jet: j.id }); g.world.collide.length = 0; g.free.raceStep = () => {}; I.device = 'touch'; g.escape = m => M ? (m === M ? 9 : 1) : 99; for (let i = 0; i < 20; i++) g.update(1 / 30); let up = 0, late = 0; const o = [];
+      for (const V of [210, 290]) for (const [ax, ay] of [[0, 0], [-1, 0], [0, -.8], [0, .8]]) for (const m of [1, 2, 3]) {
+        M = 0; g.saving = 0; g.place(-3000, 900, -3000, 40, V); for (let i = 0; i < 45; i++) { g.auto = 0; p.hp = p.max; I.aimX = i > 15 ? ax : 0; I.aimY = i > 15 ? ay : 0; g.update(1 / 30); }
+        const v = p.vel, h = Math.hypot(v.x, v.z), fx = v.x / h, fz = v.z / h, P = p.pos.clone(), way = [], k = m === 1 ? 0 : m === 2 ? -1 : 1, gain = (x, y, z) => k ? k * ((z - P.z) * fx - (x - P.x) * fz) : y - P.y; look.call(g, m, 0, way); M = m;
+        for (let i = 1; i < 61; i++) { g.auto = 0; p.hp = p.max; g.update(1 / 30); g.way = m; g.saving = Math.max(1, g.saving); if (i % 15 === 0) { const n = (i / 3 - 1) * 3, d = gain(way[n], way[n + 1], way[n + 2]) - gain(p.pos.x, p.pos.y, p.pos.z); up = Math.max(up, d); late = Math.max(late, -d); } }
+      }
+      hope = Math.max(hope, up); care = Math.max(care, late); console.log(`       ${j.name.padEnd(12)} too hopeful by ${up.toFixed(0)} m at most, too careful by ${late.toFixed(0)}`); }
+    check('metres too hopeful within two seconds', hope, 0, 14); check('metres too careful', care, 0, 48);
+  },
   async runs(jet) { for (const j of jet ? [jet] : JETS.map(q => q.id)) { const g = await make(31); await g.roam({ mode: 'defend', city: 'sydney', jet: j }); const R = g.free; let slips = 0, was = 0, sum = 0; const t = fly(g, pilot(g), 420, () => { const s = !!R.slip; if (s && !was) slips++; was = s; return !!g.done; }); for (const q of Object.values(R.cities)) sum += q.hp; yes(`seven minutes in ${j}`, R.saved >= 3 && slips > 0 && t > 200, `attack ${R.wave}, saved ${R.saved}, crossings ${slips}, cities ${(sum / 4).toFixed(0)}, reserve ${R.lives}, score ${Math.round(g.score)}`); } },
 };
 if (import.meta.url === new URL('file://' + process.argv[1]).href) {
   const [, , what, jet] = process.argv; if (what) { await T[what](jet); done(); } else {
-    const jobs = [['late'], ['attacks'], ['giants'], ['rules'], ['races'], ['thumbs'], ['bridges'], ['approach'], ['careless'], ...JETS.map(j => ['runs', j.id])], one = a => new Promise(r => { let o = ''; const p = spawn(process.execPath, [process.argv[1], ...a]); p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += d; }); p.on('close', c => { console.log(`== ${a.join(' ')}\n${o.trim()}`); if (c) process.exitCode = 1; r(); }); }), run = async () => { while (jobs.length) await one(jobs.shift()); }; await Promise.all([run(), run(), run(), run()]); }
+    const jobs = [['late'], ['attacks'], ['giants'], ['rules'], ['races'], ['thumbs'], ['bridges'], ['approach'], ['answer'], ['careless'], ...JETS.map(j => ['runs', j.id])], one = a => new Promise(r => { let o = ''; const p = spawn(process.execPath, [process.argv[1], ...a]); p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += d; }); p.on('close', c => { console.log(`== ${a.join(' ')}\n${o.trim()}`); if (c) process.exitCode = 1; r(); }); }), run = async () => { while (jobs.length) await one(jobs.shift()); }; await Promise.all([run(), run(), run(), run()]); }
 }

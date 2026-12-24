@@ -79,7 +79,7 @@ export class Flight {
     atmosphere(y, A); this.mach = speed / A.a; const m = this.spec.mass + this.fuel, a = clamp(m * G * c / (.5 * A.rho * speed * speed * this.spec.S * lut(LIFT, this.mach) * this.spec.lift), 0, this.spec.aLim * D2R);
     this.alpha = a; this.beta = 0; const hp = climb + a; this.quat.setFromAxisAngle(vB.set(0, 1, 0), -heading); this.rQuat.setFromAxisAngle(vB.set(1, 0, 0), hp); this.quat.multiply(this.rQuat);
     this.axes(); this.ctl.aim.copy(this.fwd); this.ctl.rate.set(0, 0, 0); this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.ctl.brake = 0; this.ctl.burner = false; this.ctl.override = false;
-    this.tas = speed; this.qbar = .5 * A.rho * speed * speed; this.gAvail = 1; this.sync(); return this;
+    this.tas = speed; this.qbar = .5 * A.rho * speed * speed; this.gAvail = 1; this.strain = this.spec.gMax; this.sync(); return this;
   }
   // Turn it to this heading, climb and bank, whatever it was doing: for wrecks on their last way down.
   pose(h, e, roll) { this.quat.setFromAxisAngle(vB.set(0, 1, 0), -h).multiply(qH.setFromAxisAngle(vB.set(1, 0, 0), e)).multiply(qH.setFromAxisAngle(vB.set(0, 0, 1), -roll)); this.axes(); }
@@ -159,7 +159,7 @@ export class Flight {
     // ---- fly-by-wire ----------------------------------------------------------------------------
     const free = c.override && qS * 1.9 < sp.gMax * W, aLim = (free ? 62 : sp.aLim) * D2R, clMax = this.lift(sp.aLim * D2R, M) * (.4 + .3 * (dm.wingL + dm.wingR)); let nMax = (qS * clMax + T * Math.sin(sp.aLim * D2R)) / W, nLow = -.6 * nMax;
     const gasN = this.thin * 9.4 * smooth(26000, 9000, qb); if (gasN > 0) { nMax = Math.sqrt(nMax * nMax + gasN * gasN); nLow = -nMax * .6; }
-    this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, (this.gTol ?? 6.8) + this.thin * 2.6 - .1, (c.mode === 'aim' ? smooth(.42, .68, this.pilot.stress) : smooth(.62, .88, this.pilot.stress)) * (c.override ? 0 : 1)) : sp.gMax, hi = Math.min(nMax, strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
+    this.gAvail = nMax; const strain = sp.humanPilot ? lerp(sp.gMax, (this.gTol ?? 6.8) + this.thin * 2.6 - .1, (c.mode === 'aim' ? smooth(.42, .68, this.pilot.stress) : smooth(.62, .88, this.pilot.stress)) * (c.override ? 0 : 1)) : sp.gMax, hi = Math.min(nMax, this.strain = strain, c.gLimit), lo = Math.max(nLow, sp.gMin);
     let nWant, psWant, bWant, yawFF = 0; const Vt = Math.max(V, 40), pMax = sp.roll * D2R * clamp(V / 200, .25, 1) * (1 - .78 * smooth(7, sp.aLim, adeg)) * (1 - .6 * smooth(.05, .2, Math.abs(be))) * (.35 + .325 * (dm.wingL + dm.wingR));
     if (c.mode === 'aim') { this.steer(V, lx, R, g0, nl); nWant = this.cmdN; psWant = this.cmdRoll; bWant = this.cmdBeta + c.yaw * -.09; yawFF = this.cmdYaw; if (c.roll) { const k = Math.abs(c.roll); psWant = lerp(psWant, Math.sign(c.roll) * pMax, Math.min(1, k * 1.15)); } }
     // `hand`: the flying help. It asks for a turn rate, a climb rate (rad/s of the flight path) and the bank that should go with them on the screen.
