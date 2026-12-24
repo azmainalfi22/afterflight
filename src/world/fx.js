@@ -205,6 +205,8 @@ export class FX {
   coreOff(id, taken = true) { const c = this.cores.off(id); if (!c || !taken) return; const p = c.pos, k = c.col; this.glows.add(this.now, GLOW.ring, .5, p.x, p.y, p.z, this.camVel.x * .8, this.camVel.y * .8, this.camVel.z * .8, 2, 30, 1.4, k[0] * 40, k[1] * 40, k[2] * 40); this.glows.add(this.now, GLOW.star, .16, p.x, p.y, p.z, 0, 0, 0, 6, 14, 1.5, k[0] * 160, k[1] * 160, k[2] * 160); this.glitter(p, 44, 70, k[0], k[1], k[2]); }
   // The Nova drive is on: light at the edge of the view and lines of speed. The middle of the picture stays clear.
   novaOn(on) { this.edge.on = !!on; if (on) this.edge.kick = this.reduceFlash ? .15 : 1; }
+  // Full boost, 0..1: lines of air at the edge of the view.
+  rush(k) { this.edge.rush = k; }
   // Energy gathering at the muzzles while the blaster charges. set(0..1) each frame.
   charge(parent, positions) { const c = { parent, pos: positions.map(p => p.clone()), a: 0, slots: positions.map(() => -1), set(a) { this.a = a; }, dispose: () => { const i = this.charges.indexOf(c); if (i >= 0) this.charges.splice(i, 1); } }; this.charges.push(c); return c; }
   glowAt(c) {
@@ -235,5 +237,5 @@ export class FX {
   // `auto`: show them only while the camera really is inside cloud; the shader finds that out by itself.
   wisps(amount, velocity, auto = false) { this.wispVel = !!velocity; this.weather.setWisps(amount, velocity, this.camVel, auto); }
 
-  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp, this.still]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.engine.bolt = 0; this.rain(0); this.wisps(0); }
+  clear() { for (const s of [this.puffs, this.spark, this.shots, this.glows, this.trails, this.streams, this.lines, this.shields, this.shards, this.lamp, this.still]) s.clear(); for (const f of this.flares) f.alive = false; this.bolts.length = 0; this.flashes.fill(-9); this.fires.clear(); this.beams.clear(); this.cores.clear(); this.novaOn(false); this.edge.level = this.edge.rush = 0; this.heat.clear(); this.engine.clouds.u.uFlash.value.w = 0; this.engine.bolt = 0; this.rain(0); this.wisps(0); }
 }

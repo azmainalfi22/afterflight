@@ -115,7 +115,7 @@ All synthesised with WebAudio (`synth.js`, one recipe per sound; `music.js` play
 
 - Per frame: `engine({throttle, burner, speed, mach, g, inside})`; `foe({gain, pan, dist, rate})` the engine of the nearest other jet, or `foe(null)`; `heat(0..1)` how fierce the fight is, which opens or closes the layers of the combat music; `accent()` a drum on a kill that matters.
 - `play(name, {gain, pan, dist, rate, id})`. Ours: `gun, bolt, lance, nova, missile, flare, dry, jam`. What our shots do: `hit, crit` (a vital part), `soft` (a shield), `clang` (armour), `kill`. Theirs: `enemygun` (`id` keeps one voice per gun, three at most), `tell` (about to fire), `paint` (a laser on us), `crack` (a near miss), `hurt`. World: `boom, bigboom, sonic, whoosh, thunder, splash`. Voice and signals: `lock, lost, warn, pull, saymissile, saybingo, radio, ui, uiback`. The table `SFX` in `audio.js` holds level, bus, number at once and shortest gap.
-- `tone(name, on)` with `seek, locked, incoming, stall`; `music(state)` with `menu, cruise, combat, threat, boss, finale, nova, saved, win, off`.
+- `tone(name, on)` with `seek, locked, incoming, stall`; `music(state)` with `menu, cruise, combat, arcade, threat, boss, finale, nova, saved, win, off`.
 
 To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:30` writes down every sound of a simulated flight, and `node test/audio-mix.cjs <out> <out>/sydney/sound.json` renders it through the real mixer to a WAV with its loudness.
 
@@ -144,6 +144,8 @@ Measure before and after changing any of this, all in `test/game`: `player.test.
 ## Arcade
 - `src/game/arcade.js`, class `Arcade extends Campaign`: `game.arcade({ seed, city, jet, levels, daily })`, kept as `game.quick`; `game.campaign` is then the Arcade. Five waves make a sector with its own sky: drones, fighters, bombers or meteors, a mix, a boss. Each wave rolls its dice from `seed` and its own number, so a daily flight (`today()`) is the same for everybody whatever happened before; what lies in the sky comes from other dice.
 - Difficulty is one object, `Arcade.level`, set in `fitted()` for every wave and given to the game as `g.hard`. The setting "The enemy" does not count here. `node test/game/waves.mjs [pro | thumbs]` flies bots and prints seconds a wave and jets lost: change numbers only with it.
+- Bosses take turns, one every fifth wave: the serpent (`serpent.js`), the Wraith leader or twins, the hive. The serpent's rings are units of kind `coil` that follow the path of its head; `brain.cut(ring)` closes the gap, and with the last ring gone the jaw opens. The head has `u.mute` until then: it cannot be aimed at. All rings are one draw call. `game.later(names)` fetches a model during a flight and prepares its shaders, so nothing halts when it appears.
+- Music: `sound.rise(wave)` makes the arcade's own score (`Score.cabinet`) faster with each wave, adds a layer in each of the first five and goes up in key with every sector. `game.reset()` puts it back.
 - Events: `pick { wave, cards }`, then `game.quick.take(id)`; `order` when a small task is done (`orders.js`); `arcadeover` with the account of the flight. `game.state.arcade` feeds `src/ui/arcadehud.js`, which draws on the HUD's own canvas. Pages: `src/ui/arcade.js`; the picture to share: `src/ui/share.js`, loaded when a flight ends. Scores, streak and orders: `store.progress.arcade`.
 - Links: `?arcade` and `?daily` open the page, `?arcade=sydney` and `?daily=1` fly at once. Tests: `test/game/arcade.test.mjs`.
 
