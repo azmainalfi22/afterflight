@@ -3,17 +3,20 @@
 //   menu.on('arcade', { city, daily }), menu.on('take', id), menu.on('share', data of the last page)
 import { Menu } from './menu.js';
 import { store } from './store.js';
-import { JET } from '../game/jets.js';
+import { JET, JETS } from '../game/jets.js';
 import { CITIES, NAMES } from '../game/places.js';
 import { today, CARD } from '../game/arcade.js';
 import { TWIST, rule } from '../game/twists.js';
 import { orders } from '../game/orders.js';
-import { PAINT } from '../game/paints.js';
+import { PAINT, PAINTS } from '../game/paints.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), num = n => Math.round(n || 0).toLocaleString('en'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const card = (inside, cls = '') => `<div class="card ${cls}">${inside}</div>`, line = (a, b) => `<div class="line"><dt>${a}</dt><i></i><dd>${b}</dd></div>`, row = (act, name, value = '', more = '') => `<button type="button" class="row" data-act="${act}" ${more}><span>${name}</span><i></i><b>${value}</b></button>`;
 const pick = (name, legend, list, now) => `<fieldset class="set"><legend>${legend}</legend><div class="choice">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>`;
 const list = L => `<dl>${L.map(o => line(esc(o.text), o.done ? `Done, ${num(o.pay)} credits` : o.n ? `${num(o.n)} of ${num(o.of)}` : `${num(o.pay)} credits`)).join('')}</dl>`, A = () => store.progress.arcade, jets = v => row('jets', 'Your jet', esc(JET[store.progress.hangar.jet].name), `data-v="${v}"`);
+
+// What the credits are for: the next jet, and when all are there the next paint.
+const goal = () => { const h = store.progress.hangar, dear = (a, b) => a.cost - b.cost, q = JETS.filter(j => !h.owned.includes(j.id)).sort(dear)[0] || PAINTS.filter(p => p.cost && !h.paints.includes(p.id)).sort(dear)[0]; return q ? line(q.name, h.money >= q.cost ? 'Ready in the hangar' : `${num(q.cost - h.money)} credits to go`) : ''; };
 
 const ICON = {
   power: 'M9 21V10c0-4 3-7 3-7s3 3 3 7v11zM9 16.5h6', rate: 'M4.5 20v-8L6 9l1.5 3v8zM10.5 20V8L12 4.5 13.5 8v12zM16.5 20v-8L18 9l1.5 3v8z', sides: 'M12 3l3 7v9l-3-2-3 2v-9zM4 9v10M20 9v10M2.5 19h3M18.5 19h3',
@@ -57,7 +60,7 @@ Object.assign(P, {
     const D = d.day, B = d.beat, won = B && d.score > B.score, more = d.top - d.score, said = B ? won ? `You beat ${num(B.score)}. Send yours back.` : `${num(B.score - d.score + 1)} more points and you would have beaten ${num(B.score)}.` : D ? D.best ? D.top ? 'Your best try today.' : 'Your first try today. Fly it again as often as you like.' : `${num(D.top - d.score)} points short of your best try today.` : d.place === 0 ? d.top ? `Your best flight, ${num(-more)} points more than before.` : 'The first flight on your list.' : more > 0 ? `${num(more)} points short of your best.` : '';
     const paid = d.money + (D?.bonus || 0) + d.orders.reduce((n, o) => n + o.pay, 0);
     return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h"${B ? won ? ' class="new"' : '' : !D && d.place === 0 || D?.best && D.top ? ' class="new"' : ''}><span class="run">${num(d.score)}</span> points</h1><p>${said}${D?.bonus ? ` ${D.streak > 1 ? `Day ${D.streak} in a row` : 'Daily flight'}: ${num(D.bonus)} credits.` : ''}${d.why ? ` ${esc(d.why)}` : ''}</p>
-      <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}${(d.paints || []).map(p => line('New paint', PAINT[p].name)).join('')}</dl>${this.kit(d.cards)}<h2>Orders</h2>${list(d.list)}</div>
+      <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}${(d.paints || []).map(p => line('New paint', PAINT[p].name)).join('')}${goal()}</dl>${this.kit(d.cards)}<h2>Orders</h2>${list(d.list)}</div>
       <div class="acts"><button type="button" class="go" data-act="restart" data-first>Fly again</button><button type="button" class="alt" data-act="share">Share</button><button type="button" class="alt" data-act="jets" data-v="arcade">Hangar</button><button type="button" class="alt" data-act="quit">Title</button></div>`, 'wide')}</section>`;
   },
   // The score counts up, as on the old machines.

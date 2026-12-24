@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { Wasp, BODY } from './swarm.js';
 import { Stage } from './manta.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, p0 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, p0 = new Vector3(), p1 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
 // Lines through the sky: right, up, forward, in metres from the middle of the stage, evenly spaced in time.
 const LINES = {
   loop: [[-560, 120, 160], [-330, 20, 60], [-110, -70, 0], [80, -60, -20], [130, 50, -20], [30, 130, 0], [-90, 80, 0], [-70, -40, 0], [90, -70, 20], [330, 20, 80], [590, 130, 180]],
@@ -16,11 +16,13 @@ const curve = (L, t, out) => { const n = L.length - 1, x = clamp(t, 0, 1) * n, i
 // A wheel: from all sides into a ring, round and round, and out like a firework.
 const wheel = (i, n, t, side, out) => { const a = i / n * 6.283 + side * t * 9, r = 62 + 520 * (1 - ease(0, .3, t)) + 620 * ease(.76, 1, t); return out.set(Math.cos(a) * r, 20 + Math.sin(a) * r, 0); };
 
+// Each looks along its own figure, a second and a half ahead, while the whole stage flies on with the jet: the height that will be missing over a roof is won in time.
+// The stage moves with every step of the game, not with every picture, or the formation would twitch on a phone that draws fewer than sixty.
 class Dancer extends Wasp {
-  constructor(u, show, set, i) { super(u, null, i); this.show = show; this.set = set; this.t = -i * set.gap; this.n = 0; this.fresh = true; this.low = -1e9; this.lift = 0; this.smoke = i & 1 ? null : show.g.fx.trail(set.smoke); }
+  constructor(u, show, set, i) { super(u, null, i); this.show = show; this.set = set; this.t = -i * set.gap; this.n = 0; this.fresh = true; this.need = 0; this.lift = 0; this.rise = 0; this.smoke = i & 1 ? null : show.g.fx.trail(set.smoke); }
   act(dt) {
-    const u = this.u, S = this.show, v = u.vel, a = u.acc, ax = v.x, ay = v.y, az = v.z; this.t += dt; if (this.t > S.long) { u.gone = true; u.alive = false; return; }
-    S.at(this.set, this.i, this.t / S.long, p0); if (!(this.n++ & 3)) { const w = S.g.world; this.low = -1e9; for (let k = .15; k < 1.5; k += .4) { const x = p0.x + v.x * k, z = p0.z + v.z * k; this.low = Math.max(this.low, w.roof(x, z) + 60, S.g.skyline.at(x, z) + 60); } if (this.fresh) { this.fresh = false; this.lift = Math.max(0, this.low - p0.y); } } this.lift += (Math.max(0, this.low - p0.y) - this.lift) * Math.min(1, dt * 4); p0.y += this.lift; this.smoke?.push(p0, 1); const j = 1 / dt; v.set((p0.x - u.pos.x) * j, (p0.y - u.pos.y) * j, (p0.z - u.pos.z) * j); u.pos.copy(p0); const V = v.length() || 1, q = Math.min(1, dt * 6), l = u.fwd; l.x += (v.x / V - l.x) * q * 2; l.y += (v.y / V - l.y) * q * 2; l.z += (v.z / V - l.z) * q * 2; l.normalize(); a.x += ((v.x - ax) * j - a.x) * q; a.y += ((v.y - ay) * j - a.y) * q; a.z += ((v.z - az) * j - a.z) * q;
+    const u = this.u, S = this.show, v = u.vel, a = u.acc, ax = v.x, ay = v.y, az = v.z; S.frame(dt); this.t += dt; if (this.t > S.long) { u.gone = true; u.alive = false; return; }
+    S.at(this.set, this.i, this.t / S.long, p0); if (!(this.n++ & 3)) { const g = S.g, P = g.player.vel; let need = 0; for (let k = 0; k < 1.7; k += .28) { S.at(this.set, this.i, (this.t + k) / S.long, p1); const x = p1.x + P.x * k, z = p1.z + P.z * k; need = Math.max(need, Math.max(g.world.roof(x, z), g.skyline.at(x, z)) + 60 - p1.y - Math.min(0, P.y) * k); } this.need = need; if (this.fresh) { this.fresh = false; this.lift = need; } } this.rise += (clamp((this.need - this.lift) * 3, -110, 330) - this.rise) * Math.min(1, dt * 7); this.lift = Math.max(0, this.lift + this.rise * dt); p0.y += this.lift; this.smoke?.push(p0, 1); const j = 1 / dt; v.set((p0.x - u.pos.x) * j, (p0.y - u.pos.y) * j, (p0.z - u.pos.z) * j); u.pos.copy(p0); const V = v.length() || 1, q = Math.min(1, dt * 6), l = u.fwd; l.x += (v.x / V - l.x) * q * 2; l.y += (v.y / V - l.y) * q * 2; l.z += (v.z / V - l.z) * q * 2; l.normalize(); a.x += ((v.x - ax) * j - a.x) * q; a.y += ((v.y - ay) * j - a.y) * q; a.z += ((v.z - az) * j - a.z) * q;
   }
 }
 
