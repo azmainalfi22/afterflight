@@ -30,6 +30,7 @@ export class HudState {
       if (r < 40 && d < 22000 && d < jam && !u.rock) { const b = this.rp[r]; b.dx = dx * -hz + dz * hx; b.dz = dx * hx + dz * hz; b.kind = u.team === 0 ? 'friend' : u.boss ? 'boss' : u.k.ship ? 'destroyer' : u.kind; s.radar[r++] = b; }
       if (u.team === 0 || n >= 20 || d > 15000 && !u.boss || d > jam) continue;
       // of a swarm, mark only what matters: the one in the sights, those that dive, and a few close by
+      if ((u.k.coil || u.mute) && u !== g.selected) continue;          // its shape says enough: fourteen boxes would only hide it
       if (u.k.small && u !== g.selected && !u.brain?.dive && !(N.on > 0 && N.marks.includes(u)) && (d > 2600 || ++few > 9)) continue; const t = this.tp[n]; if (u.f || u.k.small) v1.copy(X); else g.weakOf(u, v1); t.on = this.project(v1, o); t.x = o.x; t.y = o.y; t.ang = o.ang; t.dist = d; t.kind = u.kind; t.name = u.name; t.hp = u.boss ? u.brain.hp : u.hp / u.max; t.guard = u.guardMax ? u.guard / u.guardMax : 0; t.marked = N.on > 0 && N.marks.includes(u); t.selected = u === g.selected; t.lock = t.selected ? clamp(g.lock, 0, 1) : 0; t.locked = t.selected && g.lock >= 1; t.tell = u.tell || 0; t.raid = !!(u.brain?.dive && u.k.small); t.closure = -((u.vel.x - f.vel.x) * dx + (u.vel.y - f.vel.y) * dy + (u.vel.z - f.vel.z) * dz) / Math.max(1, d); s.targets[n++] = t;
       if (t.selected && g.leadOn) { if (this.way(g.leadDir, this.leadAt)) s.lead = this.leadAt; }
     }

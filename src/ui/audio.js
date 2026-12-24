@@ -9,7 +9,8 @@
 //   sound.tone('seek' | 'locked' | 'incoming' | 'stall' | 'rain' | 'charge' | 'beam', on, { gain, rate })     call as often as you like
 //   sound.foe({ gain, pan, rate, dist } | null)      the engine of the nearest other jet, every frame
 //   sound.heat(0..1)   how hot the fight is: the same music, thinner or fuller.   sound.accent()   a blow on the next beat
-//   sound.music('menu' | 'cruise' | 'combat' | 'threat' | 'nova' | 'boss' | 'finale' | 'saved' | 'win' | 'off')    changes on the next bar line
+//   sound.music('menu' | 'cruise' | 'combat' | 'arcade' | 'threat' | 'nova' | 'boss' | 'finale' | 'saved' | 'win' | 'off')    changes on the next bar line
+//   sound.rise(wave)   arcade: each wave a little faster and with one more layer, each sector a step higher; 0 is the score as it was written
 //   sound.volume(master, music)
 //
 // Bus plan: world -> canopy filter -> sum;  cockpit (tones, weapons, clicks) -> sum;  voice -> sum;  music -> duck -> music volume -> sum;  sum -> limiter -> volume.
@@ -28,7 +29,7 @@ const SFX = {
   thunder: [['thunder1', 'thunder2'], 1, 'o', 3, .2, .2], splash: [['splash'], .7, 'o', 4, .05, .1], whoosh: [['whoosh1', 'whoosh2'], .8, 'o', 3, .15, .05], light: [['light'], .5, 'o', 1, .3, 0], inhale: [['inhale'], .22, 'i', 1, .3, 0], exhale: [['exhale'], .2, 'i', 1, .3, 0],
 };
 const LOOPS = { whine: 'o', core: 'o', burner: 'o', wind: 'o', buffet: 'o', cabin: 'i' }, TONES = { seek: .20, locked: .22, incoming: .24, stall: .22, rain: .5, charge: .30, beam: .34 };
-const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33] };
+const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33], lead: [64, 71, 78, 85] };
 const EARLY = ['ui', 'uiback', 'radio', 'strings38', 'strings45', 'strings52', 'strings59', 'strings66', 'strings73', 'piano50', 'piano57', 'piano62', 'piano69', 'piano74'];
 
 export class Sound {
@@ -96,6 +97,7 @@ export class Sound {
     this.to(F.v.gain, o ? o.gain * .8 : 0, .08); if (o) { this.to(F.p.pan, clamp(o.pan, -1, 1), .06); this.to(F.f.frequency, max(300, 9000 / (1 + (o.dist / 260) ** 1.3)), .08); this.to(F.a.playbackRate, .95 * o.rate, .06); this.to(F.b.playbackRate, 1.02 * o.rate, .06); }
   }
   heat(k) { this.hot = k; }
+  rise(wave) { this.wave = wave; }
   accent() { if (this.awake()) this.score.accent(); }
 
   // --- tones --------------------------------------------------------------------------------------------------------------------
@@ -120,6 +122,6 @@ export class Sound {
   note(name, at, gain, rate, dest) { const b = this.buf[name]; if (!b) return; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); let o = 0; if (at < c.currentTime) { o = c.currentTime - at; at = c.currentTime; } s.buffer = b; s.playbackRate.value = rate; v.gain.value = gain; s.connect(v).connect(dest); s.start(at, o); s.onended = () => v.disconnect(); }
   sample(inst, m, at, gain, len, dest, att = .005, rel = .2) {
     const R = ROOTS[inst]; let r = R[0]; for (const x of R) if (abs(x - m) < abs(r - m)) r = x; const b = this.buf[inst + r]; if (!b) return; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(), long = inst === 'strings' || inst === 'choir'; s.buffer = b; s.playbackRate.value = 2 ** ((m - r) / 12); at = max(at, c.currentTime); v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(gain, at + att); s.loop = long; s.start(at, long ? Math.random() * 2 : 0);
-    if (long || inst === 'horn' || inst === 'brass') { v.gain.setValueAtTime(gain, max(at + att, at + len)); v.gain.setTargetAtTime(0, max(at + att, at + len), rel / 2.5); s.stop(at + len + rel * 2.2); } s.connect(v).connect(dest); s.onended = () => v.disconnect();
+    if (long || inst === 'horn' || inst === 'brass' || inst === 'lead') { v.gain.setValueAtTime(gain, max(at + att, at + len)); v.gain.setTargetAtTime(0, max(at + att, at + len), rel / 2.5); s.stop(at + len + rel * 2.2); } s.connect(v).connect(dest); s.onended = () => v.disconnect();
   }
 }

@@ -138,7 +138,7 @@ export class Input {
     u.innerHTML = `<div class="tstick"><i class="tring"></i><i class="tknob"></i></div><div class="tlever"><i class="tburn"></i><i class="tgrip"></i></div>${b('fire')}${b('missile')}${b('target')}${b('boost')}${b('blaster')}${b('nova', 'wait')}${b('gift', 'gone')}${b('flare')}${b('view', 'small')}${b('pause', 'small')}`;
     this.root.append(u); const stick = u.querySelector('.tstick'), ring = u.querySelector('.tring'), knob = u.querySelector('.tknob'), lever = u.querySelector('.tlever'), grip = u.querySelector('.tgrip');
     // The ring appears under the thumb, wherever that lands, and lets itself be dragged along: turning back answers at once, however far the thumb had wandered.
-    let sid = null, ox = 0, oy = 0, r = null; const R = 60, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; }, base = () => { for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } };
+    let sid = null, ox = 0, oy = 0, r = null; const R = 60, place = (x, y) => { knob.style.transform = `translate(${x}px, ${y}px)`; }, base = () => { for (const i of [ring, knob]) { i.style.left = ox - r.left + 'px'; i.style.right = 'auto'; i.style.top = oy - r.top + 'px'; i.style.bottom = 'auto'; } };
     const end = () => { sid = null; T.x = T.y = 0; place(0, 0); stick.classList.remove('on'); ring.style.cssText = knob.style.cssText = ''; };
     stick.addEventListener('pointerdown', e => { if (sid !== null && stick.hasPointerCapture(sid)) return; sid = e.pointerId; stick.setPointerCapture(sid); r = box(stick); const p = spot(e); ox = p.x; oy = p.y; base(); stick.classList.add('on'); });
     stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; const p = spot(e); let x = p.x - ox, y = p.y - oy; const m = Math.hypot(x, y); if (m > R) { const k = 1 - R / m; ox += x * k; oy += y * k; x -= x * k; y -= y * k; base(); } T.x = x / R; T.y = -y / R; place(x, y); });
@@ -179,6 +179,7 @@ export class Input {
     const ring = (n, v, c) => { set('v' + n, Math.round(clamp(v, 0, 1) * 24) / 24, x => q('.tb-' + n).style.setProperty('--v', x)); set('c' + n, c, x => q('.tb-' + n).style.setProperty('--c', x)); };
     ring('missile', reload, '#f0f6f4'); ring('flare', dodge < 1 ? dodge : 0, '#ffd66a'); ring('fire', heat > .3 ? heat : 0, jammed ? '#ff5c4a' : heat > .75 ? '#ffb046' : '#f0f6f4'); ring('blaster', shut ? hot : charge, shut ? '#ff5c4a' : charge >= 1 ? '#ffffff' : '#96e2ff');
     set('wait', dodge < 1, v => q('.tb-flare').classList.toggle('empty', v)); set('now', now, v => { this.glow?.classList.remove('now'); this.glow = v ? q('.tb-' + v) : null; this.glow?.classList.add('now'); });
+    set('left', !!this.cfg.left, v => u.classList.toggle('left', v)); set('size', this.cfg.buttons, v => { u.classList.toggle('large', v === 'large'); u.classList.toggle('little', v === 'small'); });
     set('hands', !this.cfg.help || !this.cfg.mouseAim, v => { u.classList.toggle('hands', v); if (!v) this.touch.lever = -1; });
   }
   // While a film runs there is nothing to press but pause.

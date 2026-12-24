@@ -14,6 +14,7 @@ export const FOES = {
   destroyer: ['Destroyer', 'Its rail gun is aimed at the bridge.', 'Hold Blaster. Let go when the reactor glows.'],
   jammer: ['Jammer', 'It blinds your radar and your missiles.', 'Gun and Blaster still work.'],
   anchor: ['Anchor', 'Three of these hold the siphon over the city.', 'Hold Blaster and let go close to it.'],
+  coil: ['Serpent', 'As long as a street, made of burning rings.', 'Break the rings one by one, then its open jaw.'],
   siphon: ['The siphon', 'It drinks the light out of the city.', 'Hold Blaster and let go at the glowing heart.'],
   obsidian: ['Obsidian', 'One shot from it ends every city on Earth.', 'Turrets first, then the open bays, then the core.'],
 };
@@ -35,7 +36,7 @@ export class Advice {
     const g = this.g, p = g.player, T = g.selected, o = this.now; o.a = o.t = ''; if (!p.alive || g.over || g.auto > 0) return o; if (g.dodge.soon < WARN && g.dodge.ready && !g.dodge.on) { o.a = 'flare'; o.t = 'Dodge'; return o; } if (!T) return o;
     if (!(T.k.small && T.brain?.dive) && !this.bare(T) && g.raider()) { o.a = 'target'; o.t = 'Target the red ones'; return o; }
     const d = T.pos.distanceTo(p.pos), full = g.nova.charge >= 1, hold = (open, wait, reach = 2900) => { if (!open) { o.t = wait; return o; } if (d > reach) { o.t = 'Get closer'; return o; } o.a = 'blaster'; o.t = full ? 'Let go' : 'Hold Blaster'; return o; }, open = n => { const q = T.part?.(n); return q && !q.immune && !q.dead; };
-    if (T.boss) return hold(T.parts.some(q => !q.immune && !q.dead), 'Wait for the glow', 3000); if (T.kind === 'hive') return hold(T.brain.open >= 0, 'Wait: the next bay opens soon'); if (T.kind === 'destroyer') return hold(open('reactor'), 'Wait for the reactor to glow'); if (T.kind === 'siphon') return hold(open('heart'), 'Its heart is shut'); if (T.kind === 'anchor') return hold(true);
+    if (T.boss) return hold(T.parts.some(q => !q.immune && !q.dead), 'Wait for the glow', 3000); if (T.kind === 'hive') return hold(T.brain.open >= 0, 'Wait: the next bay opens soon'); if (T.kind === 'serpent') return hold(open('heart'), 'Hit the rings first'); if (T.kind === 'destroyer') return hold(open('reactor'), 'Wait for the reactor to glow'); if (T.kind === 'siphon') return hold(open('heart'), 'Its heart is shut'); if (T.kind === 'anchor') return hold(true);
     if (g.lock >= 1 && g.fair && g.racks[g.pick] > 0 && !T.k.small) { o.a = 'missile'; o.t = 'Missile'; return o; } if (T.kind === 'sam' || T.kind === 'jammer') return hold(true);
     if (T.guard > 0 && T.guardMax >= 100 && d < 1500 && this.front(T)) return hold(true, '', 1400);
     if (d < 1350) { o.a = 'fire'; o.t = 'Gun'; } else o.t = g.racks[g.pick] > 0 && g.lock > .05 && !T.k.small ? 'Hold it in the circle' : 'Get closer'; return o;

@@ -6,7 +6,7 @@ const ease = (v, to, k, dt) => v + (to - v) * (1 - Math.exp(-k * dt));
 export const VIEWS = ['cockpit', 'chase', 'target'];
 
 export class Rig {
-  constructor(g) { this.g = g; this.view = 'cockpit'; this.cine = null; this.q = new Quaternion(); this.head = new Vector3(); this.hv = new Vector3(); this.yaw = this.pitch = this.lean = 0; this.fov = 64; this.arm = 20; this.eye = new Vector3(0, 1.1, -4.6); this.snap = true; this.kick = 0; this.calm = false; }
+  constructor(g) { this.g = g; this.view = 'cockpit'; this.cine = null; this.q = new Quaternion(); this.head = new Vector3(); this.hv = new Vector3(); this.yaw = this.pitch = this.lean = 0; this.fov = 64; this.arm = 20; this.eye = new Vector3(0, 1.1, -4.6); this.snap = true; this.kick = 0; this.calm = false; this.rush = this.surge = 0; }
   // Recoil: a push against the seat that the neck gives way to.
   punch(k) { if (this.calm) k *= .3; const r = this.g.rnd; this.hv.z += .3 * k; this.hv.x += (r() - .5) * .16 * k; this.hv.y += (r() - .45) * .2 * k; }
   get inside() { return this.view === 'cockpit' && !this.cine; }
@@ -26,6 +26,8 @@ export class Rig {
 
   update(dt, sdt) {
     const g = this.g, c = g.engine.camera, p = g.player, f = p.f, P = f.rPos, Q = f.rQuat, s = g.input.s; let fov = 64;
+    // Boost: the jet leaps away from the camera, the view opens, and it catches up again while the lines of air stay.
+    const go = p.alive && s.boost && f.wetness > .3 && !this.cine ? 1 : 0; if (go && this.rush < .1 && this.surge < .1) { this.surge = 1; g.play2('whoosh', 'exhale', .7); } this.rush += (go - this.rush) * (1 - Math.exp(-dt * (go ? 5 : 3))); this.surge *= Math.exp(-dt * 1.7); g.fx.rush?.(this.rush * clamp((f.tas - 150) / 150, 0, 1)); const leap = (this.calm ? .25 : 1) * this.surge;
     v1.set(0, 0, -1).applyQuaternion(Q); const fwd = this.fwd ||= new Vector3(); fwd.copy(v1); const up = this.up ||= new Vector3(); up.set(0, 1, 0).applyQuaternion(Q);
     const k = this.cine; if (k) {
       k.t += dt; if (k.t > k.secs && !k.hold) { this.cine = null; this.snap = true; } else {
@@ -43,15 +45,15 @@ export class Rig {
       const nz = clamp(f.nz - 1, -4, 9), hx = clamp(-f.ny * .012 + f.p * .006, -.05, .05), hy = clamp(-nz * .0085, -.075, .035), hz = clamp(f.nx * -.012 + (f.wetness - .3) * .012, -.05, .06); this.hv.x += ((hx - this.head.x) * 90 - this.hv.x * 13) * sdt; this.hv.y += ((hy - this.head.y) * 90 - this.hv.y * 13) * sdt; this.hv.z += ((hz - this.head.z) * 90 - this.hv.z * 13) * sdt; this.head.addScaledVector(this.hv, sdt);
       const a = v2.copy(g.aim).applyQuaternion(q1.copy(Q).invert()), ax = Math.atan2(a.x, -a.z), ay = Math.asin(clamp(a.y, -1, 1)), free = Math.abs(s.lookX) + Math.abs(s.lookY) > .01, wy = free ? -s.lookX * 2.6 : -clamp(ax * .42, -.42, .42), wp = free ? s.lookY * 1.15 : hand ? clamp(ay * .3, -.1, .16) : clamp(ay * .38 + Math.max(0, nz - 2) * .018, -.14, .42); this.yaw = ease(this.yaw, wy, free ? 9 : 3.4, dt); this.pitch = ease(this.pitch, wp, free ? 9 : 3.4, dt); // on a small screen the pilot holds their head level against the bank, as real ones do: half of the turning horizon stays away
       this.lean = ease(this.lean, hand ? clamp(f.rollAngle * .42, -.5, .5) : clamp(f.p * -.02 + f.rollAngle * -.035, -.09, .09), hand ? 7 : 4, dt);
-      const b = f.buffet * (this.calm ? .3 : hand ? .4 : 1), t = g.time; c.position.copy(this.eye).addScaledVector(this.head, hand ? .4 : 1); if (hand) { c.position.y += .1; c.position.z -= .16; } c.position.x += Math.sin(t * 71) * .0022 * b; c.position.y += Math.sin(t * 83 + 1) * .0035 * b; c.position.applyQuaternion(Q).add(P); e1.set(this.pitch, this.yaw, this.lean * (this.calm && !hand ? .3 : 1) - g.dodge.lean * (this.calm ? .25 : .85)); c.quaternion.copy(Q).multiply(q1.setFromEuler(e1)); fov = (hand ? 59 : 66) + clamp((f.tas - 250) * .012, -2, 7) + f.wetness * 2.5;
+      const b = f.buffet * (this.calm ? .3 : hand ? .4 : 1), t = g.time; c.position.copy(this.eye).addScaledVector(this.head, hand ? .4 : 1); if (hand) { c.position.y += .1; c.position.z -= .16; } c.position.x += Math.sin(t * 71) * .0022 * b; c.position.y += Math.sin(t * 83 + 1) * .0035 * b; c.position.applyQuaternion(Q).add(P); e1.set(this.pitch, this.yaw, this.lean * (this.calm && !hand ? .3 : 1) - g.dodge.lean * (this.calm ? .25 : .85)); c.quaternion.copy(Q).multiply(q1.setFromEuler(e1)); fov = (hand ? 59 : 66) + clamp((f.tas - 250) * .012, -2, 7) + f.wetness * 2.5 + leap * 6;
     } else {
       const T = this.view === 'target' ? g.selected : null; if (this.view === 'target' && !T) { this.view = 'chase'; }
       if (T) v1.copy(T.f ? T.f.rPos : T.pos).sub(P).normalize(); else { v1.copy(fwd).multiplyScalar(.62).addScaledVector(g.input.s.direct ? fwd : g.aim, .38).normalize(); }
       v2.copy(UP).lerp(up, T ? .1 : .3); if (Math.abs(v1.y) > .82) v2.lerp(up, clamp((Math.abs(v1.y) - .82) * 6, 0, 1)); m1.lookAt(ZERO, v1, v2.normalize()); q1.setFromRotationMatrix(m1); if (this.snap) this.q.copy(q1); else this.q.slerp(q1, 1 - Math.exp(-dt * (T ? 7 : 4.6)));
       if (Math.abs(s.lookX) + Math.abs(s.lookY) > .01) { e1.set(s.lookY * 1.1, -s.lookX * 3, 0); c.quaternion.copy(this.q).multiply(q1.setFromEuler(e1)); } else c.quaternion.copy(this.q);
-      const push = clamp(f.nx, -1.5, 1.5); const big = (p.size?.[0] ?? 19) / 19; this.arm = this.snap ? 21 * big : ease(this.arm, (20 + push * 3.4 + f.wetness * 1.5) * big, 2.6, dt); v1.set(-f.ny * .25, 4.6 * big - clamp(f.nz - 1, -3, 8) * .16, this.arm).applyQuaternion(c.quaternion); c.position.copy(P).add(v1); const b = f.buffet * (this.calm ? .2 : 1); c.position.y += Math.sin(g.time * 61) * .05 * b; c.position.x += Math.sin(g.time * 47) * .04 * b;
-      const lo = g.world.roof(c.position.x, c.position.z) + 2.5; if (c.position.y < lo) c.position.y = lo; fov = 58 + clamp((f.tas - 220) * .03, -3, 14) + f.wetness * 4;
+      const push = clamp(f.nx, -1.5, 1.5); const big = (p.size?.[0] ?? 19) / 19; this.arm = this.snap ? 21 * big : ease(this.arm, (20 + push * 3.4 + f.wetness * 1.5 + leap * 7) * big, 2.6 + leap * 3, dt); v1.set(-f.ny * .25, 4.6 * big - clamp(f.nz - 1, -3, 8) * .16, this.arm).applyQuaternion(c.quaternion); c.position.copy(P).add(v1); const b = f.buffet * (this.calm ? .2 : 1); c.position.y += Math.sin(g.time * 61) * .05 * b; c.position.x += Math.sin(g.time * 47) * .04 * b;
+      const lo = g.world.roof(c.position.x, c.position.z) + 2.5; if (c.position.y < lo) c.position.y = lo; fov = 58 + clamp((f.tas - 220) * .03, -3, 14) + f.wetness * 4 + leap * 9;
     }
-    this.snap = false; this.fov = ease(this.fov, fov, 3, dt); c.fov = this.fov;
+    this.snap = false; this.fov = ease(this.fov, fov, 3 + leap * 4, dt); c.fov = this.fov;
   }
 }
