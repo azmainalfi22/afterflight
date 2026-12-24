@@ -9,7 +9,8 @@ import { Campaign, PEOPLE } from './campaign.js';
 import { Bomber } from './enemies.js';
 import { ATTACKS, ORDER } from './attacks.js';
 import { RoamFx } from './roamfx.js';
-import { SITES, BRIDGES, RACES, NAMES, CITIES } from './places.js';
+import { SITES, RACES, NAMES, CITIES } from './places.js';
+import { Stunts } from './stunts.js';
 
 const H = 'HALE', M = 'MAGPIE', clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), UP = new Vector3(0, 1, 0);
@@ -18,14 +19,14 @@ export const RANKS = [[0, 'Officer Cadet'], [6e3, 'Pilot Officer'], [2e4, 'Flyin
 export const rankOf = xp => { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; const n = RANKS[i + 1]; return { i, name: RANKS[i][1], next: n ? n[1] : null, k: n ? (xp - RANKS[i][0]) / (n[0] - RANKS[i][0]) : 1, need: n ? n[0] - xp : 0 }; };
 // Money: a tenth of the score, and more for each attack beaten.
 export const moneyFor = (score, saved) => Math.round((score / 10 + saved * 150) / 10) * 10;
-const TOP = 2700, LIVES = 3, EDGE = 26000;
+const LIVES = 3, EDGE = 26000;
 
 export class Roam extends Campaign {
   constructor(g) {
     super(g); this.free = true; this.lights = new RoamFx(g); this.goal = new Vector3(); this.gateway = null; this.slip = null; this.events = []; this.cities = {}; this.orbs = [];
     this.leg = { id: 'roam', level: 0, kind: 'roam', region: 'sydney', par: 300, storm: false, phases: [{ id: 'roam', title: 'Free roam' }] };
     this.view = { on: true, mode: 'peace', cities: CITIES.map(id => ({ id, name: NAMES[id], hp: 100, lost: false, here: false, alarm: false })), events: [], lives: LIVES, wave: 0, saved: 0, slip: null, gate: null, bonus: null, live: null, race: null, sights: 0, sightsAll: 0, next: 0, here: '', target: '' };
-    this.bonusNow = { name: '', points: 0, n: 1, id: 0, t: 0 }; this.liveNow = { name: '', secs: 0 }; this.slipNow = { to: '', k: 0, speed: 0, got: 0, of: 0 }; this.gateNow = { to: '', dist: 0 }; this.raceNow = { name: '', time: 0, i: 0, n: 0, best: 0, par: 0 };
+    this.bonusNow = { name: '', points: 0, n: 1, id: 0, t: 0 }; this.stunts = new Stunts(g, (id, name, pts) => this.bonus(id, name, pts)); this.slipNow = { to: '', k: 0, speed: 0, got: 0, of: 0 }; this.gateNow = { to: '', dist: 0 }; this.raceNow = { name: '', time: 0, i: 0, n: 0, best: 0, par: 0 };
   }
   get omen() { return null; }
   region(n, x, z) { return this.g.world.place(n, x, z); }
@@ -34,7 +35,7 @@ export class Roam extends Campaign {
   // --- start ----------------------------------------------------------------------------------------------------------------
   begin(o) {
     const g = this.g, R = o.run || null; this.o = o; this.i = this.p = this.gate = this.missed = 0; this.t = 0; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = {}; this.moodT = -1; this.off = false; this.clocks = null; this.sideOf = undefined;
-    this.quit(); this.events.length = 0; this.closeGate(); this.race = null; this.racePause = 0; this.lows = { canyon: 0, close: 0, low: 0, bridge: 0, buzz: 0, best: 0 }; this.canyon = this.low_ = this.wall = 0; this.lowT = 0; this.sides = {}; this.buzzed = {}; this.course = null; this.seen = {}; this.surf = null;
+    this.quit(); this.events.length = 0; this.closeGate(); this.race = null; this.racePause = 0; this.stunts.reset(); this.course = null; this.seen = {}; this.surf = null;
     this.wave = R?.wave || 0; this.saved = R?.saved || 0; this.lives = R?.lives ?? LIVES; this.ended = false; this.next = this.defend() ? 9 : 1e9; this.fight = null; this.startScore = 0; this.last = ''; this.paid = R?.paid || 0; g.score = R?.score || 0; this.kills0 = 0; this.runTime = R?.time || 0;
     for (const id of CITIES) this.cities[id] = { id, name: NAMES[id], people: PEOPLE[id], hp: R?.cities?.[id] ?? 100, spot: NAMES[id], lost: '', fallen: (R?.cities?.[id] ?? 100) <= 0, scars: [] };
     this.city = this.cities[o.city]; this.here = o.city; this.pose(o.city, o.at); this.mood(true); g.dash = false; g.director.max = 2; g.wp.on = false; g.trans = null; this.words();
@@ -53,7 +54,7 @@ export class Roam extends Campaign {
     for (let i = this.waits.length - 1; i >= 0; i--) { const w = this.waits[i]; if ((w.t -= dt) <= 0) { this.waits.splice(i, 1); w.fn(); } }
     for (let i = this.swarms.length - 1; i >= 0; i--) { const s = this.swarms[i]; s.clock = (s.clock || 0) + dt; if (s.clock > .024) { s.think(s.clock); s.clock = 0; } }
     if (this.off && (g.tick & 31) < 2) this.sweep();
-    this.where(); this.mood(false); this.skies(dt); this.quiet(dt); if (this.slip) this.slide(dt); else { if (p.alive && !g.over) this.lowFlying(dt); this.gateStep(dt); this.raceStep(dt); }
+    this.where(); this.mood(false); this.skies(dt); this.quiet(dt); if (this.slip) this.slide(dt); else { if (p.alive && !g.over) this.stunts.step(dt, this.here); this.gateStep(dt); this.raceStep(dt); }
     if (this.defend()) this.direct(dt); this.guide(); this.show(dt);
   }
   // Which city is below, and whether it has finished streaming in.
@@ -144,7 +145,7 @@ export class Roam extends Campaign {
   keep() { this.g.emit('roamkeep', { wave: this.wave, saved: this.saved, lives: this.lives, score: Math.round(this.g.score), time: this.runTime, cities: Object.fromEntries(CITIES.map(i => [i, Math.round(this.cities[i].hp)])) }); }
   finish(why) {
     if (this.ended) return; const g = this.g, s = g.stats; this.end(); this.events.length = 0; this.ended = true; this.closeGate(); this.noClock(); if (this.slip) this.out(); g.over = 'lose'; g.told = true; g.setSlow('end', 0); g.mus('off'); const score = Math.round(g.score);
-    g.emit('roamover', { mode: this.o.mode, why, score, wave: this.wave, saved: this.saved, time: this.runTime, kills: s.kills, accuracy: s.fired ? s.hit / s.fired : 0, lows: { ...this.lows }, combo: s.best, jet: g.jet?.id, cities: CITIES.map(i => ({ id: i, name: NAMES[i], hp: Math.round(this.cities[i].hp) })), money: moneyFor(Math.max(0, score - this.paid), this.saved) });
+    g.emit('roamover', { mode: this.o.mode, why, score, wave: this.wave, saved: this.saved, time: this.runTime, kills: s.kills, accuracy: s.fired ? s.hit / s.fired : 0, lows: { ...this.stunts.count }, combo: s.best, jet: g.jet?.id, cities: CITIES.map(i => ({ id: i, name: NAMES[i], hp: Math.round(this.cities[i].hp) })), money: moneyFor(Math.max(0, score - this.paid), this.saved) });
   }
   // A lost jet is not the end of the defence: another one is already in the air. Called by the game a moment after a crash.
   again() {
@@ -195,21 +196,9 @@ export class Roam extends Campaign {
   }
   say_(id) { this.g.say(M, { sydney: 'Sydney. Smells like salt and coffee from up here.', melbourne: 'Melbourne. Four seasons, all of them today.', sanfrancisco: 'San Francisco. Mind the fog, there is a bridge in it.', newyork: 'New York. Everything between those towers is a street. You can fit. I think.' }[id]); }
 
-  // --- low flying -----------------------------------------------------------------------------------------------------------------------
-  // Twenty times a second: how close are the walls left and right, and what is under the belly.
-  lowFlying(dt) {
-    const g = this.g, p = g.player, P = p.pos, f = p.f, w = g.world, L = this.liveNow; if (f.tas < 110 || P.y > TOP || g.auto > 0 || !this.here) { this.canyon = this.low_ = this.wall = 0; return; } this.bridges(); this.buzz(); this.lowT += dt; if (this.lowT < .05) return; const h = Math.min(.1, this.lowT); this.lowT = 0;
-    const V = Math.hypot(p.vel.x, p.vel.z) || 1, rx = -p.vel.z / V, rz = p.vel.x / V; let l = 99, r = 99; for (let i = 0; i < 5; i++) { const d = REACH[i]; if (l > 90 && w.roof(P.x - rx * d, P.z - rz * d) > P.y + 5) l = d; if (r > 90 && w.roof(P.x + rx * d, P.z + rz * d) > P.y + 5) r = d; }
-    if (l < 90 && r < 90) { this.canyon += h; this.gap = 0; } else if (this.canyon > 0 && (this.gap = (this.gap || 0) + h) > .35) { const s = this.canyon; this.canyon = 0; if (s > .35) { this.lows.canyon++; this.lows.best = Math.max(this.lows.best, s); this.bonus('canyon', s > 2.4 ? `Street canyon, ${s.toFixed(1)} s` : 'Between the towers', Math.round(150 + 190 * s)); } }
-    const near = Math.min(l, r); if (near <= 24) this.wall = Math.min(this.wall || 99, near); else if (this.wall && near > 40) { if (this.canyon > .2 || (this.shave || -9) > this.t - 3) { this.wall = 0; return; } this.shave = this.t; this.lows.close++; this.bonus('close', this.wall <= 14 ? 'Paint scraper' : 'Close shave', this.wall <= 14 ? 260 : 140); this.wall = 0; }
-    const under = w.roof(P.x, P.z), agl = P.y - under; if (agl < 34 && f.tas > 150) { this.low_ += h; if (under > w.ground(P.x, P.z) + 8) this.tops = (this.tops || 0) + h; else if (under <= .2) this.wet_ = (this.wet_ || 0) + h; } else if (agl > 48 && this.low_ > 0) { const s = this.low_; this.low_ = 0; if (s > 1.3) { this.lows.low++; this.bonus('low', (this.tops || 0) > s * .5 ? 'Rooftop run' : (this.wet_ || 0) > s * .6 ? 'Wave skimmer' : 'Low pass', Math.round(70 + 75 * Math.min(s, 12))); } this.tops = this.wet_ = 0; }
-    if (this.canyon > .3) { L.name = 'Canyon'; L.secs = this.canyon; } else if (this.low_ > 1) { L.name = 'Low'; L.secs = this.low_; } else L.name = ''; if (this.canyon > .3 || this.low_ > .5) g.nova.give(h * .02);
-  }
-  bridges() { const g = this.g, p = g.player, B = BRIDGES[this.here], c = g.world.regions[this.here]; if (!B || p.pos.y > 400) { for (const b of B || []) this.sides[b.name] = undefined; return; } const x = p.pos.x - c.x, z = p.pos.z - c.z; for (const b of B) { const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1], s = dx * (z - b.a[1]) - dz * (x - b.a[0]), was = this.sides[b.name]; this.sides[b.name] = s; if (was === undefined || was * s > 0) continue; const t = ((x - b.a[0]) * dx + (z - b.a[1]) * dz) / (dx * dx + dz * dz); if (t < .02 || t > .98 || p.pos.y > b.top) continue; this.lows.bridge++; g.event('bridge'); this.bonus('bridge', `Under the ${b.name}`, 750); g.emit('sight', { city: this.here, id: 'under-' + b.name }); } }
-  buzz() { const g = this.g, P = g.player.pos, c = g.world.regions[this.here]; if ((g.tick & 7) > 1) return; for (const s of SITES[this.here]) { const dx = P.x - c.x - s[2], dz = P.z - c.z - s[3], d2 = dx * dx + dz * dz; if (d2 > 48400 || (this.buzzed[s[0]] ?? -99) > this.t - 75) continue; const top = g.world.ground(s[2] + c.x, s[3] + c.z) + s[4]; if (P.y < top + 80) { this.buzzed[s[0]] = this.t; this.lows.buzz++; this.bonus('buzz', `Buzzed ${s[1]}`, 220); g.emit('sight', { city: this.here, id: s[0] }); } } }
-  // One line on the screen, one step on the combo, a little more Nova.
   cheer() { const b = this.bonusNow; return b.kind === 'saved' && b.t < 2.4; }          // "The bridge is safe" has the screen to itself: the radio waits
   slipped(u) { const g = this.g; g.score += 30 * g.combo; g.nova.give(.02); g.sfx('whoosh', u.pos, .7); }          // a pearl went by, close
+  // What was flown well (stunts.js and more): one line on the screen, one step on the combo, a little more Nova.
   bonus(id, name, pts, quiet = false) { const g = this.g, b = this.bonusNow; if (!quiet) { g.bump(6); pts = Math.round(pts * g.combo); g.score += pts; } b.name = name; b.points = pts; b.n = quiet ? 1 : g.combo; b.id++; b.t = 0; b.kind = id; this.view.bonus = b; g.nova.give((quiet ? .05 : .06) * (g.trait === 'cheek' ? 2 : 1)); g.sound.play('upgrade', { gain: .35, rate: 1 + Math.min(10, g.combo) * .05 }); g.stats.feats.length < 200 && id !== 'saved' && (g.stats.lows = (g.stats.lows || 0) + 1); }
 
   // --- ring races ------------------------------------------------------------------------------------------------------------------------
@@ -227,8 +216,8 @@ export class Roam extends Campaign {
   show(dt) {
     const V = this.view, g = this.g, S = this.slip; g.state.roam = V; this.lights.update(dt, this); V.mode = this.o.mode; V.lives = this.lives; V.wave = this.wave; V.saved = this.saved; V.here = this.here; V.next = this.next; for (const c of V.cities) { const C = this.cities[c.id]; c.hp = C.hp; c.lost = C.fallen; c.here = c.id === this.here; c.alarm = false; for (const e of this.events) if (e.city === c.id) c.alarm = true; }
     V.events.length = this.events.length; for (let i = 0; i < this.events.length; i++) { const e = this.events[i], q = V.events[i] ||= { id: '', kind: '', name: '', city: '', left: 0, total: 1, focus: false, dist: 0, x: 0, z: 0, done: 0, of: 0, live: false }; q.id = e.id; q.kind = e.A.name; q.name = e.name; q.city = e.city; q.left = Math.max(0, e.left); q.total = e.total; q.focus = e === this.fight; q.live = e.live; q.x = e.x; q.z = e.z; q.done = e.done; q.of = e.of; q.dist = Math.hypot(e.x - g.player.pos.x, e.z - g.player.pos.z); }
-    this.bonusNow.t += dt; if (S) { const q = this.slipNow; q.to = NAMES[S.to]; q.k = S.k; q.speed = S.v; q.got = S.got; q.of = S.of; V.slip = q; } else V.slip = null; if (this.gateway) { this.gateNow.to = NAMES[this.gateway.to]; this.gateNow.dist = this.gateway.pos.distanceTo(g.player.pos); V.gate = this.gateNow; } else V.gate = null; V.live = this.liveNow.name && !S ? this.liveNow : null;
+    this.bonusNow.t += dt; if (S) { const q = this.slipNow; q.to = NAMES[S.to]; q.k = S.k; q.speed = S.v; q.got = S.got; q.of = S.of; V.slip = q; } else V.slip = null; if (this.gateway) { this.gateNow.to = NAMES[this.gateway.to]; this.gateNow.dist = this.gateway.pos.distanceTo(g.player.pos); V.gate = this.gateNow; } else V.gate = null; V.live = this.stunts.live.name && !S ? this.stunts.live : null;
     if (this.race) { const q = this.raceNow, D = RACES[this.race.city]; q.name = D.name; q.time = this.race.time; q.i = this.gate; q.n = this.gates.length; q.par = D.par; V.race = q; } else V.race = null;
   }
 }
-const REACH = [13, 20, 30, 44, 62], X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), beam_ = { radius: 10, color: 0xff2a10, power: .5 }, BEAM = (r, p) => { beam_.radius = r; beam_.power = p; return beam_; }, cap = s => s[0].toUpperCase() + s.slice(1), A = s => /s$/.test(s) ? s.toLowerCase() : /^[aeiou]/i.test(s) ? 'an ' + s.toLowerCase() : 'a ' + s.toLowerCase();
+const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1), beam_ = { radius: 10, color: 0xff2a10, power: .5 }, BEAM = (r, p) => { beam_.radius = r; beam_.power = p; return beam_; }, cap = s => s[0].toUpperCase() + s.slice(1), A = s => /s$/.test(s) ? s.toLowerCase() : /^[aeiou]/i.test(s) ? 'an ' + s.toLowerCase() : 'a ' + s.toLowerCase();

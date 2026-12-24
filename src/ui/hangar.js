@@ -16,7 +16,7 @@ const card = (inside, cls = '') => `<div class="card ${cls}">${inside}</div>`, l
 const pick = (name, legend, list, now) => `<fieldset class="set"><legend>${legend}</legend><div class="choice">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>`;
 const H = () => store.progress.hangar, R = () => store.progress.roam, owned = id => H().owned.includes(id), lev = id => H().levels[id] || {};
 const hex = c => '#' + c.toString(16).padStart(6, '0'), dot = p => p.kind ? `<i class="dot" style="background:linear-gradient(135deg, ${hex(p.a)} 50%, ${hex(p.kind === 5 ? p.a : p.kind > 3 ? p.c : p.b)} 50%)"></i>` : '<i class="dot" style="background:#6f7a85"></i>';
-const SIGHTS = CITIES.reduce((n, c) => n + SITES[c].length + BRIDGES[c].length, 0);
+const SIGHTS = new Set(CITIES.flatMap(c => [...SITES[c].map(s => `${c}/${s[0]}`), ...BRIDGES[c].map(b => `${c}/under-${b.name}`)]));          // only what is still there counts, whatever an older save holds
 
 // What the bars show. Speeds and turns are flown (tools/jetcard.mjs), the rest is arithmetic on the jet's own record.
 const met = () => store.settings.units === 'metric', kmh = v => met() ? `${num(v * 3.6)} km/h` : `${num(v * 1.944)} kt`;
@@ -31,7 +31,7 @@ Object.assign(P, {
   p_roam() {
     const o = this.roamSet ||= { mode: 'defend', city: 'sydney', sky: 'own' }, r = R(), j = JET[H().jet], k = rankOf(r.xp), b = r.best; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Free roam</h1><p>${o.mode === 'defend' ? 'Four cities, one jet. Wherever they break in, you fly there and stop it. Two lost cities end the defence.' : 'Nobody shooting. Fly between the towers, under the bridges and through the rings.'}</p>
       <div class="body"><nav>${row('jets', 'Your jet', esc(j.name), 'data-v="roam"')}${r.run && o.mode === 'defend' ? row('goon', 'Go on with the last defence', `${r.run.saved} saved, ${r.run.lives} jets left`) : ''}</nav>${pick('mode', 'What for', [['defend', 'Defend the world'], ['peace', 'Peaceful flight']], o.mode)}${pick('city', 'Start in', CITIES.map(c => [c, NAMES[c]]), o.city)}${pick('sky', 'Light and weather', SKIES, o.sky)}
-      <dl>${line('Rank', esc(k.name))}${o.mode === 'defend' ? b ? line('Your best', `${num(b.score)} points, ${b.saved} saved`) : '' : line('Sights flown', `${r.sights.length} of ${SIGHTS}`)}</dl></div><div class="acts"><button type="button" class="go" data-act="takeoff" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
+      <dl>${line('Rank', esc(k.name))}${o.mode === 'defend' ? b ? line('Your best', `${num(b.score)} points, ${b.saved} saved`) : '' : line('Sights flown', `${r.sights.filter(k => SIGHTS.has(k)).length} of ${SIGHTS.size}`)}</dl></div><div class="acts"><button type="button" class="go" data-act="takeoff" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },
   a_roam() { for (const i of this.page.querySelectorAll('input[type=radio]')) i.addEventListener('change', () => { this.roamSet[i.name] = i.value; if (i.name === 'mode') this.render(); }); },
   x_roam() { this.show('roam'); },
