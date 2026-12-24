@@ -115,9 +115,10 @@ class App {
   roam(o) { o = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; return this.takeoff('Opening the whole sky', 'roam', o.city, () => this.game.roam(o)); }
   // Arcade: the flight stands still while an upgrade is chosen, and the next one starts at once, for everything it needs is here.
   arcades() {
-    const m = this.menu, g = this.game; m.on('arcade', o => this.arcade(o)); g.on('pick', d => { g.pause(true); this.hold('pick', d); }); m.on('take', id => { g.quick.take(id); this.resume(); });
-    g.on('arcadeover', r => { const d = this.book(r); setTimeout(() => { if (g.quick.ended && (this.mode === 'play' || this.mode === 'pause')) this.hold('arcadeend', d); }, 500); });
-    m.on('share', async r => { this.engine.render(0, g.focus); const { share } = await import('./ui/share.js'), how = await share(r, view, `over ${NAMES[r.city]}`); if (how === 'copied') m.toast('Copied: your score and the link'); });
+    const m = this.menu, g = this.game, card = () => import('./ui/share.js'); m.on('arcade', o => this.arcade(o)); g.on('pick', d => { g.pause(true); this.hold('pick', d); }); m.on('take', id => { g.quick.take(id); this.resume(); });
+    g.on('arcadeover', r => { const d = this.book(r); card(); setTimeout(() => { if (g.quick.ended && (this.mode === 'play' || this.mode === 'pause')) this.hold('arcadeend', d); }, 500); });
+    m.on('share', async r => { const { share } = await card(); this.engine.render(0, g.focus); const how = await share(r, view, `over ${NAMES[r.city]}`);          // the picture has to be drawn in the same breath in which it is copied
+      if (how === 'copied') m.toast('Copied: your score and the link'); });
   }
   arcade({ city = 'sydney', daily = false } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet] }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
   book(r) { const list = orders(r.tally), d = store.arcadeDone(r); settle(r.tally); return { ...r, ...d, list }; }

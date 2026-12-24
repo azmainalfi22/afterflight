@@ -141,6 +141,12 @@ To hear a real fight without playing: `node test/game/listen.mjs <out> sydney:8:
 
 Measure before and after changing any of this, all in `test/game`: `player.test.mjs` (gun, dodge, attack runs, wrecks, messages), `duel.mjs` (one against several), `fights.mjs` (whole missions), `thumbs.mjs` (a fight or a whole mission flown by two slow, clumsy thumbs on a phone; `roam:wagtail` or `roam:sb3d:peace` for free roam), `stick.mjs` (what jet and picture do when a thumb pushes, holds and lets go).
 
+## Arcade
+- `src/game/arcade.js`, class `Arcade extends Campaign`: `game.arcade({ seed, city, jet, levels, daily })`, kept as `game.quick`; `game.campaign` is then the Arcade. Five waves make a sector with its own sky: drones, fighters, bombers or meteors, a mix, a boss. Each wave rolls its dice from `seed` and its own number, so a daily flight (`today()`) is the same for everybody whatever happened before; what lies in the sky comes from other dice.
+- Difficulty is one object, `Arcade.level`, set in `fitted()` for every wave and given to the game as `g.hard`. The setting "The enemy" does not count here. `node test/game/waves.mjs [pro | thumbs]` flies bots and prints seconds a wave and jets lost: change numbers only with it.
+- Events: `pick { wave, cards }`, then `game.quick.take(id)`; `order` when a small task is done (`orders.js`); `arcadeover` with the account of the flight. `game.state.arcade` feeds `src/ui/arcadehud.js`, which draws on the HUD's own canvas. Pages: `src/ui/arcade.js`; the picture to share: `src/ui/share.js`, loaded when a flight ends. Scores, streak and orders: `store.progress.arcade`.
+- Links: `?arcade` and `?daily` open the page, `?arcade=sydney` and `?daily=1` fly at once. Tests: `test/game/arcade.test.mjs`.
+
 ## Free roam and the hangar (see `docs/FREE-ROAM.md`)
 
 - `jets.js` one record per jet, `loadout(id, levels)` the resolved numbers. `game.board(id)` puts them on the player: `f.spec`, `gun`, `arms`, `blaster`, `sensors`, `sig`, `trait`, `size`, `model`; `game.kit` is the loadout, `game.jet` the record. The campaign uses the same call.
