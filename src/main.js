@@ -135,7 +135,7 @@ class App {
     this.mode = 'title'; this.menu.show('title'); this.sound.music('menu'); this.tour.t = 0; if (!lit) this.world.setMood('sydney');
   }
   fly({ level = 0, upgrades = store.progress.upgrades } = {}) { const leg = this.game.story.indexOf(Math.max(0, Math.min(4, level | 0))); return this.takeoff('Getting you airborne', leg, LEGS[leg].region, () => this.game.start(level, upgrades)); }
-  brief() { const g = this.game, A = g.campaign?.arcade && g.quick, R = !A && g.campaign?.free && g.free; return { arcade: A ? { wave: A.wave, score: g.score } : null, objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
+  brief() { const g = this.game, A = g.campaign?.arcade && g.quick, R = !A && g.campaign?.free && g.free; return { arcade: A ? { wave: A.wave, score: g.score, cards: A.got } : null, objective: g.state?.objective, roam: R ? { mode: R.o.mode, saved: R.saved, where: R.city?.name || 'Open sea' } : null }; }
   hold(page, data) { this.mode = page === 'hangar' || page === 'pick' ? 'pause' : page; this.input.play?.(false); this.menu.show(page, data); this.sound.engine({ throttle: 0, burner: 0, speed: 0, mach: 0, g: 1, inside: true, muted: true }); }
   pause() { if (this.mode === 'play') { this.game.pause(true); this.hold('pause', this.brief()); } }
   resume() { if (this.game.campaign?.arcade && this.game.quick.ended && this.mode === 'pause') return;          // the score is on its way
