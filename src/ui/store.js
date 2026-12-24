@@ -2,7 +2,7 @@
 const KEY = 'space-blaster-3d', /* the game's first name: who has flown before finds it all again */ thumbs = !!globalThis.matchMedia?.('(pointer: coarse)').matches && !globalThis.matchMedia('(any-pointer: fine)').matches, still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const DEFAULTS = {
   settings: { quality: 'auto', filter: 'vivid', level: null, v: 2, difficulty: thumbs ? 0 : 1, sensitivity: 1, invert: false, mouseAim: true, tilt: false, help: true, autoGun: true, vibration: true, left: false, buttons: 'normal', master: .8, music: .6, hud: 'green', captions: true, reducedMotion: still, shake: still ? .3 : 1, reduceFlash: false, speed: false, wide: false, units: 'aviation', keys: {} },
-  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, stars: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0 }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 }, arcade: { best: [], runs: 0, orders: null, daily: null, streak: 0 } },
+  progress: { unlocked: 0, cities: {}, best: {}, medals: {}, stars: {}, upgrades: [], hangar: { jet: 'sb3d', owned: ['sb3d'], levels: {}, money: 0, paints: ['works'], on: {} }, roam: { xp: 0, best: null, run: null, races: {}, sights: [], runs: 0 }, arcade: { best: [], runs: 0, orders: null, daily: null, streak: 0 } },
 };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
@@ -22,6 +22,10 @@ class Store {
   // Money for the hangar and points towards the next rank.
   earn(money, xp = 0) { const p = this.progress; p.hangar.money += Math.max(0, Math.round(money)); p.roam.xp += Math.max(0, Math.round(xp)); this.save(); }
   buyJet(id, cost) { const h = this.progress.hangar; if (h.owned.includes(id) || h.money < cost) return false; h.money -= cost; h.owned.push(id); h.jet = id; this.save(); return true; }
+  // Paint: bought once, or earned in flight, then free for every jet. on: { jet: paint }.
+  gotPaint(id) { const h = this.progress.hangar; if (h.paints.includes(id)) return false; h.paints.push(id); this.save(); return true; }
+  buyPaint(id, cost, jet) { const h = this.progress.hangar; if (h.paints.includes(id) || h.money < cost) return false; h.money -= cost; h.paints.push(id); h.on[jet] = id; this.save(); return true; }
+  wear(jet, id) { const h = this.progress.hangar; if (!h.paints.includes(id)) return false; h.on[jet] = id; this.save(); return true; }
   fitJet(id, track, cost) { const h = this.progress.hangar; if (h.money < cost) return false; h.money -= cost; const L = h.levels[id] ||= {}; L[track] = (L[track] | 0) + 1; this.save(); return true; }
   // The end of a defence. Returns { best, top }: is it the best so far, and what was the best before it.
   roamDone(r) { const R = this.progress.roam, top = R.best, best = !top || r.score > top.score; if (best) R.best = { score: r.score, wave: r.wave, saved: r.saved, time: r.time, jet: r.jet }; R.run = null; R.runs++; this.earn(r.money, r.score); return { best, top }; }

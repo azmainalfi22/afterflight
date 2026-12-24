@@ -2,6 +2,8 @@
 import { Vector3, Quaternion, Euler, Group, Mesh, Matrix4, InstancedMesh, TorusGeometry, IcosahedronGeometry, BoxGeometry, MeshStandardMaterial, Color, DynamicDrawUsage } from 'three';
 import * as MODELS from './models.js';
 import { JETS } from './jets.js';
+import { worn } from './paints.js';
+import { store } from '../ui/store.js';
 
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(), m1 = new Matrix4(), m2 = new Matrix4(), ONE = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0), NOTHING = new Vector3(0, 0, 0), COL = new Color();
 const MODEL = { ace: 'viper', howler: 'anvil' }, NOZZLE = { ...Object.fromEntries(JETS.map(j => [j.model, j.nozzle || .46])), viper: .5, anvil: .62, missile: .11 };
@@ -52,6 +54,8 @@ export class Visuals {
   constructor(g) { this.g = g; this.shelf = {}; this.used = new Map(); this.burning = new Map(); this.gates = null; this.beat = 0; }
   // Build what a fight needs before it starts, so nothing hitches in the air.
   warm(list) { for (const [k, n] of list) { const S = this.shelf[k] ||= []; while (S.length < n) { const l = new Look(this.g, k); l.rest(); this.g.engine.scene.add(l.obj); S.push(l); } } }
+  // One painted jet for the loading screen to build its shaders with, so that the first look from outside does not halt the flight.
+  painted() { const g = this.g, M = g.models, p = worn(store.progress.hangar, g.jet?.id); if (!p.kind || !M.paint || !M.has(g.player.model)) return []; const o = M.make(g.player.model); M.paint(o, p); return [o]; }
   take(kind) { const S = this.shelf[kind] ||= []; let l = S.pop(); if (!l) { l = new Look(this.g, kind); this.g.engine.scene.add(l.obj); } l.obj.visible = true; return l; }
   drop(u) { const l = this.used.get(u); if (!l) return; l.rest(); this.used.delete(u); (this.shelf[l.kind] ||= []).push(l); u.look = null; }
   clear() { this.burning.clear(); this.wet = this.wisp = this.here = this.glass = 0; const E = this.g.engine; E.canopy = E.rainHere = 0; E.gusty = 1; for (const u of [...this.used.keys()]) this.drop(u); for (const b of this.g.nova.bolts) b.tr = -1; if (this.gates) this.gates.count = 0; }
@@ -62,7 +66,7 @@ export class Visuals {
     const g = this.g, fx = g.fx, cam = g.engine.camera.position; this.beat += dt; const puff = this.beat > .045; if (puff) this.beat = 0;
     const S = this.flock ||= this.herd(); S.near.begin(); S.far?.begin(); if (this.coils) { this.coils.ring.begin(); this.coils.tail.begin(); }
     for (const u of g.units) {
-      if (u.gone) continue; if (u.k.coil) { this.coil(u, a, cam); continue; } if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); this.ember(u, v1, cam); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.model || u.kind); this.used.set(u, l); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
+      if (u.gone) continue; if (u.k.coil) { this.coil(u, a, cam); continue; } if (u.k.small) { v1.lerpVectors(u.prev, u.pos, a); m1.makeBasis(u.right, u.up, v2.copy(u.fwd).negate()).setPosition(v1); this.ember(u, v1, cam); (S.far && v1.distanceToSquared(cam) > 2.2e5 ? S.far : S.near).put(m1); continue; } let l = this.used.get(u); if (!l) { l = this.take(u.model || u.kind); this.used.set(u, l); if (l.plume) g.models.paint?.(l.obj, u.player ? worn(store.progress.hangar, g.jet?.id) : null); u.look = l; if (u.scale) l.obj.scale.setScalar(u.scale); }
       const o = l.obj, f = u.f; if (f) { o.position.copy(f.rPos); o.quaternion.copy(f.rQuat); if (u.player && g.dodge.on) o.quaternion.multiply(q1.setFromAxisAngle(v1.set(0, 0, 1), -g.dodge.angle)); } else { o.position.lerpVectors(u.prev, u.pos, a); o.quaternion.copy(u.quat); if (u.tilt) { e1.set(u.tilt.x, 0, u.tilt.z); o.quaternion.multiply(q1.setFromEuler(e1)); } if (u.spin) o.quaternion.multiply(q1.setFromAxisAngle(v1.set(.4, .8, .3).normalize(), g.time * u.spin)); }
       o.visible = !(u.player && g.rig.inside); const d2 = o.position.distanceToSquared(cam), near = d2 < 3.6e7;
       if (f) {

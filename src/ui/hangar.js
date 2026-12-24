@@ -7,6 +7,7 @@ import { store } from './store.js';
 import { box } from './side.js';
 import { JETS, JET, TRACKS, LEVELS, levelCost, loadout } from '../game/jets.js';
 import { CARDS } from '../game/jetcards.js';
+import { PAINTS, PAINT, worn } from '../game/paints.js';
 import { SKIES, rankOf } from '../game/roam.js';
 import { CITIES, NAMES, RACES, SITES, BRIDGES } from '../game/places.js';
 
@@ -14,6 +15,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const card = (inside, cls = '') => `<div class="card ${cls}">${inside}</div>`, line = (a, b) => `<div class="line"><dt>${a}</dt><i></i><dd>${b}</dd></div>`, row = (act, name, value = '', more = '') => `<button type="button" class="row" data-act="${act}" ${more}><span>${name}</span><i></i><b>${value}</b></button>`;
 const pick = (name, legend, list, now) => `<fieldset class="set"><legend>${legend}</legend><div class="choice">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>`;
 const H = () => store.progress.hangar, R = () => store.progress.roam, owned = id => H().owned.includes(id), lev = id => H().levels[id] || {};
+const hex = c => '#' + c.toString(16).padStart(6, '0'), dot = p => p.kind ? `<i class="dot" style="background:linear-gradient(135deg, ${hex(p.a)} 50%, ${hex(p.kind === 5 ? p.a : p.kind > 3 ? p.c : p.b)} 50%)"></i>` : '<i class="dot" style="background:#6f7a85"></i>';
 const SIGHTS = CITIES.reduce((n, c) => n + SITES[c].length + BRIDGES[c].length, 0);
 
 // What the bars show. Speeds and turns are flown (tools/jetcard.mjs), the rest is arithmetic on the jet's own record.
@@ -43,9 +45,19 @@ Object.assign(P, {
       ${card(`<h2 class="big">${esc(j.name)}</h2><p>${esc(j.role)}. ${esc(j.line)}</p><p class="trait"><strong>${esc(j.trait.name)}.</strong> ${esc(j.trait.text)}</p>
       <div class="body"><dl class="bars">${full.map((b, i) => `<div><dt>${b[0]}</dt><dd>${next[i][1]}</dd><span class="lvl" style="--v:${clamp(b[2])};--w:${clamp(next[i][2])}"><i></i><u></u></span></div>`).join('')}</dl>
       ${own ? `<div class="tracks">${TRACKS.map(t => { const n = L[t.id] | 0, c = n < LEVELS ? levelCost(j, n) : 0; return `<button type="button" class="track" data-act="fitjet" data-v="${t.id}" ${n >= LEVELS || c > m ? 'aria-disabled="true"' : ''}><strong>${t.name}</strong><span class="pips" aria-label="level ${n} of ${LEVELS}">${'●'.repeat(n)}${'○'.repeat(LEVELS - n)}</span><em>${n < LEVELS ? esc(t.text[n]) : 'Nothing left to add'}</em><b>${n < LEVELS ? num(c) : 'Full'}</b></button>`; }).join('')}</div>` : `<p class="hint">${m >= j.cost ? 'Everything on this page can be yours.' : `${num(j.cost - m)} credits to go. Until then you can fly it in peaceful flight.`}</p>`}</div>
-      <div class="acts">${own ? `<button type="button" class="go" data-act="takejet" ${mine ? 'disabled' : ''}>${mine ? 'This is your jet' : 'Take this one'}</button>` : `<button type="button" class="go" data-act="buyjet" ${m < j.cost ? 'disabled' : ''}>Buy for ${num(j.cost)}</button><button type="button" class="alt" data-act="tryjet">Try it in peaceful flight</button>`}<button type="button" class="alt" data-act="back">Done</button></div>`, 'spec')}</section>`;
+      <div class="acts">${own ? `<button type="button" class="go" data-act="takejet" ${mine ? 'disabled' : ''}>${mine ? 'This is your jet' : 'Take this one'}</button><button type="button" class="alt" data-act="paint">Paint</button>` : `<button type="button" class="go" data-act="buyjet" ${m < j.cost ? 'disabled' : ''}>Buy for ${num(j.cost)}</button><button type="button" class="alt" data-act="tryjet">Try it in peaceful flight</button>`}<button type="button" class="alt" data-act="back">Done</button></div>`, 'spec')}</section>`;
   },
-  a_jets() { this.emit('stage', this.jetNow); for (const b of this.page.querySelectorAll('.track')) for (const [e, on] of [['pointerenter', 1], ['focus', 1], ['pointerleave', 0], ['blur', 0]]) b.addEventListener(e, () => this.peek(on ? b.dataset.v : null)); },
+  // The paint shop: the jet stands beside the list in what is being looked at. Tapping one that is yours is enough to wear it.
+  p_paint() {
+    const id = this.jetNow, now = worn(H(), id).id, at = this.coatNow ||= now, p = PAINT[at], mine = H().paints.includes(at), m = H().money;
+    return `<section class="stage" aria-labelledby="h">${card(`<h1 id="h">Paint</h1><p>${mine ? `${num(m)} credits. What you own fits every jet.` : p.feat ? `${p.feat}, and it is yours.` : p.cost > m ? `${num(p.cost - m)} credits to go.` : `You have ${num(m)} credits.`}</p>
+      <div class="body"><nav>${PAINTS.map(q => `<button type="button" class="row" data-act="coat" data-v="${q.id}" aria-current="${q.id === at}" ${q.id === at ? 'data-first' : ''}><span>${dot(q)}${q.name}</span><i></i><b>${q.id === now ? 'On your jet' : H().paints.includes(q.id) ? 'Yours' : q.feat ? 'To earn' : num(q.cost)}</b></button>`).join('')}</nav></div>
+      <div class="acts">${mine || p.feat ? '' : `<button type="button" class="go" data-act="buypaint" ${m < p.cost ? 'disabled' : ''}>Buy for ${num(p.cost)}</button>`}<button type="button" class="${mine || p.feat ? 'go' : 'alt'}" data-act="back">Done</button></div>`, 'list')}</section>`;
+  },
+  a_paint() { this.emit('stage', this.jetNow); this.emit('coat', this.coatNow); },
+  x_paint() { this.coatNow = null; this.show('paint'); }, x_coat(d) { this.coatNow = d.v; store.wear(this.jetNow, d.v); this.render(); },
+  x_buypaint() { const p = PAINT[this.coatNow]; if (store.buyPaint(p.id, p.cost, this.jetNow)) { this.beep('upgrade'); this.toast(`${p.name} is yours`); this.render(); } },
+  a_jets() { this.emit('stage', this.jetNow); this.emit('coat', worn(H(), this.jetNow).id); for (const b of this.page.querySelectorAll('.track')) for (const [e, on] of [['pointerenter', 1], ['focus', 1], ['pointerleave', 0], ['blur', 0]]) b.addEventListener(e, () => this.peek(on ? b.dataset.v : null)); },
   // What the next level would change, drawn over the bars without building the page again.
   peek(t) { this.eye = t; const id = this.jetNow, L = lev(id), a = bars(id, t ? { ...L, [t]: Math.min(LEVELS, (L[t] | 0) + 1) } : L); this.page.querySelectorAll('.bars > div').forEach((e, i) => { e.querySelector('.lvl').style.setProperty('--w', clamp(a[i][2])); e.querySelector('dd').textContent = a[i][1]; }); },
   x_look(d) { this.eye = null; this.data.id = d.v; this.render(); },
@@ -88,13 +100,17 @@ export class Stage {
     const ring = new Mesh(new TorusGeometry(11.2, .055, 8, 128).rotateX(Math.PI / 2), lamp(0xfff0d0)); ring.position.y = .03; const inner = new Mesh(new TorusGeometry(7.4, .035, 8, 128).rotateX(Math.PI / 2), this.tint = lamp(0x60b0ff)); inner.position.y = .02; g.add(ring, inner); for (let i = 0; i < 12; i++) { const m = new Mesh(new CylinderGeometry(.09, .13, .16, 12), ring.material), a = i / 12 * 6.283; m.position.set(Math.cos(a) * 10.8, .06, Math.sin(a) * 10.8); g.add(m); } this.turn = new Group(); g.add(this.turn);
   }
   async show(id) {
-    if (!this.g) this.build(); if (!this.g.parent) { this.e.scene.add(this.g); this.w.setMood('morning'); } if (this.id === id) return; this.id = id; const j = JET[id], M = await this.shelf(); if (!M.has(j.model)) { for (const c of [...this.turn.children]) this.turn.remove(c); const t = performance.now(); await M.loadModels(k => { if (this.id === id && performance.now() - t > 250) this.tell(`Rolling out the ${j.name}, ${Math.round(k * 100)}%`); }, [j.model]); await this.e.build(M.roots([j.model])); } if (this.id !== id) return; for (const c of [...this.turn.children]) this.turn.remove(c); const o = this.jets[id] ||= M.make(j.model); M.setGear?.(o, 1); let foot = -2.1; const P = o.userData.parts; if (P) { let y = 0; o.updateMatrixWorld(true); for (const k in P) if (/^(gear_|wheel)/.test(k)) y = Math.min(y, low(P[k])); if (y < -.5) foot = y; } o.position.set(0, -foot + .02, 0); o.rotation.set(0, 0, 0); this.turn.add(o); this.size = j.size[0]; this.tint.emissive.set(j.colour); this.rise = 1;
+    if (!this.g) this.build(); if (!this.g.parent) { this.e.scene.add(this.g); this.w.setMood('morning'); } if (this.id === id) return; this.id = id; const j = JET[id], M = await this.shelf(); if (!M.has(j.model)) { for (const c of [...this.turn.children]) this.turn.remove(c); const t = performance.now(); await M.loadModels(k => { if (this.id === id && performance.now() - t > 250) this.tell(`Rolling out the ${j.name}, ${Math.round(k * 100)}%`); }, [j.model]); await this.e.build(M.roots([j.model])); } if (this.id !== id) return; for (const c of [...this.turn.children]) this.turn.remove(c); const o = this.jets[id] ||= M.make(j.model); if (this.paint) M.paint?.(o, PAINT[this.paint]); M.setGear?.(o, 1); let foot = -2.1; const P = o.userData.parts; if (P) { let y = 0; o.updateMatrixWorld(true); for (const k in P) if (/^(gear_|wheel)/.test(k)) y = Math.min(y, low(P[k])); if (y < -.5) foot = y; } o.position.set(0, -foot + .02, 0); o.rotation.set(0, 0, 0); this.turn.add(o); this.size = j.size[0]; this.tint.emissive.set(j.colour); this.rise = 1;
+  }
+  // Another paint for the jet on the stage. The first one of all is built beside the page, so that nothing halts.
+  async coat(id) {
+    const M = await this.shelf(), was = this.id, o = this.jets[was]; this.paint = id; if (!o) return; const p = PAINT[id]; if (p?.kind && !this.mixed) { this.mixed = true; const c = M.make(JET[was].model); M.paint(c, p); await this.e.build([c]); if (this.id !== was || this.paint !== id) return; } M.paint?.(o, p);
   }
   hide() { if (!this.g?.parent) return; this.g.removeFromParent(); this.id = ''; this.w.setMood('sydney'); }
   update(dt, cam) {
     if (!this.g) return; this.t += dt; this.turn.rotation.y += dt * .28; this.rise = Math.max(0, this.rise - dt * 1.6); this.turn.position.y = this.rise * this.rise * 1.4; const p = this.g.position, wide = cam.aspect > 1.2, H = Math.tan(19 * Math.PI / 180) * cam.aspect;
     // On a wide screen the jet stands in the gap between the two cards, whatever their width.
-    if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .3; const W = this.e.css[0], L = document.querySelector('.stage .list'), P = document.querySelector('.stage .spec'), l = L && box(L).right / W, r = P && box(P).left / W; this.gap = r - l > .15 ? [r - l, r + l - 1] : [.7, 0]; }
+    if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .3; const W = this.e.css[0], L = document.querySelector('.stage .list'), P = document.querySelector('.stage .spec'), l = L && box(L).right / W, r = P ? box(P).left / W : L && 1; this.gap = r - l > .15 ? [(r - l) * (P ? 1 : .82), r + l - 1] : [.7, 0]; }
     const d = wide ? this.size * (.42 / (this.gap[0] * H) + .25) : this.size * 1.9 + 5.6, a = .62 + Math.sin(this.t * .11) * .05; this.at.set(p.x + Math.sin(a) * d, p.y + d * .13, p.z - Math.cos(a) * d); cam.position.copy(this.at); cam.fov = 38; this.look.set(p.x, p.y + 1.9, p.z); cam.lookAt(this.look); if (wide) cam.rotateY(Math.atan(this.gap[1] * H)); cam.updateMatrixWorld();
   }
 }

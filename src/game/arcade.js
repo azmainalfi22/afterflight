@@ -13,6 +13,7 @@ import { RACES, CITIES, NAMES } from './places.js';
 import { JETS } from './jets.js';
 import { check } from './orders.js';
 import { store } from '../ui/store.js';
+import { PAINT } from './paints.js';
 
 const H = 'HALE', M = 'MAGPIE', v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, D = Math.PI / 180, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const SKY = ['morning', 'evening', 'dusk', 'newyork', 'melbourne', 'sydney'], SECTOR = 5, FAR = 5200, CROWD = 44;       // the sky of each sector; past FAR metres from the city new enemies come from its side, so nobody needs a wall
@@ -61,7 +62,7 @@ export class Arcade extends Campaign {
   begin(o) {
     const g = this.g; this.view.over = false; g.state.note.left = 0; this.o = o; this.dice = dice(o.seed); this.luck = dice(o.seed + 1); this.i = this.p = this.gate = this.missed = 0; this.t = this.runTime = 0; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = { m: 0 }; this.off = false; this.clocks = null;
     this.wave = 0; this.lives = LIVES - 1; this.ended = false; this.rest = 2.2; this.on = false; this.got = {}; this.double = this.rapid = this.safe = 0; this.drops = 0; this.nextLife = 5e4; this.hot = 0; this.auto = 6; this.boss = null; this.offer = null; this.want = false; this.warp = null; this.tune = ''; this.beaten = false; for (const q of this.pops) q.on = false; this.best = o.daily ? 0 : store.progress.arcade.best[0]?.score || 0;
-    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.look = Math.floor(this.dice() * 3); this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
+    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.gave = []; this.look = Math.floor(this.dice() * 3); this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
     const [a, b] = RACES[o.city].rings, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, c = this.region(o.city, a[0] - dx * 2300, a[1] - dz * 2300), q = this.region(o.city, 0, 0); this.mid = { x: q.x, z: q.z }; g.place(c.x, Math.max(560, g.world.roof(c.x, c.z) + 300), c.z, Math.atan2(dx, -dz), 270);
     g.world.setMood(this.sky = SKY[this.look % SKY.length]); this.leg.storm = this.sky === 'melbourne'; g.dash = false; g.wp.on = false; g.trans = null; g.director.max = 2; this.title(o.daily ? 'Daily flight' : 'Arcade', NAMES[o.city]); this.words(); this.fitted();
   }
@@ -97,7 +98,7 @@ export class Arcade extends Campaign {
   tough(L, k) { for (const u of L || []) { u.hp = u.max = u.max * k; for (const q of u.parts) q.max = q.hp = q.max * k; } }
 
   next() {
-    const g = this.g, W = ++this.wave, s = this.sector, step = (W - 1) % SECTOR, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
+    const g = this.g, W = ++this.wave; if (W === 15) this.reward('gold'); const s = this.sector, step = (W - 1) % SECTOR, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
     this.on = true; this.began = this.t; this.hurt0 = g.stats.damage; this.boss = null; this.shower = 0; this.total = 0; this.more = 0; g.fit();
     if (step === 0 && s) { const to = SKY[(this.look + s) % SKY.length]; this.warp = { from: this.sky, to, t: 0, k: 0 }; } let name = '', sub = '';
     if (step === 0) { name = 'Drones'; this.drones(14 + Math.min(26, s * 9)); }
@@ -112,6 +113,8 @@ export class Arcade extends Campaign {
     }
     this.kind = name; this.total = this.foes(); this.title(`Wave ${W}`, sub ? `${name === 'Boss' ? 'Boss: ' : name + '. '}${sub}` : name); g.play2(step === 4 ? 'alarm' : 'ui', 'ui', .7); this.words(); g.sound.rise?.(W); this.song(step === 4 ? 'boss' : 'arcade');
   }
+  // Some paints cannot be bought, only flown for.
+  reward(id) { if (!store.gotPaint(id)) return; this.gave.push(id); this.after(2.6, () => { this.g.note(`New paint: ${PAINT[id].name}`, 3, true); this.g.sound.play('medal', { gain: .7 }); }); }
   song(n) { if (this.tune === n && this.g.time > 1) return; this.tune = n; this.g.mus(n, 'combat'); }
   words() { const g = this.g, n = this.on ? this.shower > 0 ? 0 : this.foes() : 0; g.objective(this.wave ? `Wave ${this.wave}` : 'Get ready', this.on ? this.kind : '', this.on && this.total > 1 ? Math.max(0, this.total - n) : 0, this.on && this.total > 1 ? this.total : 0); }
   // Over when nothing is left. The last one or two do not hold up the next wave, and one that takes too long brings company.
@@ -122,7 +125,7 @@ export class Arcade extends Campaign {
   }
   heavy() { for (const u of this.g.units) if (u.kind === 'anvil' && u.alive && !u.gone) return true; return false; }
   clear() {
-    const g = this.g, W = this.wave, T = this.tally, secs = this.t - this.began, clean = g.stats.damage <= this.hurt0, fast = secs < 15 && this.kind !== 'Meteor shower'; this.on = false; this.rest = 1.7; let n = 400 + 120 * W; if (this.boss) { T.boss++; n += 2500 + 500 * this.sector; this.loot(this.boss.pos, 3); } if (clean) { T.clean++; n *= 2; } if (fast) { T.fast++; n *= 1.5; } n = Math.round(n / 10) * 10 * this.times; g.score += n;
+    const g = this.g, W = this.wave, T = this.tally, secs = this.t - this.began, clean = g.stats.damage <= this.hurt0, fast = secs < 15 && this.kind !== 'Meteor shower'; this.on = false; this.rest = 1.7; let n = 400 + 120 * W; if (this.boss) { T.boss++; if (this.boss.kind === 'serpent') this.reward('serpent'); n += 2500 + 500 * this.sector; this.loot(this.boss.pos, 3); } if (clean) { T.clean++; n *= 2; } if (fast) { T.fast++; n *= 1.5; } n = Math.round(n / 10) * 10 * this.times; g.score += n;
     g.note(`${this.boss ? 'Boss beaten' : clean ? 'Without a scratch' : fast ? 'Fast' : 'Clear'}  +${n.toLocaleString('en')}`, 2, true); g.sound.play(this.boss ? 'win' : 'core', { gain: .7 }); g.nova.give(.12); g.refill(0); const p = g.player; if (this.got.mend) { p.hp = Math.min(p.max, p.hp + p.max * .25 * this.got.mend); g.shield = g.shieldMax; } this.boss = null; this.words();
     if (W === 1 || W % SECTOR === 3 || W % SECTOR === 0) this.after(1.1, () => this.choose());
   }
@@ -168,7 +171,7 @@ export class Arcade extends Campaign {
   // The account of a flight, whether it was lost or broken off.
   summary(why = '') {
     const g = this.g, s = g.stats, T = this.tally, score = T.score = Math.round(g.score); T.wave = this.wave;
-    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
+    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, paints: this.gave, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
   }
 
   // --- for the overlay ------------------------------------------------------------------------------------------------------------

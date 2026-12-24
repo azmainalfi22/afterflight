@@ -9,7 +9,8 @@ The owner's wish: fly anywhere in one world, low beside the tall buildings, and 
 4. **Defend the world.** A director starts attacks at real places. Radio alarm, HUD marker, a red column of light and smoke seen from 40 km, a clock, and a world map (M). While it runs the place burns and the city's health falls.
 5. **Attacks**: drone swarm, hive, bombers, rail gun ship, siphon, Wraith squadron, launcher nest, and mixes. Harder each time; from the fifth on sometimes two at once, so the player must choose.
 6. **The end**: two cities lost ends the run. Summary, rank, money, best run to beat.
-7. **Hangar.** Six jets in `src/game/jets.js`, one plain record each: flight numbers laid over `SPECS.sb3d` in `flight.js`, structure, gun, missiles, blaster, sensors, one trait that changes how it is flown. Five tracks of three levels, bought with money from free roam and the campaign.
+7. **Hangar.** Six jets in `src/game/jets.js`, one plain record each: flight numbers laid over `SPECS.sb3d` in `flight.js`, structure, gun, missiles, blaster, sensors, one trait that changes how it is flown. Five tracks of three levels, bought with money from free roam, the arcade and the campaign.
+   **Paint** (`src/game/paints.js`): nine paints, bought once for every jet or earned in the arcade. `models.paint(jet, paint)` lays one over the baked skin: pattern and colours are worked out in the shader from where a point sits on the jet, so seams and rivets stay, a pattern runs on across flaps, and nothing is downloaded. One program for all of them. See them all with `test/models.html?m=sb3d&paint=tiger`. Saved: `hangar.paints` (owned), `hangar.on` (what each jet wears).
 8. The bars in the hangar are measured, not invented: `tools/jetcard.mjs` flies each jet and the test compares.
 9. Only the chosen jet and its cockpit are loaded in flight. New models together stay under 6 MB.
 10. The campaign flies the SB-3D exactly as today unless the player picks another jet.

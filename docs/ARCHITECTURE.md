@@ -155,7 +155,7 @@ Measure before and after changing any of this, all in `test/game`: `player.test.
 - `roam.js`, class `Roam extends Campaign`: `game.roam({ mode, city, sky, jet, run })`; `game.campaign` is then the Roam, and `game.story` the campaign. `attacks.js` the seven kinds of attack, `places.js` sites, water, bridges and ring races in local city metres, `roamfx.js` the ring and the slipstream's lights.
 - `game.campaign.drive(dt)` may fly the player's jet itself for one physics step (the slipstream). `game.state.roam` feeds `src/ui/roamhud.js`.
 - Events: `roamover`, `roamkeep` (state worth saving), `race`, `sight`, `map`. Saved: `store.progress.hangar`, `store.progress.roam`.
-- `src/ui/hangar.js` adds the pages `roam`, `jets`, `worldmap`, `roamend` to the Menu, and the `Stage` the jets stand on.
+- `src/ui/hangar.js` adds the pages `roam`, `jets`, `paint`, `worldmap`, `roamend` to the Menu, and the `Stage` the jets stand on.
 
 ## Sideways (`src/ui/side.js`)
 

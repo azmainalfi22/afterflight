@@ -99,6 +99,43 @@ function own(o, key) {
 /** Lamps, formation strips and lit windows: 0 day .. 1 night. Shared by every model. */
 export function setNight(amount) { if (Math.abs(amount - night) < .004) return; night = amount; for (const m of lit) m.emissiveIntensity = m.userData.glow * (m.userData.day + (1 - m.userData.day) * amount); }
 
+// ------------------------------------------------------------------ paint
+// One program for all paints: colours and pattern are numbers. Each part knows where it sits on the jet at rest, so a pattern runs on across flaps and fins.
+const PAINT_F = /* glsl */`
+in vec3 vPt, vPtN; uniform float uPk; uniform vec3 uPa, uPb, uPc, uPm; vec3 ptGlow = vec3(0.);
+float ptH(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float ptN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(ptH(i), ptH(i + vec2(1., 0.)), f.x), mix(ptH(i + vec2(0., 1.)), ptH(i + 1.), f.x), f.y); }
+float ptTri(vec2 p){ vec2 g = vec2(p.x + p.y * .58, p.y * 1.16), c = floor(g), f = fract(g); return ptH(c * 1.7 + step(1., f.x + f.y) * 7.3 + 3.1); }
+float ptEdge(vec2 p){ vec2 n = floor(p), f = fract(p); float a = 9., b = 9.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){ vec2 g = vec2(i, j), r = g + vec2(ptH(n + g), ptH(n + g + 57.)) - f; float d = dot(r, r); if (d < a){ b = a; a = d; } else if (d < b) b = d; } return sqrt(b) - sqrt(a); }
+vec3 ptColour(vec3 p, vec3 n, out float line){
+  line = 0.; bool top = abs(n.x) < .75; vec2 q = top ? p.xz : p.yz + vec2(3.7, 0.); float ax = abs(q.x);
+  if (uPk < 1.5){ float t = ptTri(vec2(ax, q.y) / 2.5), u = ptTri(vec2(ax, q.y) / 1.25 + 9.); t = t > .66 ? u : t * 1.5; return t < .42 ? uPa : t < .74 ? uPc : uPb; }
+  if (uPk < 2.5){ float t = clamp((p.z + 6.5 + ax * .55) / 14., 0., 1.) * 7.; float i = floor(t), f = fract(t); vec3 k = i < 1. ? uPa : mix(mix(uPa, uPc, clamp(i / 3., 0., 1.)), uPb, clamp((i - 2.) / 4., 0., 1.)); return mix(k, uPa, step(f, .55 - i * .085) * step(.5, i)); }
+  if (uPk < 3.5){ float w = q.y * 1.15 + ax * .8 + ptN(vec2(ax, q.y) * .8) * 2.6, s = sin(w * 2.1), k = .28 + .5 * ptN(vec2(ax, q.y) * .37 + 5.) - .35 * smoothstep(.4, 3.5, ax); float e = fwidth(s) + .02; vec3 c = mix(uPa, uPc, smoothstep(-.3, -.75, n.y)); return mix(c, uPb, smoothstep(k - e, k + e, s)); }
+  if (uPk < 4.5){ float d = abs(fract((q.y - ax * .9) * .17) - .5) / .17, e = fwidth(q.y) + .004; line = smoothstep(.045 + e, .045, d); return mix(uPa, uPc, line); }
+  if (uPk < 5.5) return uPa;
+  vec2 w = vec2(ax, q.y * .62) * .62; w += .16 * vec2(ptN(w * 5.), ptN(w * 5. + 9.)); float d = ptEdge(w), e = fwidth(d), m = smoothstep(.32, .78, ptN(vec2(ax, q.y) * .42 + 2.)); line = smoothstep(.012 + .05 * m + e, .004, d) * (.12 + .88 * m); return mix(mix(uPa, uPb, ptTri(vec2(ax, q.y))), uPc, line);
+}`;
+const PAINTED = new WeakMap(), BARE = /gear|wheel|burner|nozzle|pilot|seat|door/;
+/** Paint one copy of a jet. p: a record of paints.js, or null for the skin it came with. */
+export function paint(o, p) {
+  if (!o?.traverse) return; let L = PAINTED.get(o); if (!L) { if (!p?.kind) return; L = coats(o); PAINTED.set(o, L); } const on = !!p?.kind; for (const [m, own, coat] of L) { m.material = on ? coat : own; if (!on) continue; const u = coat.userData.u; u.uPk.value = p.kind; for (const [n, k] of [['uPa', 'a'], ['uPb', 'b'], ['uPc', 'c']]) { const c = C.set(p[k]); u[n].value.set(c.r, c.g, c.b); } u.uPm.value.set(p.metal ?? 0, p.rough ?? .5, p.glow || 0); }
+}
+const C = new THREE.Color();
+function coats(o) {
+  o.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), k = 19 / (o.userData.size?.z || 19), L = [], fit = new THREE.Matrix4().makeScale(k, k, k).multiply(inv);
+  o.traverse(m => {
+    if (!m.isMesh || !/_skin$/.test(m.material.name)) return; for (let q = m; q && q !== o; q = q.parent) if (BARE.test(q.name)) return; const own = m.material, coat = own.clone(), u = { uPk: { value: 0 }, uPa: { value: new THREE.Vector3() }, uPb: { value: new THREE.Vector3() }, uPc: { value: new THREE.Vector3() }, uPm: { value: new THREE.Vector3() }, uPr: { value: fit.clone().multiply(m.matrixWorld) } };
+    coat.userData = { ...own.userData, u }; const first = own.onBeforeCompile, key = own.customProgramCacheKey;
+    coat.onBeforeCompile = (s, r) => {
+      first?.call(own, s, r); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nout vec3 vPt, vPtN; uniform mat4 uPr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPt = (uPr * vec4(position, 1.)).xyz; vPtN = normalize(mat3(uPr) * normal);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PAINT_F).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      { const vec3 W = vec3(.21, .72, .07); float was = dot(diffuseColor.rgb, W), mean = dot(texture2D(map, vMapUv, 4.5).rgb, W), fine = clamp(was / max(mean, .01), .35, 1.45), on = smoothstep(.012, .03, mean) * (1. - .85 * smoothstep(.55, .8, metalnessFactor)), line; vec3 c = ptColour(vPt, normalize(vPtN), line);
+        diffuseColor.rgb = mix(diffuseColor.rgb, c * mix(1., fine, .85), on); metalnessFactor = mix(metalnessFactor, uPm.x, on); roughnessFactor = mix(roughnessFactor, clamp(uPm.y + (roughnessFactor - .5) * .35, .06, 1.), on); ptGlow = uPc * line * uPm.z * on; }`).replace('#include <lights_physical_fragment>', 'totalEmissiveRadiance += ptGlow;\n#include <lights_physical_fragment>');
+    }; coat.customProgramCacheKey = () => 'paint' + (key ? key.call(own) : ''); if (own.userData.glow) lit.add(coat); L.push([m, own, coat]);
+  }); return L;
+}
+
 // ------------------------------------------------------------------ preparing a loaded file
 function index(o) {
   const parts = {}, doors = [], legs = [], bays = [];
