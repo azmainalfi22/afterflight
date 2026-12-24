@@ -25,3 +25,25 @@ ffmpeg -i film.mp4 -i snd/track.wav -c:v libx264 -b:v 10M -preset medium -pix_fm
 ```
 
 Time: without a graphics card, a 1920x1080 picture in `medium` takes about 12 seconds with two films running at once (never more than two). `film.cjs` prints the time for a picture after the first ten. 720x1280 is much faster and good enough for a first cut.
+
+## The trailer
+
+`trailer/` holds the cinematic trailer: 64 seconds wide (`KIND=wide`) and 40 seconds upright (`KIND=up`), with spoken radio lines, music, sound and captions. Again, work in a folder outside the repository.
+
+```bash
+T=<repo>/tools/reel/trailer
+pip install kokoro-onnx soundfile numpy pillow                           # the voices: a free model that runs on this computer
+python3 $T/say.py                                                        # lines/*.wav (needs kokoro-v1.0.onnx and voices-v1.0.bin in the folder)
+$T/film.sh wide 1600 900 medium 30 dark siphon storm ...                 # every shot of the plan, into wide/<shot>/
+$T/film.sh up 864 1536 medium 30 siphon serpent manta ...                # the same shots, framed for a phone
+for k in wide up; do NODE_PATH=$(npm root -g) node $T/cards.cjs $k; KIND=$k python3 $T/comp.py $k.mp4; KIND=$k python3 $T/sound.py; KIND=$k python3 $T/mix.py; done
+$T/join.sh wide.mp4 snd_wide/track.wav afterflight-trailer.mp4 12M
+```
+
+- `plan.py`: the whole edit in beats of the music: which shot, how long, who says what and when, which caption. After changing a length run `len.py`, which writes it into `shots.js`.
+- `shots.js`: the shots. `W(a, b)` gives a camera one value for the wide film and one for the upright film.
+- `cams.cjs`: tries several cameras in one page, to find a view.
+- `sheet.py`: a contact sheet of a filmed shot. Look at every shot this way before cutting.
+- `comp.py sheet.jpg 30,200,900`: single finished pictures of the film, with captions, bars and flashes.
+- Film at 20 pictures a second or more, also for tests: the game never steps further than a twentieth of a second, so fewer pictures show slow motion.
+- Shots with the game's display on them are filmed in two layers, the 3D picture and a transparent one with the display. `comp.py` puts them together.
