@@ -160,9 +160,11 @@ export class Visuals {
 
   // Navigation gates: thin rings of light that only the pilot's helmet can see.
   stepGates(dt) {
-    const C = this.g.campaign, G = C.gates; if (!G.length) { if (this.gates) this.gates.count = 0; return; }
+    const C = this.g.campaign, G = C.gates, D = this.g.duck, U = D?.ring, live = U && this.g.player.alive && !(this.g.auto > 0); if (U) U.k += ((live ? U.want : 0) - U.k) * (1 - Math.exp(-dt * 5)); if (!G.length && !(U?.k > .02)) { if (this.gates) this.gates.count = 0; return; }
     this.gates ||= this.g.fx.lightMesh(new TorusGeometry(1, .016, 6, 72), 24);
     let n = 0; for (let i = 0; i < G.length && n < 24; i++) { const q = G[i]; q.k = q.k ?? 1; if (q.state) { q.k -= dt * 2.2; if (q.k <= 0) continue; } else if (i > C.gate + 3) continue; const next = i === C.gate, s = 62 * (q.state === 1 ? 1 + (1 - q.k) * .8 : 1); q1.setFromAxisAngle(UP, -q.a); m1.compose(v1.set(q.x, q.y, q.z), q1, v2.set(s, s, s)); this.gates.setMatrixAt(n, m1); const b = q.state === 2 ? 1.2 * q.k : q.state === 1 ? 16 * q.k : next ? 9 + 3 * Math.sin(this.g.time * 5) : 2.2; if (q.state === 2) COL.setRGB(b * 2, b * .3, b * .1); else COL.setRGB(b * .3, b, b * .75); this.gates.setColorAt(n++, COL); }
+    // the way under a bridge: a smaller ring in the gap, faint while it is only an offer
+    if (U?.k > .02 && n < 24) { q1.setFromAxisAngle(UP, -U.a); const s = U.open * (1.25 - .25 * U.k), b = U.k * (7 + 3 * Math.sin(this.g.time * 7)); m1.compose(v1.set(U.x, U.y, U.z), q1, v2.set(s, s, s)); this.gates.setMatrixAt(n, m1); COL.setRGB(b, b * .42, b * .1); this.gates.setColorAt(n++, COL); }
     this.gates.count = n; this.gates.instanceMatrix.needsUpdate = true; if (this.gates.instanceColor) this.gates.instanceColor.needsUpdate = true;
   }
 }
