@@ -1,12 +1,10 @@
 // The bonus round after a boss: drones in show formation, right in front of the jet. They neither shoot nor ram; hit them all and it pays.
 // The figures are flown in a frame of their own that stays ahead of the jet and turns after it lazily, so whoever steers calmly has them in view.
 import { Vector3 } from 'three';
-import { Wasp } from './swarm.js';
+import { Wasp, BODY } from './swarm.js';
 import { Stage } from './manta.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }, p0 = new Vector3(), FAR = 480, SMOKE = ['orange', 'white', 'blue'];
-// In the arcade a drone is more than twice its true size: on a phone four metres are three dots of light, and here everybody should see a machine.
-export const BODY = 2.4;
 // Lines through the sky: right, up, forward, in metres from the middle of the stage, evenly spaced in time.
 const LINES = {
   loop: [[-560, 120, 160], [-330, 20, 60], [-110, -70, 0], [80, -60, -20], [130, 50, -20], [30, 130, 0], [-90, 80, 0], [-70, -40, 0], [90, -70, 20], [330, 20, 80], [590, 130, 180]],

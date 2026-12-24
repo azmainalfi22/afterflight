@@ -89,7 +89,7 @@ export class Visuals {
   // A pearl: a hot white heart in a pink glow, beating. The manta's bays glow the same way before it lets go. Close to the eye it grows no further: it must not cover the picture.
   pearl(u, a, cam) { const v = v1.lerpVectors(u.prev, u.pos, a), k = Math.min(1, u.brain.t * 5, v.distanceTo(cam) / 85) * (1 + .16 * Math.sin(this.g.time * 9 + u.id)); this.g.fx.shine(v, 14 * k, 26 * k, 1.6 * k, 15 * k, 'soft'); this.g.fx.shine(v, 6.4 * k, 80 * k, 26 * k, 62 * k, 'hot'); }
   manta(u) { const s = u.scale || 1, k = u.tell || 0, c = .25 + k * k * (1 + .3 * Math.sin(this.g.time * 31)); for (let i = 0; i < 6; i++) { if (u.part(i & 1 ? 'bay_l' : 'bay_r').dead) continue; u.point((i & 1 ? -1 : 1) * [3.55, 5.75, 7.85][i >> 1] * s, [.16, .28, .47][i >> 1] * s, [5.9, 5.3, 4.95][i >> 1] * s, v1); this.g.fx.shine(v1, (1.5 + 2.6 * k) * s, 36 * c, 4 * c, 20 * c, 'soft'); } this.g.fx.shine(u.point(0, .22 * s, 8.6 * s, v1), 2.2 * s, 34, 11, 3, 'soft'); }
-  // A drone is four metres wide. From afar you see its burning engine, which never gets smaller than a few pixels; the ones that dive on the city burn red.
+  // A drone is small. From afar you see its burning engine, which never gets smaller than a few pixels; the ones that dive on the city burn red.
   ember(u, at, cam) {
     const d = at.distanceTo(cam), s = u.scale || 1; if (!u.alive || d < 90 * s || d > 4600) return; const dive = u.brain?.dive, far = smooth(90 * s, 420 * s, d) * (1 - smooth(3200, 4600, d)), k = far * (dive ? 1.4 + .6 * Math.sin(this.g.time * 17 + u.id) : 1), r = Math.max(1.6, d * (dive ? .021 : .016));
     v3.copy(at).addScaledVector(u.fwd, -1.9 * s); if (dive) this.g.fx.shine(v3, r, 70 * k, 7 * k, 3 * k, 'star'); else this.g.fx.shine(v3, r, 40 * k, 12 * k, 2 * k, 'star');
