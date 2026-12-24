@@ -7,6 +7,7 @@ import { JET } from '../game/jets.js';
 import { CITIES, NAMES } from '../game/places.js';
 import { today } from '../game/arcade.js';
 import { orders } from '../game/orders.js';
+import { PAINT } from '../game/paints.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), num = n => Math.round(n || 0).toLocaleString('en'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const card = (inside, cls = '') => `<div class="card ${cls}">${inside}</div>`, line = (a, b) => `<div class="line"><dt>${a}</dt><i></i><dd>${b}</dd></div>`, row = (act, name, value = '', more = '') => `<button type="button" class="row" data-act="${act}" ${more}><span>${name}</span><i></i><b>${value}</b></button>`;
@@ -46,7 +47,7 @@ Object.assign(P, {
     const D = d.day, more = d.top - d.score, said = D ? D.best ? D.top ? 'Your best try today.' : 'Your first try today. Fly it again as often as you like.' : `${num(D.top - d.score)} points short of your best try today.` : d.place === 0 ? d.top ? `Your best flight, ${num(-more)} points more than before.` : 'The first flight on your list.' : more > 0 ? `${num(more)} points short of your best.` : '';
     const paid = d.money + (D?.bonus || 0) + d.orders.reduce((n, o) => n + o.pay, 0);
     return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h"${!D && d.place === 0 || D?.best && D.top ? ' class="new"' : ''}><span class="run">${num(d.score)}</span> points</h1><p>${said}${D?.bonus ? ` ${D.streak > 1 ? `Day ${D.streak} in a row` : 'Daily flight'}: ${num(D.bonus)} credits.` : ''}</p>
-      <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}</dl><h2>Orders</h2>${list(d.list)}</div>
+      <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}${(d.paints || []).map(p => line('New paint', PAINT[p].name)).join('')}</dl><h2>Orders</h2>${list(d.list)}</div>
       <div class="acts"><button type="button" class="go" data-act="restart" data-first>Fly again</button><button type="button" class="alt" data-act="share">Share</button><button type="button" class="alt" data-act="jets" data-v="arcade">Hangar</button><button type="button" class="alt" data-act="quit">Title</button></div>`, 'wide')}</section>`;
   },
   // The score counts up, as on the old machines.
