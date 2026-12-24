@@ -313,7 +313,7 @@ export class Hud {
     const { c, W, H, dim } = this, K = this.k, k = 14 * K, w = k * 12, R = W - this.sr - 26 * K, small = max(10.5, k * .86); let y = H - 26 * K - (s.mode === 'chase' ? k * 8.9 : 6);
     const key = a => { const n = this.input?.label?.(a); return n && this.device !== 'touch' ? n : ''; };
     if (N) {
-      const on = N.on, n = 8, g = 3 * K, cw = (w - g * (n - 1)) / n, h = 9 * K, v = on ? clamp(N.left / 8, 0, 1) : clamp(N.fill, 0, 1), full = !on && v >= 1; this.fullK = full ? this.fullK + dt : 0; y -= h;
+      const on = N.on, n = 8, g = 3 * K, cw = (w - g * (n - 1)) / n, h = 9 * K, v = on ? clamp(N.left, 0, 1) : clamp(N.fill, 0, 1), full = !on && v >= 1; this.fullK = full ? this.fullK + dt : 0; y -= h;
       for (let i = 0; i < n; i++) { const f = clamp(v * n - i, 0, 1), x = R - w + i * (cw + g); c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, cw + 2, h + 2); c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(x, y, cw, h); if (f > 0) { c.fillStyle = full && !this.calm && (this.fullK * 9 | 0) % 14 === i ? '#ffffff' : 'rgb(150,226,255)'; c.fillRect(x, y, cw * f, h); } }
       y -= k * .85; this.label(full ? 'Nova drive ready' : on ? 'Nova drive' : 'Nova', small, R - w, y, -1, full || on ? NOVA : WHITE, full || on, full || on ? 1 : .8); if (full) this.keycap(key('nova'), R, y, small); y -= k * 1.1;
     }
@@ -330,12 +330,12 @@ export class Hud {
       if (B.charge > .02) { const p = s.aim || s.bore, r = 21 * K, q = clamp(B.charge, 0, 1), a = -PI / 2; this.pale.arc(p.x, p.y, r, a, a + q * TAU); if (q >= 1) for (let i = 0; i < 4; i++) { const b = i * PI / 2 + PI / 4 + (this.calm ? 0 : this.t * 2.2); this.pale.line(p.x + cos(b) * r * 1.15, p.y + sin(b) * r * 1.15, p.x + cos(b) * r * 1.5, p.y + sin(b) * r * 1.5); } this.pale.flush(c, 'rgb(150,226,255)', (q >= 1 ? 3 : 2.2) * max(1, K), 1, 1.6); }
     }
   }
-  // Eight seconds of Nova, along the lower edge of the picture: it closes from both sides.
+  // What is left of Nova, along the lower edge of the picture: it closes from both sides.
   left(N) {
-    const { c, W, H } = this, K = this.k; { const v = clamp(N.left / 8, 0, 1), h = 5 * K; c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(0, H - h, W, h); c.fillStyle = 'rgb(190,240,255)'; c.fillRect(W / 2 * (1 - v), H - h, W * v, h); }
+    const { c, W, H } = this, K = this.k; { const v = clamp(N.left, 0, 1), h = 5 * K; c.fillStyle = 'rgba(150,226,255,.18)'; c.fillRect(0, H - h, W, h); c.fillStyle = 'rgb(190,240,255)'; c.fillRect(W / 2 * (1 - v), H - h, W * v, h); }
   }
   // Top right on a phone, no words: shield, hull, and how full the Nova drive is.
-  bars(s, dt) { const c = this.c, w = 116, x = this.W - this.sr - 14 - w, y = 64, N = s.nova; if (N) { const v = N.on ? clamp(N.left / 8, 0, 1) : clamp(N.fill, 0, 1), full = v >= 1 && !N.on; this.fullK = full ? this.fullK + dt : 0; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y + 14, w + 2, 5); c.fillStyle = full && !this.calm && this.fullK * 2 % 1 < .5 ? '#ffffff' : 'rgb(96,190,255)'; c.fillRect(x, y + 15, w * v, 3); } c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, w + 2, 13); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x, y, w, 11); c.fillStyle = 'rgb(140,216,255)'; c.fillRect(x, y, w * clamp(s.shield ?? 0, 0, 1), 4); c.fillStyle = s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)'; c.fillRect(x, y + 5, w * clamp(s.hp, 0, 1), 6); }
+  bars(s, dt) { const c = this.c, w = 116, x = this.W - this.sr - 14 - w, y = 64, N = s.nova; if (N) { const v = N.on ? clamp(N.left, 0, 1) : clamp(N.fill, 0, 1), full = v >= 1 && !N.on; this.fullK = full ? this.fullK + dt : 0; c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y + 14, w + 2, 5); c.fillStyle = full && !this.calm && this.fullK * 2 % 1 < .5 ? '#ffffff' : 'rgb(96,190,255)'; c.fillRect(x, y + 15, w * v, 3); } c.fillStyle = 'rgba(6,20,30,.5)'; c.fillRect(x - 1, y - 1, w + 2, 13); c.fillStyle = 'rgba(238,243,245,.2)'; c.fillRect(x, y, w, 11); c.fillStyle = 'rgb(140,216,255)'; c.fillRect(x, y, w * clamp(s.shield ?? 0, 0, 1), 4); c.fillStyle = s.hp < .3 ? 'rgb(255,92,74)' : s.hp < .55 ? 'rgb(255,196,84)' : 'rgb(238,243,245)'; c.fillRect(x, y + 5, w * clamp(s.hp, 0, 1), 6); }
   keycap(t, x, y, size) { if (!t) return; const c = this.c, m = this.measure(t, size, 0), w = m.w + size * .7; c.fillStyle = 'rgba(8,20,28,.6)'; c.strokeStyle = 'rgba(238,243,245,.8)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x - w, y - size * .72, w, size * 1.4, 3); c.fill(); c.stroke(); this.label(t, size, x - w / 2, y, 0, WHITE, true); }
 
   // The one thing that may come near the middle: what is about to happen, and how long there is to stop it.
