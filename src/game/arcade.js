@@ -1,6 +1,6 @@
 // Arcade: the quick game. No briefing, no map: waves that never end, each a little harder, a boss every fifth, three jets, one score.
 // It stands where the campaign stands (game.campaign), like Roam, and uses the same tools. What it adds: a plan of waves made from one
-// number (so that a daily flight is the same for everybody), things to pick up, a choice of upgrades, and another go within a second.
+// number (so that a daily flight is the same for everybody), things to pick up, a choice of upgrades (two that belong together merge, merge.js), and another go within a second.
 //
 //   await game.arcade({ seed, city, jet, levels, daily })     game.on('pick', { wave, cards })  then game.quick.take(id)
 //   game.on('arcadeover', summary), game.on('order', order)   game.state.arcade: what the overlay (ui/arcadehud.js) draws
@@ -11,6 +11,7 @@ import { Serpent } from './serpent.js';
 import { Hive } from './swarm.js';
 import { Show } from './show.js';
 import { Manta, Stage } from './manta.js';
+import { MERGE, Merged, ripe, leads } from './merge.js';
 import { RACES, CITIES, NAMES } from './places.js';
 import { JETS } from './jets.js';
 import { check } from './orders.js';
@@ -41,13 +42,13 @@ export const CARDS = [
   { id: 'ram', name: 'Ram plate', text: ['Fly straight through drones: they break, you do not'] },
   { id: 'life', name: 'Reserve jet', text: ['One more jet, ready to go', 'And another one'] },
 ];
-const CARD = Object.fromEntries(CARDS.map(c => [c.id, c]));
+export const CARD = { ...Object.fromEntries(CARDS.map(c => [c.id, c])), ...MERGE };
 // What lies in the sky after a good shot: [kind, how often, name]
 const LOOT = [['double', 3], ['rapid', 3], ['shock', 2.4], ['nova', 2], ['missiles', 1.2], ['repair', 1]], SECS = { double: 14, rapid: 12 }, CALL = { double: 'Double points', rapid: 'Rapid fire', shock: 'Shockwave', repair: 'Repaired', missiles: 'Missiles', nova: 'Nova', life: 'One more jet' };
 
 export class Arcade extends Campaign {
   constructor(g) {
-    super(g); this.pops = Array.from({ length: 10 }, () => ({ on: false, pos: new Vector3(), text: '', big: false, t: 9, x: 0, y: 0 })); this.free = this.arcade = true; this.fight = { name: '' }; this.spot = new Vector3(); this.level = { hurt: .5, max: -1, gap: 1.6, guard: .5, snap: .04, turn: 5.2, calm: .45, hunt: 17 }; this.leg = { id: 'arcade', level: 0, kind: 'roam', region: 'sydney', par: 300, storm: false, phases: [{ id: 'arcade', title: 'Arcade' }] };
+    super(g); this.merged = new Merged(this); this.pops = Array.from({ length: 10 }, () => ({ on: false, pos: new Vector3(), text: '', big: false, t: 9, x: 0, y: 0 })); this.free = this.arcade = true; this.fight = { name: '' }; this.spot = new Vector3(); this.level = { hurt: .5, max: -1, gap: 1.6, guard: .5, snap: .04, turn: 5.2, calm: .45, hunt: 17 }; this.leg = { id: 'arcade', level: 0, kind: 'roam', region: 'sydney', par: 300, storm: false, phases: [{ id: 'arcade', title: 'Arcade' }] };
     this.view = { on: true, score: 0, best: 0, lives: 0, wave: 0, title: '', sub: '', id: 0, boss: false, double: 0, rapid: 0, safe: 0, over: false, foe: '', bar: { name: '', hp: 1 }, pops: this.pops, cores: Array.from({ length: 6 }, () => ({ on: false, x: 0, y: 0, text: '', kind: '' })) };
   }
   get omen() { return null; }
@@ -59,12 +60,13 @@ export class Arcade extends Campaign {
   get ramming() { return this.got?.ram ? 0 : 1; }          // how much of a drone's weight is felt when flying through it
   get nimble() { return this.got?.roll ? .5 : 1; }
   get shelter() { return this.safe > 0; }
-  downtime = 1.5; novaTime = 6;
+  downtime = 1.5;
+  get novaTime() { return this.got?.sun ? 11 : 6; }
 
   begin(o) {
     const g = this.g; this.view.over = false; g.state.note.left = 0; this.o = o; this.dice = dice(o.seed); this.luck = dice(o.seed + 1); this.i = this.p = this.gate = this.missed = 0; this.t = this.runTime = 0; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = { m: 0 }; this.off = false; this.clocks = null;
-    this.wave = 0; this.show = null; this.shown = 0; this.lives = LIVES - 1; this.ended = false; this.rest = 2.2; this.on = false; this.got = {}; this.double = this.rapid = this.safe = 0; this.drops = 0; this.nextLife = 5e4; this.hot = 0; this.auto = 6; this.boss = null; this.offer = null; this.want = false; this.warp = null; this.tune = ''; this.beaten = false; for (const q of this.pops) q.on = false; this.view.goal = !!o.beat; this.best = o.beat ? o.beat.score : o.daily ? 0 : store.progress.arcade.best[0]?.score || 0;
-    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, shows: 0, bonus: 0, mantas: 0, pearls: 0, slips: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.gave = []; this.look = Math.floor(this.dice() * 3); this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
+    this.wave = 0; this.show = null; this.shown = 0; this.lives = LIVES - 1; this.ended = false; this.rest = 2.2; this.on = false; this.got = {}; this.merged.reset(); this.double = this.rapid = this.safe = 0; this.drops = 0; this.nextLife = 5e4; this.hot = 0; this.auto = 6; this.boss = null; this.offer = null; this.want = false; this.warp = null; this.tune = ''; this.beaten = false; for (const q of this.pops) q.on = false; this.view.goal = !!o.beat; this.best = o.beat ? o.beat.score : o.daily ? 0 : store.progress.arcade.best[0]?.score || 0;
+    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, shows: 0, bonus: 0, merged: 0, mantas: 0, pearls: 0, slips: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.gave = []; this.look = Math.floor(this.dice() * 3); this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
     const [a, b] = RACES[o.city].rings, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, c = this.region(o.city, a[0] - dx * 2300, a[1] - dz * 2300), q = this.region(o.city, 0, 0); this.mid = { x: q.x, z: q.z }; g.place(c.x, Math.max(560, g.world.roof(c.x, c.z) + 300), c.z, Math.atan2(dx, -dz), 270);
     g.world.setMood(this.sky = SKY[this.look % SKY.length]); this.leg.storm = this.sky === 'melbourne'; g.dash = false; g.wp.on = false; g.trans = null; g.director.max = 2; this.title(o.beat ? `Beat ${o.beat.score.toLocaleString('en')}` : o.daily ? 'Daily flight' : 'Arcade', NAMES[o.city]); this.words(); this.fitted();
   }
@@ -80,7 +82,7 @@ export class Arcade extends Campaign {
     for (const k in SECS) if (this[k] > 0 && (this[k] -= dt) <= 0) { this[k] = 0; if (k === 'rapid') this.fitted(); } this.safe = Math.max(0, this.safe - dt);
     const T = this.tally; T.perfect = g.stats.perfect || 0; T.nova = g.stats.novas || 0; T.chain = g.stats.best || 1; T.wave = this.wave; T.score = g.score; if ((this.ask = (this.ask || 0) - dt) <= 0) { this.ask = .4; const O = check(T); if (O) { this.paid.push(O); g.emit('order', O); g.note(`Order done  +${O.pay}`, 2.2, true); g.sound.play('upgrade', { gain: .6 }); } }
     if (g.score >= this.nextLife) { this.nextLife = this.nextLife * 2 + 5e4; this.bonusJet(); } if (this.best && !this.beaten && g.score > this.best) { this.beaten = true; g.note(this.o.beat ? 'You beat it!' : 'New best!', 2.4, true); g.sound.play('medal', { gain: .7 }); }
-    if (!p.alive || g.over) return; this.hunters(dt); if (this.on) this.fighting(dt); else if (!this.offer && (this.rest -= dt) <= 0) this.next();
+    if (!p.alive || g.over) return; this.hunters(dt); this.merged.step(dt); if (this.on) this.fighting(dt); else if (!this.offer && (this.rest -= dt) <= 0) this.next();
   }
   // Each sector has its own light; the change takes a few seconds, while the fight goes on.
   weather(dt) { const W = this.warp; if (!W) return; W.t = Math.min(1, W.t + dt / 9); if (W.t - W.k > .02 || W.t >= 1) { W.k = W.t; const q = W.t * W.t * (3 - 2 * W.t); this.g.world.setMood(W.from, W.to, q); this.leg.storm = (q > .5 ? W.to : W.from) === 'melbourne'; } if (W.t >= 1) { this.sky = W.to; this.warp = null; this.g.world.setMood(this.sky); } }
@@ -154,10 +156,15 @@ export class Arcade extends Campaign {
   }
 
   // --- upgrades ------------------------------------------------------------------------------------------------------------------
-  // Three to choose from. Not two that make the same thing stronger, and nothing that is full.
-  choose() { if (this.ended || this.g.over) { this.want = true; return; } this.want = false; const r = dice(this.o.seed + this.wave * 131), L = CARDS.filter(c => (this.got[c.id] || 0) < c.text.length && (c.id !== 'life' || this.wave > 4)), out = []; while (out.length < 3 && L.length) out.push(L.splice(Math.floor(r() * L.length), 1)[0]); if (!out.length) return; this.held = 0; this.offer = out.map(c => ({ id: c.id, name: c.name, level: this.got[c.id] || 0, of: c.text.length, text: c.text[this.got[c.id] || 0] })); if (!this.g.emit('pick', { wave: this.wave, cards: this.offer })) this.take(this.offer[0].id); }
+  // Three to choose from, nothing that is full. What can be merged comes first, and the other half of something begun comes up twice as often.
+  choose() {
+    if (this.ended || this.g.over) { this.want = true; return; } this.want = false; const G = this.got, r = dice(this.o.seed + this.wave * 131), out = ripe(G).slice(0, 2), L = CARDS.filter(c => (G[c.id] || 0) < c.text.length && (c.id !== 'life' || this.wave > 4)); for (const c of [...L]) if (!G[c.id] && leads(G, c.id)) L.push(c);
+    while (out.length < 3 && L.length) { const c = L.splice(Math.floor(r() * L.length), 1)[0]; if (!out.includes(c)) out.push(c); } if (!out.length) return; this.held = 0;
+    this.offer = out.map(c => { const n = G[c.id] || 0, to = !c.of && leads(G, c.id); return { id: c.id, name: c.name, level: n, of: c.text.length, text: c.text[n], from: c.of ? c.of.map(q => CARD[q].name) : null, to: to ? to.name : '' }; }); if (!this.g.emit('pick', { wave: this.wave, cards: this.offer })) this.take(this.offer[0].id);
+  }
   take(id) {
-    if (!this.offer) return; const g = this.g, c = CARD[id] || CARD[this.offer[0].id]; this.offer = null; this.got[c.id] = (this.got[c.id] || 0) + 1; this.rest = 1.1; if (c.id === 'life') this.lives++; if (c.id === 'mate' && this.got.mate === 1) g.wing('with'); g.fit(); if (c.id === 'shield') g.shield = g.shieldMax; g.sound.play('upgrade', { gain: .8 }); g.fx.ring(g.player.pos, 26, 0x9fdcff, .6); g.lapse(.3, .7);
+    if (!this.offer) return; const g = this.g, c = CARD[id] || CARD[this.offer[0].id], big = !!c.of; this.offer = null; this.got[c.id] = (this.got[c.id] || 0) + 1; this.rest = 1.1; if (c.id === 'life') this.lives++; if (c.id === 'mate' && this.got.mate === 1) g.wing('with'); g.fit(); if (c.id === 'shield' || c.id === 'comet') g.shield = g.shieldMax;
+    if (big) { this.tally.merged++; g.note(`${c.name}!`, 2.4, true); g.fx.ring(g.player.pos, 60, 0xffa14d, .9); g.fx.flash(g.player.pos, 50); } g.sound.play(big ? 'win' : 'upgrade', { gain: big ? .7 : .8 }); g.fx.ring(g.player.pos, 26, 0x9fdcff, .6); g.lapse(.3, .7);
   }
   // After game.fit() has set the numbers of the jet: what this flight has added to them, and how hard the waves have become.
   // The same for everybody whatever the settings say: easy at first, harder than the hardest setting after ten waves.
@@ -166,7 +173,7 @@ export class Arcade extends Campaign {
     p.gun.t.rate = this.rate0 * (1 + .2 * (U.rate || 0)) * (this.rapid > 0 ? 1.7 : 1); const N = g.nova; N.gain = .72 * (K.nova ?? 1) * (1 + .34 * (U.nova || 0)); N.arcs = !!K.blaster.arcs || !!U.storm; N.wide = 1 + .55 * (U.blast || 0); N.pull = 1.6 + 1.3 * (U.magnet || 0); if (g.wingman) g.wingman.power = U.mate > 1 ? .9 : .45;
   }
   // The rack that fires by itself, at the biggest thing in front.
-  hunters(dt) { const n = this.got.rack; if (!n || (this.auto -= dt) > 0) return; const g = this.g, p = g.player; let b = null, s = 1e18; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock || u.mute) continue; v1.copy(u.pos).sub(p.pos); const d = v1.length(); if (d < 350 || d > 4200) continue; const q = d * (1 + v1.angleTo(p.fwd) * 1.3) * (u.k.small ? 2 : 1); if (q < s) { s = q; b = u; } } if (!b) { this.auto = .5; return; } this.auto = [8, 6, 4][n - 1]; p.point((this.arm = -(this.arm || 1)) * 3, -.9, 0, v2); g.weapons.launch(p, 'dart', b, v2, p.fwd, 14); g.fx.ignite(v2, p.vel); g.sound.play('missile', { gain: .5 }); }
+  hunters(dt) { const n = this.got.rack; if (!n || (this.auto -= dt) > 0) return; if (this.got.flock) { this.auto = this.merged.flock() ? [8, 6, 4][n - 1] : .5; return; } const g = this.g, p = g.player; let b = null, s = 1e18; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock || u.mute) continue; v1.copy(u.pos).sub(p.pos); const d = v1.length(); if (d < 350 || d > 4200) continue; const q = d * (1 + v1.angleTo(p.fwd) * 1.3) * (u.k.small ? 2 : 1); if (q < s) { s = q; b = u; } } if (!b) { this.auto = .5; return; } this.auto = [8, 6, 4][n - 1]; p.point((this.arm = -(this.arm || 1)) * 3, -.9, 0, v2); { const m = g.weapons.launch(p, 'dart', b, v2, p.fwd, 14); if (m) m.quiet = true; } g.fx.ignite(v2, p.vel); g.sound.play('missile', { gain: .5 }); }
 
   // --- what a hit is worth ------------------------------------------------------------------------------------------------------
   // Called for every machine the player brought down.
@@ -181,7 +188,7 @@ export class Arcade extends Campaign {
   }
   // Something was picked up. True: the game has nothing more to do about it.
   took(kind) {
-    const g = this.g; this.tally.cores++; g.note(CALL[kind] || 'Power', 1.5, true); if (SECS[kind]) { this[kind] = SECS[kind]; if (kind === 'rapid') this.fitted(); return true; } if (kind === 'shock') { this.shockwave(1700); return true; } return false;
+    const g = this.g; this.tally.cores++; if (this.got.feast) this.merged.took(); g.note(CALL[kind] || 'Power', 1.5, true); if (SECS[kind]) { this[kind] = SECS[kind]; if (kind === 'rapid') this.fitted(); return true; } if (kind === 'shock') { this.shockwave(1700); return true; } return false;
   }
   shockwave(R) { const g = this.g, P = g.player.pos; g.fx.ring(P, R * .5, 0xc8a0ff, .9); g.fx.ring(P, R * .25, 0xffffff, .6); g.fx.flash(P, 140); g.play2('shield', 'sonic', 1); g.impact('large', null); for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone) continue; const d = u.pos.distanceTo(P); if (d < R) g.nova.queue.push({ t: .05 + d / 2600, u, dmg: u.k.small || u.rock ? 400 : 110, type: 'chain', depth: 9 }); } }
   bonusJet() { const g = this.g; this.lives++; g.note('One more jet!', 2.4, true); g.sound.play('medal', { gain: .8 }); }

@@ -96,7 +96,7 @@ export class Weapons {
   // target may be null: then it flies straight. `out` is the kick away from the rail.
   launch(unit, type, target, pos, dir, kick = 6) {
     let m = null; for (const q of this.missiles) if (!q.on) { m = q; break; } if (!m) return null; const T = unit.arms?.[type] || MISSILES[type];
-    m.on = true; m.T = T; m.type = type; m.from = unit; m.team = unit.team; m.target = target; m.age = 0; m.lost = 0; m.fooled = false; m.notch = 0; m.decoy = null; m.flare = 0; m.seen.clear(); m.near = 1e9; m.warned = false; m.power = unit.power ?? 1; m.dist = 1e9; m.hot = 1; m.guide = unit;
+    m.on = true; m.T = T; m.type = type; m.from = unit; m.team = unit.team; m.target = target; m.age = 0; m.lost = 0; m.fooled = m.quiet = false; m.notch = 0; m.decoy = null; m.flare = 0; m.seen.clear(); m.near = 1e9; m.warned = false; m.power = unit.power ?? 1; m.dist = 1e9; m.hot = 1; m.guide = unit;
     m.pos.copy(pos); m.prev.copy(pos); m.checked.copy(pos); m.dir.copy(dir); m.vel.copy(unit.vel).addScaledVector(dir, kick); m.acc.set(0, 0, 0); m.trail = this.h.fx.trail('missile'); this.h.onLaunch?.(m); if (target) target.lockedBy++; return m;
   }
   drop(m) { m.on = false; m.trail?.end(); m.trail = null; if (m.target) m.target.lockedBy = Math.max(0, m.target.lockedBy - 1); m.target = m.from = m.decoy = m.guide = null; this.h.onEnd?.(m); }
