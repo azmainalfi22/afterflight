@@ -33,7 +33,7 @@ class Store {
   arcadeDone(r) {
     const A = this.progress.arcade, top = A.best[0]?.score || 0, e = { score: r.score, wave: r.wave, jet: r.jet, city: r.city, at: Date.now() }; let place = -1, day = null; A.runs++;
     if (r.daily) { const was = A.daily?.day === r.daily ? A.daily : null; if (!was) A.streak = A.daily?.day === r.daily - 1 ? A.streak + 1 : 1; day = { first: !was, streak: A.streak, bonus: was ? 0 : 200 * Math.min(7, A.streak), top: was?.score || 0, best: r.score > (was?.score || 0) }; A.daily = { day: r.daily, score: Math.max(was?.score || 0, r.score), wave: Math.max(was?.wave || 0, r.wave) }; }
-    else if (r.score > 0) { A.best.push(e); A.best.sort((a, b) => b.score - a.score); A.best.length = Math.min(5, A.best.length); place = A.best.indexOf(e); }
+    else if (r.score > 0 && !r.twist) { A.best.push(e); A.best.sort((a, b) => b.score - a.score); A.best.length = Math.min(5, A.best.length); place = A.best.indexOf(e); }
     this.earn(r.money + (day?.bonus || 0), r.score / 4); return { place, top, day };
   }
   forget() { this.progress = structuredClone(DEFAULTS.progress); this.save(); }

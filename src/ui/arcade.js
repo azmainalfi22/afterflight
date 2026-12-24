@@ -6,6 +6,7 @@ import { store } from './store.js';
 import { JET } from '../game/jets.js';
 import { CITIES, NAMES } from '../game/places.js';
 import { today, CARD } from '../game/arcade.js';
+import { TWIST, rule } from '../game/twists.js';
 import { orders } from '../game/orders.js';
 import { PAINT } from '../game/paints.js';
 
@@ -29,14 +30,14 @@ Object.assign(P, {
   p_arcade() {
     const a = A(), D = today(), o = this.quickSet ||= { city: a.best[0]?.city || 'sydney' }, d = a.daily?.day === D.day ? a.daily : null, on = a.daily?.day === D.day - 1 ? a.streak + 1 : 0;
     return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Arcade</h1><p>Waves that never end, each a little harder. You have three jets and one score to beat.</p>
-      <div class="body"><nav>${row('daily', 'Daily flight', d ? `${num(d.score)} points today` : on > 1 ? `Day ${on} in a row` : `${NAMES[D.city]}, the same for everybody`)}${jets('arcade')}</nav>${pick('city', 'Fly over', CITIES.map(c => [c, NAMES[c]]), o.city)}
+      <div class="body"><nav>${row('daily', 'Daily flight', d ? `${num(d.score)} points today` : on > 1 ? `Day ${on} in a row` : TWIST[D.twist].name)}</nav><p class="hint">Today over ${NAMES[D.city]}, the same for everybody. ${rule(D.twist)}</p><nav>${jets('arcade')}</nav>${pick('city', 'Fly over', CITIES.map(c => [c, NAMES[c]]), o.city)}
       <h2>Orders</h2>${list(orders())}${a.best.length ? `<h2>Your best flights</h2><dl>${a.best.map(b => line(`${num(b.score)} points`, `Wave ${b.wave}, ${NAMES[b.city] || ''}`)).join('')}</dl>` : ''}</div>
       <div class="acts"><button type="button" class="go" data-act="wave" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },
   a_arcade() { for (const i of this.page.querySelectorAll('input[type=radio]')) i.addEventListener('change', () => { this.quickSet[i.name] = i.value; }); },
   // Somebody sent their score: the same waves over the same city, and the number to beat.
   p_duel(d) {
-    if (d.score) this.duel = d; d = this.duel; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Beat ${num(d.score)}</h1><p>Somebody made that many points over ${NAMES[d.city]}${d.wave ? ` and got as far as wave ${d.wave}` : ''}. You meet the same waves. You have three jets.</p>
+    if (d.score) this.duel = d; d = this.duel; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Beat ${num(d.score)}</h1><p>Somebody made that many points over ${NAMES[d.city]}${d.wave ? ` and got as far as wave ${d.wave}` : ''}. You meet the same waves${d.twist ? `, with one rule changed. ${rule(d.twist)}` : '. You have three jets.'}</p>
       <div class="body"><nav>${jets('duel')}</nav></div>
       <div class="acts"><button type="button" class="go" data-act="accept" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },

@@ -2,27 +2,28 @@
 // It stands where the campaign stands (game.campaign), like Roam, and uses the same tools. What it adds: a plan of waves made from one
 // number (so that a daily flight is the same for everybody), things to pick up, a choice of upgrades (two that belong together merge, merge.js), and another go within a second.
 //
-//   await game.arcade({ seed, city, jet, levels, daily })     game.on('pick', { wave, cards })  then game.quick.take(id)
+//   await game.arcade({ seed, city, jet, levels, daily, twist })     game.on('pick', { wave, cards })  then game.quick.take(id)
 //   game.on('arcadeover', summary), game.on('order', order)   game.state.arcade: what the overlay (ui/arcadehud.js) draws
 import { Vector3 } from 'three';
 import { Campaign } from './campaign.js';
 import { Bomber } from './enemies.js';
 import { Serpent } from './serpent.js';
 import { Hive } from './swarm.js';
-import { Show } from './show.js';
+import { Show, BODY } from './show.js';
 import { Manta, Stage } from './manta.js';
 import { MERGE, Merged, ripe, leads } from './merge.js';
 import { RACES, CITIES, NAMES } from './places.js';
 import { JETS } from './jets.js';
 import { check } from './orders.js';
+import { TWIST, twistOf, rule } from './twists.js';
 import { store } from '../ui/store.js';
 import { PAINT } from './paints.js';
 
 const H = 'HALE', M = 'MAGPIE', v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, D = Math.PI / 180, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const SKY = ['morning', 'evening', 'dusk', 'newyork', 'melbourne', 'sydney'], SECTOR = 5, FAR = 5200, CROWD = 44;       // the sky of each sector; past FAR metres from the city new enemies come from its side, so nobody needs a wall
 export const LIVES = 3, dice = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-// The same flight for everybody on one day, wherever they are: city, jet, waves and upgrades.
-export const today = (d = new Date()) => { const n = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 864e5); return { day: n, seed: 7919 * n + 17, city: CITIES[n % 4], jet: JETS[n * 5 % JETS.length].id }; };
+// The same flight for everybody on one day, wherever they are: city, jet, waves, upgrades, and the one rule that is different (twists.js).
+export const today = (d = new Date()) => { const n = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 864e5); return { day: n, seed: 7919 * n + 17, city: CITIES[n % 4], jet: JETS[n * 5 % JETS.length].id, twist: twistOf(n) }; };
 
 // Upgrades for the length of one flight. text: what each level adds.
 export const CARDS = [
@@ -55,20 +56,21 @@ export class Arcade extends Campaign {
   region(n, x, z) { return this.g.world.place(n, x, z); }
   get sector() { return Math.floor((Math.max(1, this.wave) - 1) / SECTOR); }
   // What the rest of the game asks for: points, time a chain lasts, how long to wait after a crash.
-  get times() { return this.double > 0 ? 2 : 1; }
+  get times() { return (this.double > 0 ? 2 : 1) * (this.twist === 'glass' ? 3 : 1); }
   get patience() { return 1 + .5 * (this.got?.chain || 0); }
   get ramming() { return this.got?.ram ? 0 : 1; }          // how much of a drone's weight is felt when flying through it
   get nimble() { return this.got?.roll ? .5 : 1; }
   get shelter() { return this.safe > 0; }
+  get rule() { return rule(this.twist); }
   downtime = 1.5;
   get novaTime() { return this.got?.sun ? 11 : 6; }
 
   begin(o) {
-    const g = this.g; this.view.over = false; g.state.note.left = 0; this.o = o; this.dice = dice(o.seed); this.luck = dice(o.seed + 1); this.i = this.p = this.gate = this.missed = 0; this.t = this.runTime = 0; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = { m: 0 }; this.off = false; this.clocks = null;
-    this.wave = 0; this.show = null; this.shown = 0; this.lives = LIVES - 1; this.ended = false; this.rest = 2.2; this.on = false; this.got = {}; this.merged.reset(); this.double = this.rapid = this.safe = 0; this.drops = 0; this.nextLife = 5e4; this.hot = 0; this.auto = 6; this.boss = null; this.offer = null; this.want = false; this.warp = null; this.tune = ''; this.beaten = false; for (const q of this.pops) q.on = false; this.view.goal = !!o.beat; this.best = o.beat ? o.beat.score : o.daily ? 0 : store.progress.arcade.best[0]?.score || 0;
-    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, shows: 0, bonus: 0, merged: 0, mantas: 0, pearls: 0, slips: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.gave = []; this.look = Math.floor(this.dice() * 3); this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
+    const g = this.g; this.view.over = false; g.state.note.left = 0; this.o = o; this.dice = dice(o.seed); this.luck = dice(o.seed + 1); this.i = this.p = this.gate = this.missed = 0; this.t = this.runTime = 0; const K = this.twist = TWIST[o.twist] ? o.twist : ''; this.waits.length = 0; this.swarms.length = 0; this.gates = []; this.data = { m: 0 }; this.off = false; this.clocks = null;
+    this.wave = 0; this.show = null; this.shown = 0; this.lives = K === 'glass' ? 0 : LIVES - 1; this.ended = false; this.rest = 2.2; this.on = false; this.got = {}; this.merged.reset(); this.double = this.rapid = this.safe = 0; this.drops = 0; this.nextLife = K === 'glass' ? Infinity : 5e4; this.hot = 0; this.auto = 6; this.boss = null; this.offer = null; this.want = false; this.warp = null; this.tune = ''; this.beaten = false; for (const q of this.pops) q.on = false; this.view.goal = !!o.beat; this.best = o.beat ? o.beat.score : o.daily ? store.progress.arcade.daily?.day === o.daily ? store.progress.arcade.daily.score : 0 : store.progress.arcade.best[0]?.score || 0;
+    this.tally = { kills: 0, drones: 0, fighters: 0, bombers: 0, wraiths: 0, meteors: 0, boss: 0, shows: 0, bonus: 0, merged: 0, mantas: 0, pearls: 0, slips: 0, cores: 0, clean: 0, fast: 0, perfect: 0, nova: 0, chain: 1, wave: 0, score: 0 }; this.paid = []; this.gave = []; this.look = Math.floor(this.dice() * 3); if (K === 'storm') { this.got.thunder = 1; this.look = SKY.indexOf('melbourne'); } if (K === 'loaded') { const L = CARDS.filter(c => !['life', 'mate', 'mend'].includes(c.id)); for (let i = 0; i < 5; i++) this.got[L.splice(Math.floor(this.dice() * L.length), 1)[0].id] = 1; } this.rate0 = g.player.gun.t.rate; this.leg.region = o.city; this.city = null;
     const [a, b] = RACES[o.city].rings, L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, c = this.region(o.city, a[0] - dx * 2300, a[1] - dz * 2300), q = this.region(o.city, 0, 0); this.mid = { x: q.x, z: q.z }; g.place(c.x, Math.max(560, g.world.roof(c.x, c.z) + 300), c.z, Math.atan2(dx, -dz), 270);
-    g.world.setMood(this.sky = SKY[this.look % SKY.length]); this.leg.storm = this.sky === 'melbourne'; g.dash = false; g.wp.on = false; g.trans = null; g.director.max = 2; this.title(o.beat ? `Beat ${o.beat.score.toLocaleString('en')}` : o.daily ? 'Daily flight' : 'Arcade', NAMES[o.city]); this.words(); this.fitted();
+    g.world.setMood(this.sky = SKY[this.look % SKY.length]); this.leg.storm = this.sky === 'melbourne'; g.dash = false; g.wp.on = false; g.trans = null; g.director.max = 2; this.title(o.beat ? `Beat ${o.beat.score.toLocaleString('en')}` : K ? TWIST[K].name : o.daily ? 'Daily flight' : 'Arcade', K ? TWIST[K].text : NAMES[o.city]); this.words(); this.fitted();
   }
   enter() {} next_() {} onward() {} travelled() {} leave() {} cheer() { return false; }
   quit() { this.beams?.(); }
@@ -94,7 +96,7 @@ export class Arcade extends Campaign {
     const X = p.pos.x + Math.sin(a) * d, Z = p.pos.z - Math.cos(a) * d, y = Math.max(clamp(p.pos.y + (this.dice() - .35) * 260 + up, 560, 1500), g.world.roof(X, Z) + 190, g.skyline.at(X, Z) + 150); this.spot.set(X, y, Z); g.fx.flash(this.spot, 90); g.fx.ring(this.spot, 120, 0xff7a50, .8); this.dir = a + Math.PI; return this.spot;
   }
   room() { let n = 0; for (const u of this.g.units) if (u.team === 1 && u.alive && !u.gone && !u.k.pearl) n++; return Math.max(0, CROWD - n); }
-  drones(n, d = 2300, up = 0) { const g = this.g, W = this.wave; n = Math.min(n, this.room()); if (n < 1) return; const S = g.swarm({ mode: 'chase', guns: Math.min(1, .16 + W * .05), rams: W < 2 ? 0 : Math.min(9, 1 + (W >> 1)), pause: Math.max(1.5, 5.4 - W * .28) }); for (let k = n; k > 0; k -= 10) { const q = this.ahead(d, .55, up); S.burst(Math.min(10, k), q.x, q.y, q.z, this.dir, 24, 190); } this.tough(S.units, 1 + .035 * (W - 1)); g.sfx('whoosh', this.spot, .8); return S; }
+  drones(n, d = 2300, up = 0) { const g = this.g, W = this.wave, K = this.twist; n = Math.min(K === 'swarm' ? n * 2 : n, this.room()); if (n < 1) return; const S = g.swarm({ mode: 'chase', guns: Math.min(1, .16 + W * .05), rams: W < 2 ? 0 : Math.min(9, 1 + (W >> 1)), pause: Math.max(1.5, 5.4 - W * .28) }); for (let k = n; k > 0; k -= 10) { const q = this.ahead(d, .55, up); S.burst(Math.min(10, k), q.x, q.y, q.z, this.dir, K === 'giants' ? 40 : 24, 190); } for (const u of S.units) u.grow(K === 'giants' ? BODY * 2 : BODY); this.tough(S.units, (1 + .035 * (W - 1)) * (K === 'swarm' ? .5 : K === 'giants' ? 2 : 1)); g.sfx('whoosh', this.spot, .8); return S; }
   jets(n, kind = 'viper', d = 2900, o = {}) { const W = this.wave, q = this.ahead(d, .8, 60), s = W > 13 ? 'ace' : W > 7 ? 'veteran' : W > 3 ? 'regular' : 'rookie', L = this.flight(Math.min(n, this.room()), kind, null, q.x, q.y, q.z, this.dir / D, o.skill || s, { v: 250, names: o.names }); this.tough(L, (o.hp || 1) * (1 + .035 * (W - 1))); return L; }
   bombers(n) { const g = this.g, p = g.player; for (let i = 0; i < n; i++) { const q = this.ahead(3600 + i * 500, .45, 160), u = g.spawn('anvil', q.x, q.y + i * 60, q.z, this.dir, 170); u.f.fuel *= .5; u.brain = new Bomber(u, g, { goal: { x: p.pos.x - (q.x - p.pos.x) * 2.4, z: p.pos.z - (q.z - p.pos.z) * 2.4 }, alt: q.y + i * 60, speed: 165 }); this.tough([u], .5 * (1 + .05 * (this.wave - 1))); } }
   mantas(n) { const g = this.g; if (g.models?.has && !g.models.has('manta')) return 0; const S = new Stage(g); for (let i = 0; i < n; i++) { const u = g.spawn('manta', S.o.x, S.o.y, S.o.z, S.h, 0); u.brain = new Manta(u, g, S, { slot: i, many: n, dice: this.dice, wave: this.wave }); this.tough([u], 1 + .035 * (this.wave - 4)); } return n; }
@@ -111,19 +113,20 @@ export class Arcade extends Campaign {
   }
 
   next() {
-    if (this.wave && this.wave % SECTOR === 0 && this.shown !== this.wave) return this.bonus(); const g = this.g, W = ++this.wave; if (W === 15) this.reward('gold'); const s = this.sector, step = (W - 1) % SECTOR, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
+    if (this.wave && this.wave % SECTOR === 0 && this.shown !== this.wave) return this.bonus(); const g = this.g, W = ++this.wave; if (W === 15) this.reward('gold'); const s = this.sector, first = (W - 1) % SECTOR === 0, rush = this.twist === 'rush', step = !rush ? (W - 1) % SECTOR : W % 2 ? (W - 1) / 2 % 4 : 4, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
     this.on = true; this.began = this.t; this.hurt0 = g.stats.damage; this.boss = null; this.spent = 0; this.shower = 0; this.total = 0; this.more = 0; g.fit();
-    if (step === 0 && s) { const to = SKY[(this.look + s) % SKY.length]; this.warp = { from: this.sky, to, t: 0, k: 0 }; } let name = '', sub = '';
+    if (first && s) { const to = SKY[(this.look + s) % SKY.length]; this.warp = { from: this.sky, to, t: 0, k: 0 }; } let name = '', sub = '';
     if (step === 0) { name = 'Drones'; this.drones(14 + Math.min(26, s * 9)); }
     else if (step === 1) { if (s % 2 && this.mantas(Math.min(3, 1 + (s >> 1) + (s > 2 ? 1 : 0)))) { name = 'Mantas'; sub = 'Slip between the pearls'; this.jets(1 + Math.min(2, s >> 1)); this.drones(6 + s * 3); } else { name = 'Fighters'; this.jets(2 + Math.min(3, s)); if (s) this.drones(8 + s * 4); } }
     else if (step === 2) { if ((s + this.look) % 2) { name = 'Meteor shower'; sub = 'Shoot them for points'; this.shower = 20; this.data.m = .2; } else { name = 'Bombers'; this.bombers(1 + Math.min(2, s >> 1) + (s ? 1 : 0)); this.drones(8 + s * 4, 2500); if (s > 1) this.jets(s - 1); } }
     else if (step === 3) { name = r() < .5 ? 'All of them' : 'From every side'; if (this.mantas(1) && !s) { name = 'A manta'; sub = 'Shoot the pearls, or slip between them'; } this.drones(10 + Math.min(12, s * 4)); this.jets(1 + Math.min(2, s >> 1)); if (s) this.jets(Math.min(2, s), 'ace', 3200, { hp: .7 }); }
     else {
-      const has = n => !g.models?.has || g.models.has(n), k = s % 3; name = 'Boss';
+      const has = n => !g.models?.has || g.models.has(n), k = (rush ? W / 2 - 1 : s) % 3; name = 'Boss';
       if (k === 0 && has('serpent')) { sub = 'The serpent'; this.boss = this.serpent(); this.pack = [this.boss]; this.after(1.9, () => g.say(H, s ? 'Another serpent, and a longer one.' : 'It is as long as a street! Break it ring by ring.')); }
       else if (k === 2 && has('hive')) { sub = 'The hive'; this.boss = this.hive(); this.pack = [this.boss]; this.after(1.9, () => g.say(H, 'A hive. Hit the bays when they glow.')); }
       else { const two = s > 0; sub = two ? 'Wraith twins' : 'The Wraith leader'; const L = this.jets(two ? 2 : 1, 'ace', 2700, { skill: s ? 'ace' : 'veteran', hp: two ? 1 : 1.5, names: two ? ['Wraith 1', 'Wraith 2'] : ['Wraith leader'] }); this.boss = L[0]; this.pack = L; if (s) this.drones(8 + s); this.after(1.9, () => g.say(H, two ? 'Two of their best, just for you.' : 'That one is their best. Get behind it.')); }
     }
+    if (this.twist === 'wings' && step !== 4 && !g.units.some(u => u.kind === 'manta' && u.alive && !u.gone)) this.mantas(1 + (s > 1 ? 1 : 0));
     this.kind = name; this.total = this.foes(); this.title(`Wave ${W}`, sub ? `${name === 'Boss' ? 'Boss: ' : name + '. '}${sub}` : name); g.play2(step === 4 ? 'alarm' : 'ui', 'ui', .7); this.words(); g.sound.rise?.(W); this.song(step === 4 ? 'boss' : 'arcade');
   }
   // Some paints cannot be bought, only flown for.
@@ -158,7 +161,7 @@ export class Arcade extends Campaign {
   // --- upgrades ------------------------------------------------------------------------------------------------------------------
   // Three to choose from, nothing that is full. What can be merged comes first, and the other half of something begun comes up twice as often.
   choose() {
-    if (this.ended || this.g.over) { this.want = true; return; } this.want = false; const G = this.got, r = dice(this.o.seed + this.wave * 131), out = ripe(G).slice(0, 2), L = CARDS.filter(c => (G[c.id] || 0) < c.text.length && (c.id !== 'life' || this.wave > 4)); for (const c of [...L]) if (!G[c.id] && leads(G, c.id)) L.push(c);
+    if (this.ended || this.g.over) { this.want = true; return; } this.want = false; const G = this.got, r = dice(this.o.seed + this.wave * 131), out = ripe(G).slice(0, 2), L = CARDS.filter(c => (G[c.id] || 0) < c.text.length && (c.id !== 'life' || this.wave > 4 && this.twist !== 'glass')); for (const c of [...L]) if (!G[c.id] && leads(G, c.id)) L.push(c);
     while (out.length < 3 && L.length) { const c = L.splice(Math.floor(r() * L.length), 1)[0]; if (!out.includes(c)) out.push(c); } if (!out.length) return; this.held = 0;
     this.offer = out.map(c => { const n = G[c.id] || 0, to = !c.of && leads(G, c.id); return { id: c.id, name: c.name, level: n, of: c.text.length, text: c.text[n], from: c.of ? c.of.map(q => CARD[q].name) : null, to: to ? to.name : '' }; }); if (!this.g.emit('pick', { wave: this.wave, cards: this.offer })) this.take(this.offer[0].id);
   }
@@ -170,7 +173,7 @@ export class Arcade extends Campaign {
   // The same for everybody whatever the settings say: easy at first, harder than the hardest setting after ten waves.
   fitted() {
     const g = this.g, p = g.player, U = this.got || {}, K = g.kit; if (!this.dice || !K) return; const W = Math.max(0, this.wave - 1), D = this.level; D.hurt = .7 + .12 * W + .026 * W * W; D.max = Math.min(5, Math.floor(W / 2.5) - 1); D.gap = Math.max(.25, 1.3 - .11 * W); D.guard = Math.min(1.5, .5 + .06 * W); D.calm = Math.min(1, .45 + .06 * W); D.turn = 5.2 + .5 * W; D.hunt = Math.max(2.8, 12 - .85 * W); g.hard = D; p.armour = K.armour * D.hurt; g.punch = p.power = 1 + .25 * (U.power || 0); g.shieldMax = K.shield * (1 + .5 * (U.shield || 0)); g.sides = U.sides || 0;
-    p.gun.t.rate = this.rate0 * (1 + .2 * (U.rate || 0)) * (this.rapid > 0 ? 1.7 : 1); const N = g.nova; N.gain = .72 * (K.nova ?? 1) * (1 + .34 * (U.nova || 0)); N.arcs = !!K.blaster.arcs || !!U.storm; N.wide = 1 + .55 * (U.blast || 0); N.pull = 1.6 + 1.3 * (U.magnet || 0); if (g.wingman) g.wingman.power = U.mate > 1 ? .9 : .45;
+    p.gun.t.rate = this.rate0 * (1 + .2 * (U.rate || 0)) * (this.rapid > 0 ? 1.7 : 1); const N = g.nova; N.gain = .72 * (this.twist === 'nova' ? 3 : 1) * (K.nova ?? 1) * (1 + .34 * (U.nova || 0)); N.arcs = !!K.blaster.arcs || !!U.storm; N.wide = 1 + .55 * (U.blast || 0); N.pull = 1.6 + 1.3 * (U.magnet || 0); if (g.wingman) g.wingman.power = U.mate > 1 ? .9 : .45;
   }
   // The rack that fires by itself, at the biggest thing in front.
   hunters(dt) { const n = this.got.rack; if (!n || (this.auto -= dt) > 0) return; if (this.got.flock) { this.auto = this.merged.flock() ? [8, 6, 4][n - 1] : .5; return; } const g = this.g, p = g.player; let b = null, s = 1e18; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock || u.mute) continue; v1.copy(u.pos).sub(p.pos); const d = v1.length(); if (d < 350 || d > 4200) continue; const q = d * (1 + v1.angleTo(p.fwd) * 1.3) * (u.k.small ? 2 : 1); if (q < s) { s = q; b = u; } } if (!b) { this.auto = .5; return; } this.auto = [8, 6, 4][n - 1]; p.point((this.arm = -(this.arm || 1)) * 3, -.9, 0, v2); { const m = g.weapons.launch(p, 'dart', b, v2, p.fwd, 14); if (m) m.quiet = true; } g.fx.ignite(v2, p.vel); g.sound.play('missile', { gain: .5 }); }
@@ -179,7 +182,7 @@ export class Arcade extends Campaign {
   // Called for every machine the player brought down.
   killed(u, type) {
     const g = this.g, T = this.tally, small = u.k.small; if (this.ended) return; if (!u.k.pearl) T.kills++; if (this.show && u.brain?.show) this.show.hits++; if (small) T.drones++; else if (u.k.pearl) T.pearls++; else if (u.rock) T.meteors++; else if (u.kind === 'manta') T.mantas++; else if (u.kind === 'viper') T.fighters++; else if (u.kind === 'ace') T.wraiths++; else if (u.kind === 'anvil') T.bombers++;
-    if (this.got.storm && type !== 'arc' && type !== 'chain' && g.time > this.hot) { this.hot = g.time + .3; g.nova.arc(u, 34 + 14 * this.got.storm, this.got.storm); } if ((this.drops += u.k.pearl ? .34 : small || u.rock ? 1 : 4) >= 8 + Math.min(6, this.sector * 2)) { this.drops = 0; this.loot(u.pos, 1, u.vel); }
+    if (this.got.storm && type !== 'arc' && type !== 'chain' && g.time > this.hot) { this.hot = g.time + .3; g.nova.arc(u, 34 + 14 * this.got.storm, this.got.storm); } if ((this.drops += u.k.pearl ? .34 : small || u.rock ? 1 : 4) >= (8 + Math.min(6, this.sector * 2)) * (this.twist === 'rain' ? .33 : 1)) { this.drops = 0; this.loot(u.pos, 1, u.vel); }
   }
   // A pearl went by so close that it was no accident. It keeps the chain alive and pays a little.
   slipped(u) { const g = this.g; if (this.ended) return; this.tally.slips++; const n = 30 * g.combo * this.times; g.score += n; g.nova.give(.025); if (g.comboT > 0) g.comboT = Math.max(g.comboT, 2.5); this.pop?.(u.pos, n, true); g.sfx('whoosh', u.pos, .7); }
@@ -190,7 +193,7 @@ export class Arcade extends Campaign {
   took(kind) {
     const g = this.g; this.tally.cores++; if (this.got.feast) this.merged.took(); g.note(CALL[kind] || 'Power', 1.5, true); if (SECS[kind]) { this[kind] = SECS[kind]; if (kind === 'rapid') this.fitted(); return true; } if (kind === 'shock') { this.shockwave(1700); return true; } return false;
   }
-  shockwave(R) { const g = this.g, P = g.player.pos; g.fx.ring(P, R * .5, 0xc8a0ff, .9); g.fx.ring(P, R * .25, 0xffffff, .6); g.fx.flash(P, 140); g.play2('shield', 'sonic', 1); g.impact('large', null); for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone) continue; const d = u.pos.distanceTo(P); if (d < R) g.nova.queue.push({ t: .05 + d / 2600, u, dmg: u.k.small || u.rock ? 400 : 110, type: 'chain', depth: 9 }); } }
+  shockwave(R) { const g = this.g, P = g.player.pos; g.fx.ring(P, R * .5, 0xc8a0ff, .9); g.fx.ring(P, R * .25, 0xffffff, .6); g.fx.flash(P, 24); g.play2('shield', 'sonic', 1); g.impact('large', null); for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone) continue; const d = u.pos.distanceTo(P); if (d < R) g.nova.queue.push({ t: .05 + d / 2600, u, dmg: u.k.small || u.rock ? 400 : 110, type: 'chain', depth: 9 }); } }
   bonusJet() { const g = this.g; this.lives++; g.note('One more jet!', 2.4, true); g.sound.play('medal', { gain: .8 }); }
 
   // --- losing a jet, and the end ----------------------------------------------------------------------------------------------------
@@ -203,7 +206,7 @@ export class Arcade extends Campaign {
   // The account of a flight, whether it was lost or broken off.
   summary(why = '') {
     const g = this.g, s = g.stats, T = this.tally, score = T.score = Math.round(g.score); T.wave = this.wave;
-    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, paints: this.gave, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, beat: this.o.beat || null, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
+    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, paints: this.gave, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, beat: this.o.beat || null, twist: this.twist, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
   }
 
   // --- for the overlay ------------------------------------------------------------------------------------------------------------

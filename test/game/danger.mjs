@@ -1,5 +1,6 @@
 // node test/game/danger.mjs [clumsy|thumbs|pro] [flights] [seconds]   How hard is the arcade? Bots fly it and tell, in blocks of five waves, how much damage they
 // take a minute and from what, how often a jet is lost, how long bosses and waves last, and where each flight ends. Flights run side by side in child processes.
+// TWIST=rush before it: with that rule of a daily flight (twists.js).
 // clumsy: somebody new, with a phone, who neither dodges nor uses Nova. thumbs: somebody good, with a phone. pro: the bot that knows everything, without the flying help.
 // Meant to be: clumsy out around waves 10 to 16 (5 to 10 minutes), thumbs around 20 to 35, nobody for ever; a boss lasts about 45 to 75 seconds, whoever it is.
 import { spawn } from 'node:child_process'; import { desk, S, Game } from './human.mjs'; const { Bot } = await import('./bot.mjs'), { Thumbs, clumsy } = await import('./thumbs.mjs'), { CITIES } = await import('../../src/game/places.js');
@@ -13,7 +14,7 @@ if (one === undefined) {
   console.log('flights: ' + out.filter(Boolean).map(f => `${f.over ? 'out' : 'still flying'} in wave ${f.wave}, ${(f.t / 60).toFixed(1)} min, ${(f.score / 1000).toFixed(0)}k`).join(' | '));
 } else {
   const i = +one, phone = who !== 'pro', dt = phone ? 1 / 60 : 1 / 30, k = phone ? await desk({ seed: 40 + i * 7, settings: { difficulty: 0 } }) : { g: new Game({ engine: new S.Engine(), world: new S.World('real'), fx: new S.FX(), sound: new S.Sound(), input: new S.Input(), hud: null, models: S.models, seed: 40 + i * 7 }) }, g = k.g, p = g.player;
-  await g.load(); await g.arcade({ city: CITIES[i % 4], jet: 'sb3d', seed: 900 + i * 13 }); k.input?.play?.(true); const A = g.quick, blocks = [], last = [], w = g.weapons, damage = w.damage.bind(w); let over = false, wave = 0, at = 0, was = A.lives, name = '', t = 0; g.on('arcadeover', () => { over = true; }); g.on('pick', d => { A.take((d.cards.find(c => c.from) || d.cards[i % d.cards.length]).id); });
+  await g.load(); await g.arcade({ city: CITIES[i % 4], jet: 'sb3d', seed: 900 + i * 13, twist: process.env.TWIST }); k.input?.play?.(true); const A = g.quick, blocks = [], last = [], w = g.weapons, damage = w.damage.bind(w); let over = false, wave = 0, at = 0, was = A.lives, name = '', t = 0; g.on('arcadeover', () => { over = true; }); g.on('pick', d => { A.take((d.cards.find(c => c.from) || d.cards[i % d.cards.length]).id); });
   w.damage = (u, from, ...rest) => { const h = u === p && p.alive && !A.shelter ? p.hp + g.shield : 0, r = damage(u, from, ...rest), b = blocks[block(A.wave)]; if (h && b) { const c = Math.max(0, h - p.hp - g.shield), key = `${from?.kind || 'other'}/${rest[2]}`; b.hurt += c; b.by[key] = (b.by[key] || 0) + c; } return r; };
   const bot = phone ? new Thumbs(k, 3 + i) : new Bot(g, 'pro', 3 + i); if (who === 'clumsy') clumsy(bot, k);
   for (; t < +secs && !over; t += dt) {
