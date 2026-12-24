@@ -7,6 +7,7 @@
 import { Vector3 } from 'three';
 import { Campaign } from './campaign.js';
 import { Bomber } from './enemies.js';
+import { Serpent } from './serpent.js';
 import { Hive } from './swarm.js';
 import { RACES, CITIES, NAMES } from './places.js';
 import { JETS } from './jets.js';
@@ -92,6 +93,7 @@ export class Arcade extends Campaign {
   jets(n, kind = 'viper', d = 2900, o = {}) { const W = this.wave, q = this.ahead(d, .8, 60), s = W > 13 ? 'ace' : W > 7 ? 'veteran' : W > 3 ? 'regular' : 'rookie', L = this.flight(Math.min(n, this.room()), kind, null, q.x, q.y, q.z, this.dir / D, o.skill || s, { v: 250, names: o.names }); this.tough(L, (o.hp || 1) * (1 + .05 * (W - 1))); return L; }
   bombers(n) { const g = this.g, p = g.player; for (let i = 0; i < n; i++) { const q = this.ahead(3600 + i * 500, .45, 160), u = g.spawn('anvil', q.x, q.y + i * 60, q.z, this.dir, 170); u.f.fuel *= .5; u.brain = new Bomber(u, g, { goal: { x: p.pos.x - (q.x - p.pos.x) * 2.4, z: p.pos.z - (q.z - p.pos.z) * 2.4 }, alt: q.y + i * 60, speed: 165 }); this.tough([u], .5 * (1 + .05 * (this.wave - 1))); } }
   hive() { const g = this.g, q = this.ahead(3000, .3), y = Math.max(620, g.world.roof(q.x, q.z) + 260), S = this.drones(12, 2400), u = g.spawn('hive', q.x, y, q.z, 0, 0), a = this.dir + 1.2; u.brain = new Hive(u, g, { goal: new Vector3(q.x + Math.sin(a) * 9e4, y, q.z - Math.cos(a) * 9e4), speed: 58, alt: y, swarm: S || g.swarm({ guns: .2 }), most: 24, heading: a }); this.tough([u], .42 * (1 + .04 * (this.wave - 1))); return u; }
+  serpent() { const g = this.g, W = this.wave, q = this.ahead(2600, .35, 120), p = g.player.pos, S = new Serpent(g, { at: q, dir: new Vector3(p.x - q.x, 0, p.z - q.z).applyAxisAngle(new Vector3(0, 1, 0), this.dice() < .5 ? 1.2 : -1.2), rings: Math.min(22, 16 + 2 * this.sector), tough: .9 + .035 * (W - 5), err: Math.max(.006, .0125 - .0004 * W), home: { x: this.mid.x, z: this.mid.z, r: FAR } }); return S.u; }
   tough(L, k) { for (const u of L || []) { u.hp = u.max = u.max * k; for (const q of u.parts) q.max = q.hp = q.max * k; } }
 
   next() {
@@ -102,7 +104,12 @@ export class Arcade extends Campaign {
     else if (step === 1) { name = 'Fighters'; this.jets(2 + Math.min(3, s)); if (s) this.drones(8 + s * 4); }
     else if (step === 2) { if ((s + this.look) % 2) { name = 'Meteor shower'; sub = 'Shoot them for points'; this.shower = 20; this.data.m = .2; } else { name = 'Bombers'; this.bombers(1 + Math.min(2, s >> 1) + (s ? 1 : 0)); this.drones(8 + s * 4, 2500); if (s > 1) this.jets(s - 1); } }
     else if (step === 3) { name = r() < .5 ? 'All of them' : 'From every side'; this.drones(10 + Math.min(18, s * 6)); this.jets(1 + Math.min(3, s)); if (s) this.jets(Math.min(2, s), 'ace', 3200, { hp: .7 }); }
-    else { const k = s % 3; name = 'Boss'; if (k === 1 && (!g.models?.has || g.models.has('hive'))) { sub = 'The hive'; this.boss = this.hive(); this.pack = [this.boss]; this.after(1.9, () => g.say(H, 'A hive. Hit the bays when they glow.')); } else { const two = k === 2 || s > 2; sub = two ? 'Wraith twins' : 'The Wraith leader'; const L = this.jets(two ? 2 : 1, 'ace', 2700, { skill: s ? 'ace' : 'veteran', hp: two ? 1 : 1.5, names: two ? ['Wraith 1', 'Wraith 2'] : ['Wraith leader'] }); this.boss = L[0]; this.pack = L; if (s) this.drones(8 + s); this.after(1.9, () => g.say(H, two ? 'Two of their best, just for you.' : 'That one is their best. Get behind it.')); } }
+    else {
+      const has = n => !g.models?.has || g.models.has(n), k = s % 3; name = 'Boss';
+      if (k === 0 && has('serpent')) { sub = 'The serpent'; this.boss = this.serpent(); this.pack = [this.boss]; this.after(1.9, () => g.say(H, s ? 'Another serpent, and a longer one.' : 'It is as long as a street! Break it ring by ring.')); }
+      else if (k === 2 && has('hive')) { sub = 'The hive'; this.boss = this.hive(); this.pack = [this.boss]; this.after(1.9, () => g.say(H, 'A hive. Hit the bays when they glow.')); }
+      else { const two = s > 0; sub = two ? 'Wraith twins' : 'The Wraith leader'; const L = this.jets(two ? 2 : 1, 'ace', 2700, { skill: s ? 'ace' : 'veteran', hp: two ? 1 : 1.5, names: two ? ['Wraith 1', 'Wraith 2'] : ['Wraith leader'] }); this.boss = L[0]; this.pack = L; if (s) this.drones(8 + s); this.after(1.9, () => g.say(H, two ? 'Two of their best, just for you.' : 'That one is their best. Get behind it.')); }
+    }
     this.kind = name; this.total = this.foes(); this.title(`Wave ${W}`, sub ? `${name === 'Boss' ? 'Boss: ' : name + '. '}${sub}` : name); g.play2(step === 4 ? 'alarm' : 'ui', 'ui', .7); this.words(); this.song(step === 4 ? 'boss' : 'combat');
   }
   song(n) { if (this.tune === n && this.g.time > 1) return; this.tune = n; this.g.mus(n, 'combat'); }
@@ -111,7 +118,7 @@ export class Arcade extends Campaign {
   fighting(dt) {
     const g = this.g, age = this.t - this.began, p = g.player.pos; if (this.shower > 0) { this.shower -= dt; this.rocks(dt, .5 / (1 + .3 * this.sector)); if (this.shower <= 0) return this.clear(); return; }
     if ((this.count = (this.count || 0) - dt) > 0) return; this.count = .25; let n = 0; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock) continue; const d = u.pos.distanceTo(p); if (u.kind === 'anvil' && (d > 6500 && age > 12 || u.brain.dropped)) { u.gone = true; u.alive = false; g.note('A bomber got away', 1.4); continue; } if (d > 9000) { u.gone = true; u.alive = false; continue; } n++; }
-    const big = this.boss && this.pack.some(u => u.alive && !u.gone); this.words(); if (!n || n <= 2 && age > 14 && !big && !this.heavy()) return this.clear(); if (big && age > 24 + this.more * 20) { this.more++; this.drones(8 + this.sector * 4); } else if (!big && age > 42) { this.on = false; this.rest = 0; }
+    const big = this.boss && this.pack.some(u => u.alive && !u.gone); this.words(); if (!n || n <= 2 && age > 14 && !big && !this.heavy()) return this.clear(); if (big && age > (this.boss.kind === 'serpent' ? 34 : 24) + this.more * 20) { this.more++; this.drones(8 + this.sector * 4); } else if (!big && age > 42) { this.on = false; this.rest = 0; }
   }
   heavy() { for (const u of this.g.units) if (u.kind === 'anvil' && u.alive && !u.gone) return true; return false; }
   clear() {
@@ -133,7 +140,7 @@ export class Arcade extends Campaign {
     p.gun.t.rate = this.rate0 * (1 + .2 * (U.rate || 0)) * (this.rapid > 0 ? 1.7 : 1); const N = g.nova; N.gain = (K.nova ?? 1) * (1 + .34 * (U.nova || 0)); N.arcs = !!K.blaster.arcs || !!U.storm; N.wide = 1 + .55 * (U.blast || 0); N.pull = 1.6 + 1.3 * (U.magnet || 0); if (g.wingman) g.wingman.power = U.mate > 1 ? .9 : .45;
   }
   // The rack that fires by itself, at the biggest thing in front.
-  hunters(dt) { const n = this.got.rack; if (!n || (this.auto -= dt) > 0) return; const g = this.g, p = g.player; let b = null, s = 1e18; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock) continue; v1.copy(u.pos).sub(p.pos); const d = v1.length(); if (d < 350 || d > 4200) continue; const q = d * (1 + v1.angleTo(p.fwd) * 1.3) * (u.k.small ? 2 : 1); if (q < s) { s = q; b = u; } } if (!b) { this.auto = .5; return; } this.auto = [8, 6, 4][n - 1]; p.point((this.arm = -(this.arm || 1)) * 3, -.9, 0, v2); g.weapons.launch(p, 'dart', b, v2, p.fwd, 14); g.fx.ignite(v2, p.vel); g.sound.play('missile', { gain: .5 }); }
+  hunters(dt) { const n = this.got.rack; if (!n || (this.auto -= dt) > 0) return; const g = this.g, p = g.player; let b = null, s = 1e18; for (const u of g.units) { if (u.team !== 1 || !u.alive || u.gone || u.rock || u.mute) continue; v1.copy(u.pos).sub(p.pos); const d = v1.length(); if (d < 350 || d > 4200) continue; const q = d * (1 + v1.angleTo(p.fwd) * 1.3) * (u.k.small ? 2 : 1); if (q < s) { s = q; b = u; } } if (!b) { this.auto = .5; return; } this.auto = [8, 6, 4][n - 1]; p.point((this.arm = -(this.arm || 1)) * 3, -.9, 0, v2); g.weapons.launch(p, 'dart', b, v2, p.fwd, 14); g.fx.ignite(v2, p.vel); g.sound.play('missile', { gain: .5 }); }
 
   // --- what a hit is worth ------------------------------------------------------------------------------------------------------
   // Called for every machine the player brought down.
@@ -171,7 +178,7 @@ export class Arcade extends Campaign {
   // Once for every picture, when the camera stands where it will be drawn from.
   paint(hs) {
     const V = this.view, g = this.g, at = this.at ||= { x: 0, y: 0, ang: 0 }, B = this.boss, now = g.real, dt = Math.min(.1, now - (this.was || now)); this.was = now; V.score = Math.round(g.score); V.best = Math.max(this.best, V.score); V.beaten = this.beaten; V.lives = this.lives; V.wave = this.wave; V.double = this.double / SECS.double; V.rapid = this.rapid / SECS.rapid; V.safe = this.safe; V.over = this.ended;
-    V.foe = ''; if (B && this.on) { let k = 0, n = 0; if (B.kind === 'hive') { if (B.alive) for (const q of B.brain.bays) { n++; if (!q.dead) k += .25 + .75 * q.hp / q.max; } } else for (const u of this.pack) { n++; if (u.alive && !u.gone) k += (Math.max(0, u.hp) + (u.guard || 0)) / (u.max + (u.guardMax || 0)); } if (k > 0) { V.foe = B.kind === 'hive' ? 'Hive' : this.pack.length > 1 ? 'Wraith twins' : 'Wraith leader'; V.bar.name = V.foe; V.bar.hp = clamp(k / n, 0, 1); } }
+    V.foe = ''; if (B && this.on) { let k = 0, n = 0; if (B.kind === 'serpent') { n = 1; k = B.alive ? B.brain.rest : 0; } else if (B.kind === 'hive') { if (B.alive) for (const q of B.brain.bays) { n++; if (!q.dead) k += .25 + .75 * q.hp / q.max; } } else for (const u of this.pack) { n++; if (u.alive && !u.gone) k += (Math.max(0, u.hp) + (u.guard || 0)) / (u.max + (u.guardMax || 0)); } if (k > 0) { V.foe = B.kind === 'hive' ? 'Hive' : B.kind === 'serpent' ? 'Serpent' : this.pack.length > 1 ? 'Wraith twins' : 'Wraith leader'; V.bar.name = V.foe; V.bar.hp = clamp(k / n, 0, 1); } }
     const L = g.nova.cores; for (let i = 0; i < V.cores.length; i++) { const c = V.cores[i], q = L[i]; c.on = !!q && !this.ended && q.pos.distanceTo(g.player.pos) < 1800 && hs.project(q.pos, at); if (c.on) { c.x = at.x; c.y = at.y; c.text = CALL[q.kind]; c.kind = q.kind; } }
     for (const q of this.pops) { if (!q.on) continue; if ((q.t += dt) > 1) { q.on = false; continue; } q.see = hs.project(q.pos, at); q.x = at.x; q.y = at.y; } g.state.arcade = V;
   }

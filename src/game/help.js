@@ -35,7 +35,7 @@ export class Help {
 
   // Where it would like to go. Fills `dir` and returns how much it wants to, 0..1.
   goal(dt) {
-    const g = this.g, p = g.player, o = this.dir, free = this.idle, G = !free && g.campaign.gates?.[g.campaign.gate], big = q => !q.k.small && !q.f; this.T = null; this.d = 1e9; this.out -= dt;
+    const g = this.g, p = g.player, o = this.dir, free = this.idle, G = !free && g.campaign.gates?.[g.campaign.gate], big = q => !q.k.small && !q.f && !q.k.coil; this.T = null; this.d = 1e9; this.out -= dt;
     if (G) { o.set(G.x, G.y, G.z).sub(p.pos); const d = this.d = o.length(), h = Math.max(0, 1 - Math.abs(o.dot(p.fwd)) / 900) * .5; o.normalize(); o.x += Math.sin(G.a) * h; o.z -= Math.cos(G.a) * h; o.normalize(); return d > 60 && o.angleTo(p.fwd) < 1.2 ? .9 : 0; }
     this.pick(dt); const T = g.selected;
     if (T && !(g.wp.on && g.dash)) {

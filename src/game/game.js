@@ -66,6 +66,10 @@ export class Game {
     const own = leg === 'roam' ? NEED.flat() : leg === 'arcade' ? ['anvil'] : NEED[leg] || [], M = await this.shelf(), first = this.loaded && this.first || M.FIRST || [], all = [...new Set([...first, ...own])]; let go = false;
     await Promise.all([this.load(), M.loadModels(k => { if (go || k < 1) onProgress(k); go = true; }, all)]); return all;
   }
+  // What a flight will meet later is fetched while it is under way and made ready to draw, so that nothing stands still when it appears.
+  async later(names) {
+    const M = await this.shelf(), E = this.engine; for (const n of names) { try { if (M.has && !M.has(n)) await M.loadModels(() => {}, [n]); if (!M.roots || !M.has(n) || (this.primed ||= new Set()).has(n)) continue; this.primed.add(n); const one = [n]; await E.upload?.(M.textures(one)); await E.build?.([...M.roots(one), ...this.vis.ready(n)]); } catch (e) { console.warn('later', n, e); } }
+  }
   // The pilot's view of one jet, built once: the glass, the stick and three live screens.
   pit(name) {
     const all = this.pits ||= {}; if (this.cockpit) this.cockpit.visible = false; if (name in all) { this.cockpit = all[name].c; this.screens = all[name].s; return; } this.screens = null;
@@ -86,7 +90,7 @@ export class Game {
   // The quick game: waves without end, three jets, one score. o: { seed, city, jet, levels, daily }
   async arcade(o = {}) {
     this.playing = false; o = this.arcadeO = { city: 'sydney', ...o, seed: o.seed ?? (this.rnd() * 1e9 | 0) }; const A = this.quick ||= new Arcade(this); A.got = null; await this.board(o.jet, o.levels); this.level = 0; this.up = { engine: 0, weapons: 0, armour: 0 }; this.stats.deaths = 0; this.gifts = new Set(); this.reset(); this.campaign = A; this.state.roam = null; this.score = 0; this.fresh(); await Promise.all([this.need('arcade'), this.world.begin(o.city)]);
-    this.skyline.clear(); this.fit(); this.gear(); this.refill(1); this.rig.view = 'chase'; A.begin(o); this.playing = true; this.paused = false; this.settle(); return this;
+    this.skyline.clear(); this.fit(); this.gear(); this.refill(1); this.rig.view = 'chase'; A.begin(o); this.later(['serpent', 'hive']); this.playing = true; this.paused = false; this.settle(); return this;
   }
 
   // --- a flight, from start to finish -----------------------------------------------------------------------------------
@@ -211,6 +215,8 @@ export class Game {
     if (u.boss) return this.bossDown(u);
     if (u.k.small) { fx.explosion(p, .55, v1.copy(u.vel).multiplyScalar(.35)); this.sfx('boom', p, .55); u.gone = true; if (type === 'strike') return; if (mine) { this.points(u, 1, true, type, near); this.nova.pop(u, u.depth || 0); if ((u.depth || 0) === 3) this.chat('chain', 'HALE', ['Chain reaction! Look at that!', 'They are setting each other off!'], 20); } else if (from === this.wingman) { this.score += 10; this.nova.pop(u, 2); } return; }
     if (u.rock) { fx.explosion(p, .9 * (u.scale || 1), v1.copy(u.vel).multiplyScalar(.4)); this.sfx('boom', p, 1); u.gone = true; if (mine) this.points(u, 1); return; }
+    if (u.k.coil) { fx.explosion(p, 1.5 * (u.scale || 1), v1.copy(u.vel).multiplyScalar(.5)); fx.ring(p, 40, 0xff8040, .4); this.sfx('boom', p, 1); this.impact('small', p); u.gone = true; if (mine) this.points(u, 1, true, type, near); u.head?.brain.cut(u, type); return; }
+    if (u.kind === 'serpent') { u.gone = true; u.brain.burst(); if (mine) this.points(u, 1, true, type, near); return; }
     if (u.kind === 'hive' || u.kind === 'siphon') { this.hiveDown(u); if (mine) this.points(u, 1, true, type, near); return; }
     if (u.k.ship) { fx.explosion(u.point(0, 6, -20, v1), 3, u.vel); fx.explosion(u.point(0, 6, 34, v1), 2.4, u.vel); this.sfx('bigboom', p, 1.2); u.falling = 40; u.tilt = { x: 0, z: 0, s: this.rnd() < .5 ? 1 : -1 }; for (const m of u.brain.mounts || []) m.gun.firing = false; this.impact('large', p); this.dropCores(u, 3); }
     else if (!u.f) { fx.explosion(p, u.kind === 'bomb' ? 4.5 : u.k.big ? 3 : 1.8); this.sfx('boom', p, 1.1); u.gone = true; this.impact('medium', p); if (this.near === 'spine') this.scar(p, 1); if (this.rnd() < .5) this.dropCores(u, 1); }
@@ -238,7 +244,7 @@ export class Game {
   // Damage that stays: smoke over the place that was hit.
   scar(pos, size) { if (this.scars.length > 9) this.scars.shift(); this.scars.push({ x: pos.x, y: pos.y, z: pos.z, size }); }
   points(u, k, count = false, type = '', near = 0) {
-    const s = this.stats, small = u.k.small; if (count) { s.kills++; this.bump(small ? 5 : 8); this.nova.give(small ? .022 : u.kind === 'viper' ? .12 : .25); } if (u.k.big) this.nova.give(.15); let n = (u.k.score || 50) * k * this.combo; if (type === 'gun' && u.f) n *= 1.25; if (type === 'chain') n *= 1.2; if (this.how) n *= 1.5; n *= this.campaign.times || 1; this.score += n; this.campaign.pop?.(u.pos, n, small); if (!small && !u.rock && !u.boss && count) this.note(`${this.how || `${u.name} ${u.f ? 'down' : 'destroyed'}`}  +${Math.round(n)}`, this.how ? 2 : 1.6, true); this.how = ''; if (!count || small) { if (this.combo === 10 && !this.ten) { this.ten = true; this.chat('ten', 'HALE', ['Ten in a row! I have stopped counting.'], 60); } if (this.combo < 5) this.ten = false; return; } const big = !u.f || ['anvil', 'howler', 'ace'].includes(u.kind);
+    const s = this.stats, small = u.k.small; if (count) { s.kills++; this.bump(small ? 5 : 8); this.nova.give(small ? .022 : u.kind === 'viper' ? .12 : .25); } if (u.k.big) this.nova.give(.15); let n = (u.k.score || 50) * k * this.combo; if (type === 'gun' && u.f) n *= 1.25; if (type === 'chain') n *= 1.2; if (this.how) n *= 1.5; n *= this.campaign.times || 1; this.score += n; this.campaign.pop?.(u.pos, n, small); if (!small && !u.rock && !u.boss && !u.k.coil && count) this.note(`${this.how || `${u.name} ${u.f ? 'down' : 'destroyed'}`}  +${Math.round(n)}`, this.how ? 2 : 1.6, true); this.how = ''; if (!count || small) { if (this.combo === 10 && !this.ten) { this.ten = true; this.chat('ten', 'HALE', ['Ten in a row! I have stopped counting.'], 60); } if (this.combo < 5) this.ten = false; return; } const big = !u.f || ['anvil', 'howler', 'ace'].includes(u.kind);
     if (near < 90 && type === 'gun') { this.shakeBy(.35); this.chat('close', 'HALE', ['You flew through that one. Actually through it.', 'You have paint on your nose that is not yours.'], 30); } else if (big) this.chat('big', 'HALE', ['Good kill. Good kill.', 'That is a big one down.', 'Confirmed. Beautiful.'], 8); else this.chat('kill', this.wingman ? 'MAGPIE' : 'HALE', ['Splash one.', 'Nice shooting.', 'That is a kill.', 'Good hit, good hit.', 'He is done.'], 15, .6);
     if ((u.kind === 'anvil' || u.kind === 'howler' || u.kind === 'destroyer') && near > 160 && near < 2600 && !this.campaign.arcade && this.calmHere()) { this.film('kill', u.end ? clamp(u.end.T + 1.2, 2.4, 5) : 2.4, u); this.setSlow('film', .45); this.campaign.after(1, () => this.setSlow('film', 0)); }
   }
@@ -336,7 +342,7 @@ export class Game {
   raider() { let R = null, a = 9; for (const s of this.campaign.swarms || []) if (s.raid) for (const u of s.raid.units) if (u.alive && !u.gone && this.valid(u)) { const o = this.order(u); if (o < a) { a = o; R = u; } } return R; }
   nextTarget() { const S = this.selected, q = !(S?.k.small && S.brain?.dive) && this.raider(); if (q) { this.selected = q; this.lock = 0; this.manual = this.time + 12; this.sound.play('ui', { gain: .4 }); return; } let best = null, first = null, a = 1e9, b = 1e9; const k = this.selected ? this.order(this.selected) : -1; for (const u of this.units) { if (!this.valid(u)) continue; const o = this.order(u); if (o < b) { b = o; first = u; } if (o > k && o < a) { a = o; best = u; } } this.selected = best || first; this.lock = 0; this.manual = this.time + 12; this.sound.play('ui', { gain: .4 }); }
   order(u) { return v1.copy(u.pos).sub(this.player.pos).normalize().angleTo(this.player.fwd) + u.id * 1e-7; }
-  valid(u) { return u.team === 1 && u.alive && !u.gone && !u.rock && u.pos.distanceTo(this.player.pos) < (this.jam ? 3500 : this.player.sensors?.range || 14000); }
+  valid(u) { return u.team === 1 && u.alive && !u.gone && !u.rock && !u.mute && u.pos.distanceTo(this.player.pos) < (this.jam ? 3500 : this.player.sensors?.range || 14000); }
 
   step(dt) {
     this.tick++; this.time += dt; const U = this.units, w = this.world, p = this.player, f = p.f;
@@ -344,7 +350,7 @@ export class Game {
     if (p.alive && this.campaign.drive?.(dt)) { p.prev.copy(f.pPos); } else if (p.alive) { f.agl = p.pos.y - this.floor; this.ahead = (this.ahead || 0) + (this.nova.on > 0 ? 2.1 : 1); v1.copy(p.pos); q1.copy(p.quat); while (this.ahead >= 1) { this.ahead -= 1; f.step(dt, this.env); } f.pPos.copy(v1); f.pQuat.copy(q1); this.guns(dt); if ((this.tick % 6) === 0) this.circling(dt * 6); if ((this.tick % 30) === 3) this.lookAhead(); if (this.tick & 1) this.seek(dt * 2); this.bumpWorld(dt); }
     for (let i = 0; i < U.length; i++) {
       const u = U[i]; if (u.player || u.gone) continue; const b = u.brain;
-      if (u.alive) { if (b?.think && (this.tick + u.id) % 6 === 0) b.think(dt * 6); if (u.f && u.alive) { u.f.agl = u.pos.y; u.f.step(dt, null); } b?.act?.(dt); if (!u.k.ship && !u.k.ground && !u.rock && !u.boss && (this.tick + u.id) % 5 === 0 && u.pos.y < 3000 && !u.brain?.dive && u.pos.y < w.roof(u.pos.x, u.pos.z) + 1.5 && u !== this.wingman) { u.hp = 0; u.alive = false; this.fx.explosion(u.pos, 1.2); this.onKill(u, null, 'crash', u.pos); u.gone = true; } }
+      if (u.alive) { if (b?.think && (this.tick + u.id) % 6 === 0) b.think(dt * 6); if (u.f && u.alive) { u.f.agl = u.pos.y; u.f.step(dt, null); } b?.act?.(dt); if (!u.k.ship && !u.k.ground && !u.rock && !u.boss && !u.k.coil && u.kind !== 'serpent' && (this.tick + u.id) % 5 === 0 && u.pos.y < 3000 && !u.brain?.dive && u.pos.y < w.roof(u.pos.x, u.pos.z) + 1.5 && u !== this.wingman) { u.hp = 0; u.alive = false; this.fx.explosion(u.pos, 1.2); this.onKill(u, null, 'crash', u.pos); u.gone = true; } }
       else if (u.falling > 0) this.fall(u, dt); else u.gone = true;
       if (u.rock && (u.pos.y < p.pos.y - 5000 || u.pos.distanceToSquared(p.pos) > 1.2e8)) u.gone = true;
     }
@@ -415,7 +421,7 @@ export class Game {
     const p = this.player; for (const u of this.units) {
       if (u === p || u.gone || !u.alive || u.team === 0) continue; const q = u.pos, R = u.radius + 9, dx = p.pos.x - q.x, dy = p.pos.y - q.y, dz = p.pos.z - q.z; if (Math.abs(dx) > R + 12 || Math.abs(dy) > R + 12 || Math.abs(dz) > R + 12) { if (u.f && !u.near && dx * dx + dy * dy + dz * dz < 4200) u.near = this.time; continue; }
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz), rel = v1.copy(p.vel).sub(u.vel).length(); if (d < 65 && rel > 230 && (this.whoosh || 0) < this.time) { this.whoosh = this.time + .8; if (!((u.went || 0) > this.time)) this.sfx('whoosh', q, 1); this.shakeBy(.3); this.nova.give(.05); this.score += 25 * this.combo; }
-      if (u.strike(p.prev.x - u.prev.x, p.prev.y - u.prev.y, p.prev.z - u.prev.z, dx, dy, dz, 3.4, this.hx ||= { t: 0 }) < 0) continue; if ((u.bumped || -9) + 1.2 > this.time) continue; if (u.k.small && p.ghost && this.campaign.arcade) { this.dodge.saved(u); continue; } u.bumped = this.time; const hurt = u.boss ? 70 : u.rock ? 30 : u.k.small ? 14 * (this.campaign.ramming ?? 1) : u.k.ship || u.kind === 'hive' ? 130 : 60; this.weapons.damage(p, u, hurt, v2.copy(p.pos), 'ram', 0); if (!u.boss && !u.k.ship && u.kind !== 'hive') this.weapons.damage(u, p, 400, v2.copy(q), 'ram', 0); else p.vel.addScaledVector(v3.set(dx, dy, dz).normalize(), 90); this.impact(u.k.small ? 'medium' : 'large', null); if (p.hp <= 0) this.die(u.rock ? 'Hit a meteor.' : 'Collision.');
+      if (u.strike(p.prev.x - u.prev.x, p.prev.y - u.prev.y, p.prev.z - u.prev.z, dx, dy, dz, 3.4, this.hx ||= { t: 0 }) < 0) continue; const body = u.k.coil ? u.head : u; if ((body.bumped || -9) + 1.2 > this.time) continue; if (u.k.small && p.ghost && this.campaign.arcade) { this.dodge.saved(u); continue; } body.bumped = this.time; const hurt = u.boss ? 70 : u.k.coil || u.kind === 'serpent' ? 34 : u.rock ? 30 : u.k.small ? 14 * (this.campaign.ramming ?? 1) : u.k.ship || u.kind === 'hive' ? 130 : 60; this.weapons.damage(p, u, hurt, v2.copy(p.pos), 'ram', 0); if (!u.boss && !u.k.ship && !u.k.coil && u.kind !== 'serpent' && u.kind !== 'hive') this.weapons.damage(u, p, 400, v2.copy(q), 'ram', 0); else p.vel.addScaledVector(v3.set(dx, dy, dz).normalize(), 90); this.impact(u.k.small ? 'medium' : 'large', null); if (p.hp <= 0) this.die(u.rock ? 'Hit a meteor.' : 'Collision.');
     }
   }
 
