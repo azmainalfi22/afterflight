@@ -78,7 +78,7 @@ export class Help {
   // The first flight with thumbs: two lines, one after the other, and never again. The rest is said by the buttons, which light up.
   coach(dt) {
     const P = store.progress; if (P.taught || !this.thumbs) return; const n = this.lesson | 0; if (this.g.busy || this.g.radio || this.g.dodge.soon < 4) return; if ((this.lt = (this.lt || 0) + dt) < (n ? 5 : 1)) return; this.lt = 0;
-    if (n > 1) { P.taught = true; store.save(); return; } this.lesson = n + 1; this.g.note(['Left thumb steers. Push towards an enemy and the jet follows it.', 'The gun fires by itself. Press any button that glows.'][n], 5, true);
+    if (n > 1) { P.taught = true; store.save(); return; } this.lesson = n + 1; this.g.note([`${store.settings.left ? 'Right' : 'Left'} thumb steers. Push towards an enemy and the jet follows it.`, 'The gun fires by itself. Press any button that glows.'][n], 5, true);
   }
 
   // Speed: fast to get there, matched once behind something, and in a turn the speed at which the jet turns best. Whoever touches the throttle has it for a while.
