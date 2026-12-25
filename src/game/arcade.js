@@ -117,7 +117,7 @@ export class Arcade extends Campaign {
   }
 
   next() {
-    if (this.wave && this.wave % SECTOR === 0 && this.shown !== this.wave) return this.bonus(); const g = this.g, W = ++this.wave; if (W === 15) this.reward('gold'); const s = this.sector, first = (W - 1) % SECTOR === 0, rush = this.twist === 'rush', step = !rush ? (W - 1) % SECTOR : W % 2 ? (W - 1) / 2 % 4 : 4, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
+    if (this.wave && this.wave % SECTOR === 0 && this.shown !== this.wave) return this.bonus(); const g = this.g, W = ++this.wave; if (W === 15) this.reward('gold'); g.emit('wave', W); const s = this.sector, first = (W - 1) % SECTOR === 0, rush = this.twist === 'rush', step = !rush ? (W - 1) % SECTOR : W % 2 ? (W - 1) / 2 % 4 : 4, r = this.dice = dice(this.o.seed + W * 7919);          // each wave from its own number, whatever happened before it
     this.on = true; this.began = this.t; this.hurt0 = g.stats.damage; this.boss = null; this.spent = 0; this.shower = 0; this.total = 0; this.more = 0; g.fit();
     if (first && s) { const to = SKY[(this.look + s) % SKY.length]; this.warp = { from: this.sky, to, t: 0, k: 0 }; } let name = '', sub = '';
     if (step === 0) { name = 'Drones'; this.drones(14 + Math.min(26, s * 9)); }

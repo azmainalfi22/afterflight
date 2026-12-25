@@ -22,6 +22,7 @@ import { moneyFor, rankOf } from './game/roam.js';
 import { LEGS } from './game/campaign.js';
 import { touch, wide } from './ui/side.js';
 import { awake } from './ui/awake.js';
+import { count } from './ui/count.js';
 
 
 const $ = (id) => document.getElementById(id), view = $('view'), S = store.settings;
@@ -57,7 +58,7 @@ class App {
     m.on('next', ({ level }) => { const d = this.shop; this.shop = null; if (d) this.hold('hangar', d); else if (level > 4) this.hold('ending', { cities: store.progress.cities }); else m.show('brief', { level }); });
     m.on('upgrade', ({ id }) => { g.upgrade(id); store.progress.upgrades = { ...g.up }; store.save(); this.resume(); });
     // A win first stays in the air, where the lights come back; the report follows when the game asks for the upgrade.
-    g.on('win', (r) => { this.won = r; store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null, r.stars); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false));
+    g.on('win', (r) => { this.won = r; count(`mission-${r.level + 1}-won`, `Won mission ${r.level + 1}`); store.earn(moneyFor(r.levelScore, 0) / 2 + 600, r.levelScore / 3); store.finish(r.level, r.score, r.medals || [], r.level < 4 ? { id: r.id, integrity: r.integrity } : null, r.stars); }); g.on('upgrade', (d) => { this.shop = d; this.debrief(this.won, true); }); g.on('campaign', (r) => setTimeout(() => { if (this.mode === 'play' && this.won === r) this.debrief(r, true); }, 6000)); g.on('lose', (r) => this.debrief(r, false));
     this.roaming(); this.arcades();
     const Q = new URLSearchParams(location.search), quick = Q.has('arcade') || Q.has('daily'), beat = duel(Q); if (Q.has('roam')) await this.roam(Object.fromEntries(Q)); else if (Q.get('arcade') || Q.get('daily')) await this.arcade({ city: NAMES[Q.get('arcade')] ? Q.get('arcade') : undefined, daily: Q.has('daily') }); else if (Q.has('fly')) await this.fly({ level: +Q.get('fly') || 0 }); else { this.fly_by(.016); this.world.update(.016); await this.steady(() => { this.fly_by(.016); this.world.update(.016); e.render(.016); }, k => at('frames', k)); at.over = true; this.title(true); if (beat) m.show('duel', beat); else if (quick) m.show('arcade'); }
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); this.stay(); this.ahead().then(() => this.stay(true));
@@ -106,6 +107,7 @@ class App {
       const [names] = await Promise.all([g.need(leg, k => at('fleet', k, 'Fuelling the jets')), this.world.begin(region, k => at('city', k, 'Raising the city'))]); at('fleet'); at('city'); await go(); at('light', .3, 'Checking the light'); await e.build([...g.models.roots(names), ...g.vis.painted()]); if (leg !== 'roam') await e.upload(g.models.textures(names)); at('light');
       g.update(0); await this.steady(() => { g.update(0); e.render(0, g.focus); }, k => at('frames', k, 'Ready'), 2600, g.focus); at.over = true;
     } catch (x) { at.over = true; return fail(x, this.menu); } this.relax(); this.resume(); if (document.hidden) this.pause();
+    count('play', 'Started a flight'); if (leg === 'arcade') count('play-arcade', 'Flew the arcade'); else if (leg === 'roam') count('play-free-roam', 'Flew free roam'); else count('play-missions', 'Flew a mission');
   }
   // Free roam and the hangar: what the pages ask for, and what a flight brings home.
   roaming() {
@@ -117,7 +119,7 @@ class App {
   roam(o) { o = { mode: 'defend', city: 'sydney', sky: 'own', ...o }; return this.takeoff('Opening the whole sky', 'roam', o.city, () => this.game.roam(o)); }
   // Arcade: the flight stands still while an upgrade is chosen, and the next one starts at once, for everything it needs is here.
   arcades() {
-    const m = this.menu, g = this.game, card = () => import('./ui/share.js'); m.on('arcade', o => this.arcade(o)); g.on('pick', d => { g.pause(true); this.hold('pick', d); }); m.on('take', id => { g.quick.take(id); this.resume(); });
+    const m = this.menu, g = this.game, card = () => import('./ui/share.js'); m.on('arcade', o => this.arcade(o)); g.on('pick', d => { g.pause(true); this.hold('pick', d); }); m.on('take', id => { g.quick.take(id); this.resume(); }); g.on('wave', n => { if (n === 5 || n === 10 || n === 20) count(`arcade-wave-${n}`, `Reached wave ${n} in the arcade`); });
     g.on('arcadeover', r => { const d = this.book(r); card(); setTimeout(() => { if (g.quick.ended && (this.mode === 'play' || this.mode === 'pause')) this.hold('arcadeend', d); }, 500); });
     m.on('share', async r => { const { share } = await card(); this.engine.render(0, g.focus); const how = await share(r, view, `over ${NAMES[r.city]}`);          // the picture has to be drawn in the same breath in which it is copied
       if (how === 'copied') m.toast('Copied: your score and the link'); });

@@ -111,6 +111,8 @@ The first two check the flying and free roam without a browser. `roam-page.cjs` 
 
 Map data © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Elevation: Terrain Tiles, AWS. Coastlines on the globe: Natural Earth.
 
+Visits and which kind of flight is played are counted with [GoatCounter](https://www.goatcounter.com): no cookies, no names, nothing about who somebody is.
+
 Code by others: three.js and meshoptimizer (MIT licence), earcut (ISC licence). Type: B612 and B612 Mono (SIL Open Font License 1.1). Their licences are next to the files in `vendor/` and `assets/fonts/`.
 
 The enlarging step for phones follows the method of AMD FidelityFX Super Resolution 1 (MIT licence), written anew for this game.
