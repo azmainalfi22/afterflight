@@ -12,7 +12,7 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 - **Arcade**: tap, fly, shoot, one more go. Waves that never end and get harder, a boss every fifth (one of them a serpent as long as a street) and after it a bonus round of show flying, giant Mantas that sow patterns of glowing pearls to shoot or slip between, music that gets faster with you, three jets and one score to beat. Every few waves you pick one of three upgrades, and two that belong together merge into something bigger, such as a gun whose bolts find their own way. The daily flight is the same for everybody and has one rule that is different every day (boss rush, giants, one jet for triple points …), a link sends a friend your score to beat over the very same waves, and small orders pay credits for the hangar.
 - **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
 - **Hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings. What you earn buys jets, better parts and paint; three paints can only be earned in the arcade.
-- **Enemies that work together**: one comes from the front while another hooks round behind you. They bait you, break off when they burn, and learn how you fly.
+- **Enemies that work together**: one comes from the front while another cuts in from the side. Whoever gets past you hops over and comes down in front again, so the fight stays in view. They bait you, break off when they burn, and learn how you fly.
 - **Three levels of difficulty**: easy, normal and hard, in the settings.
 
 ## Links
