@@ -64,7 +64,7 @@ export class Help {
       // how fast the goal slides over the sky: the jet turns along with it instead of trailing behind
       const key = this.out > 0 || off > 1 ? 'turn' : this.T || 'way'; if (key === this.key && key !== 'turn') { const q = 1 - Math.exp(-dt / .12); this.lh += (clamp(wrap(H - this.H) / dt, -.4, .4) - this.lh) * q; this.lv += (clamp((E - this.E) / dt, -.4, .4) - this.lv) * q; } else this.lh = this.lv = 0; this.key = key; this.H = H; this.E = E;
       // far round to the side it turns along the horizon, always the same way, never over the top
-      if (off > 1) { if (!this.side) this.side = dh < 0 ? -1 : 1; if (Math.abs(dh) > 1) { dh = 2 * this.side; de = clamp(E, -.15, .25) - el; } } else this.side = 0;
+      if (off > 1) { if (!this.side || dh * this.side < 0 && Math.abs(dh) < 2.3) this.side = dh < 0 ? -1 : 1; if (Math.abs(dh) > 1) { dh = 2 * this.side; de = clamp(E, -.15, .25) - el; } } else this.side = 0;
       // Does the thumb agree? A push towards it counts by the horizon and as it stands on a tilted screen.
       const x = dh * Math.cos(el) / .6, y = de / .5, l = Math.hypot(x, y) || 1, agree = m > .02 ? Math.max((ax * x + ay * y) / l, (ax * eye.x + ay * eye.y) / s1, (ax * tx + ay * ty) / s2) / m : 1, against = m * (off < .06 ? .5 : 1 - smooth(.15, .7, agree));
       // a thumb is always a moment late: what it still pushes just after the jet has arrived is no order to leave
