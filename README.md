@@ -13,7 +13,7 @@ Free, in a browser with WebGL 2, on a computer or a phone. Nothing to install.
 - **Free roam**: the whole world is open. Fly low between the towers, under the bridges and through the ring races in peace, or defend four cities against attacks that break out anywhere. A ring of light carries you from one city to the next in about 25 seconds.
 - **Hangar**: six aircraft that really fly differently, from a small dogfighter to a slow gun with wings. What you earn buys jets, better parts and paint; three paints can only be earned in the arcade.
 - **Enemies that work together**: one comes from the front while another cuts in from the side. Whoever gets past you hops over and comes down in front again, so the fight stays in view. They bait you, break off when they burn, and learn how you fly.
-- **Three levels of difficulty**: easy, normal and hard, in the settings.
+- **Three levels of difficulty**: easy, normal and hard, in the settings and on the arcade page. Whatever flies ahead of you shoots back: slowly on easy, almost without a pause on hard. Harder pays more points in the arcade.
 
 ## Links
 

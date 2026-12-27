@@ -136,6 +136,7 @@ export class FX {
   // Follows a shell that slows by `drag` (1/m, as in weapons.js) and falls by `gravity`.
   tracer(pos, vel, kind = 0, drag = 0, gravity = 9.81) {
     if (kind === 2 || kind === 'nova') return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, .14, 0, 0, .018, 34, 112, 350, 2);
+    if (kind === 3) return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, .85, 0, 0, .04, 120, 9, 3, 2);          // theirs, thick enough to be seen coming and flown around
     const e = kind === 1; return this.shots.add(this.now, 2.2, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, e ? .085 : .06, drag * vel.length() * .82, gravity, .024, e ? 230 : 96, e ? 16 : 118, e ? 9 : 165, 0);
   }
   // A single energy bolt on its way from one point to another; nothing to look after.

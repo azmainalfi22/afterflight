@@ -27,20 +27,20 @@ const ICON = {
   comet: 'M12 6l5 2v4c0 3.3-2.2 5.5-5 6.5-2.8-1-5-3.2-5-6.5V8zM12 1.5V3M3 5l1.5 1M21 5l-1.5 1M2 13h2M22 13h-2M5 20l1.5-1.5M19 20l-1.5-1.5', sun: 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M19.4 4.6l-2.1 2.1M6.7 17.3l-2.1 2.1', feast: 'M4 12a8 8 0 0 0 16 0zM12 9V2.5M9 5.5l3-3 3 3M8 20.5h8',
 };
 
-const P = Menu.prototype;
+const LEVELS = ['Easy', 'Normal', 'Hard'], P = Menu.prototype;
 Object.assign(P, {
   // --- before the flight ---------------------------------------------------------------------------------------------------------
   p_arcade() {
     const a = A(), D = today(), o = this.quickSet ||= { city: a.best[0]?.city || 'sydney' }, d = a.daily?.day === D.day ? a.daily : null, on = a.daily?.day === D.day - 1 ? a.streak + 1 : 0;
     return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Arcade</h1><p>Waves that never end, each a little harder. You have three jets and one score to beat.</p>
-      <div class="body"><nav>${row('daily', 'Daily flight', d ? `${num(d.score)} points today` : on > 1 ? `Day ${on} in a row` : TWIST[D.twist].name)}</nav><p class="hint">Today over ${NAMES[D.city]}, the same for everybody. ${rule(D.twist)}</p><nav>${jets('arcade')}</nav>${pick('city', 'Fly over', CITIES.map(c => [c, NAMES[c]]), o.city)}
+      <div class="body"><nav>${row('daily', 'Daily flight', d ? `${num(d.score)} points today` : on > 1 ? `Day ${on} in a row` : TWIST[D.twist].name)}</nav><p class="hint">Today over ${NAMES[D.city]}, the same for everybody. ${rule(D.twist)}</p><nav>${jets('arcade')}</nav>${pick('enemy', 'The enemy', LEVELS.map((n, i) => [i, n]), store.settings.difficulty ?? 1)}<p class="hint">Normal pays 1.5 times the points, Hard twice.</p>${pick('city', 'Fly over', CITIES.map(c => [c, NAMES[c]]), o.city)}
       <h2>Orders</h2>${list(orders())}${a.best.length ? `<h2>Your best flights</h2><dl>${a.best.map(b => line(`${num(b.score)} points`, `Wave ${b.wave}, ${NAMES[b.city] || ''}`)).join('')}</dl>` : ''}</div>
       <div class="acts"><button type="button" class="go" data-act="wave" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },
-  a_arcade() { for (const i of this.page.querySelectorAll('input[type=radio]')) i.addEventListener('change', () => { this.quickSet[i.name] = i.value; }); },
+  a_arcade() { for (const i of this.page.querySelectorAll('input[type=radio]')) i.addEventListener('change', () => { if (i.name === 'enemy') { store.settings.difficulty = +i.value; store.save(); } else this.quickSet[i.name] = i.value; }); },
   // Somebody sent their score: the same waves over the same city, and the number to beat.
   p_duel(d) {
-    if (d.score) this.duel = d; d = this.duel; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Beat ${num(d.score)}</h1><p>Somebody made that many points over ${NAMES[d.city]}${d.wave ? ` and got as far as wave ${d.wave}` : ''}. You meet the same waves${d.twist ? `, with one rule changed. ${rule(d.twist)}` : '. You have three jets.'}</p>
+    if (d.score) this.duel = d; d = this.duel; return `<section class="side" aria-labelledby="h">${card(`<h1 id="h">Beat ${num(d.score)}</h1><p>Somebody made that many points over ${NAMES[d.city]}${d.wave ? ` and got as far as wave ${d.wave}` : ''}. You meet the same waves${d.hard === undefined ? '' : `, the enemy on ${LEVELS[d.hard]}`}${d.twist ? `, with one rule changed. ${rule(d.twist)}` : '. You have three jets.'}</p>
       <div class="body"><nav>${jets('duel')}</nav></div>
       <div class="acts"><button type="button" class="go" data-act="accept" data-first>Take off</button><button type="button" class="alt" data-act="back">Back</button></div>`)}</section>`;
   },
