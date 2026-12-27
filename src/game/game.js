@@ -31,7 +31,7 @@ import { HudState } from './hudstate.js';
 export { MISSIONS };
 const TINTS = { repair: 0x40ff70, nova: 0x50b0ff, missiles: 0xffb040, double: 0xffd84a, rapid: 0xff6a4a, shock: 0xc08aff };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
-export const HARD = [{ hurt: .55, max: -1, gap: 1.6, guard: .5, snap: .046, turn: 5.2, calm: .45 }, { hurt: 1, max: 0, gap: 1, guard: 1, snap: .034 }, { hurt: 1.5, max: 1, gap: .6, guard: 1.3, snap: .022 }], PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
+export const HARD = [{ hurt: 1.3, max: 0, gap: .8, guard: .5, snap: .046, turn: 5.2, calm: .6, hunt: 6 }, { hurt: 1.6, max: 1, gap: .7, guard: 1, snap: .034, hunt: 6 }, { hurt: 2.1, max: 2, gap: .5, guard: 1.3, snap: .022, hunt: 5 }], PEOPLE = { sydney: 5.5e6, melbourne: 5.3e6, sanfrancisco: .8e6, newyork: 8.3e6, obsidian: 8e9 };
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), e1 = new Euler(0, 0, 0, 'YXZ'), UP = new Vector3(0, 1, 0), SKIM = [.8, 1.6, 2.6, 3.8], RELOAD = { dart: 9, lance: 15 }, CREW = { HALE: 'Hale', MAGPIE: 'Magpie', SYDNEY: 'Sydney', MELBOURNE: 'Melbourne', 'SAN FRANCISCO': 'San Francisco', 'NEW YORK': 'New York' };
 // What ended the flight, in words: who it was, and how.
 const WHO = { wasp: 'a drone', viper: 'a Viper', ace: 'a Wraith', anvil: 'a bomber', manta: 'a Manta', pearl: 'a pearl', meteor: 'a meteor', serpent: 'the serpent', coil: 'the serpent', hive: 'the hive', destroyer: 'a destroyer', sam: 'a launcher' };

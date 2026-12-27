@@ -40,7 +40,7 @@ const partOf = o => o.part && SPOTS[o.part] ? o.part : [['engine', /engine|thrus
 const LEVEL = { lite: 'Lightest', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 const SETTINGS = {
   Flying: [
-    ['difficulty', 'The enemy', 'choice', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], 'Easy: fewer attack at once and hits hurt half as much. Hard: more of them, more missiles, tougher shields.'],
+    ['difficulty', 'The enemy', 'choice', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], 'Easy: fewer attack at once and hits hurt less. Hard: more of them, more missiles, tougher shields.'],
     ['help', 'Flying help', 'choice', [[true, 'On'], [false, 'Off']], 'On: push towards an enemy and the jet turns onto it, stays with it and minds its speed. Let go and it flies level. A mouse steers by itself, with or without.'],
     ['autoGun', 'Gun', 'choice', [[true, 'Fires by itself'], [false, 'Only when I press']], 'By itself: the gun opens fire when the sight is on an enemy, and flares go off in time. Easier, but you only watch.', 'touch'],
     ['mouseAim', 'Steering', 'choice', [[true, 'Point and follow'], [false, 'Direct stick']], 'Point and follow: the jet flies to where you aim. Direct stick: you hold the controls.', 'fine'], ['sensitivity', 'Aim speed', 'range', .3, 2.5, .1, v => v.toFixed(1) + '×', null, 'fine'], ['sensitivity', 'Steering sensitivity', 'range', .5, 2, .1, v => v.toFixed(1) + '×', () => 'How fast the jet turns when you push the stick. Lower is calmer, higher is quicker.', 'touch'], ['invert', 'Moving the mouse or stick up', 'choice', [[false, 'Climbs'], [true, 'Dives']]],
