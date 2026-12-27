@@ -15,6 +15,6 @@ export class Nerve {
     const war = this.near && p.alive && !g.over && !(g.auto > 0) && !g.rig.cine && !(c.arcade && c.show) && !c.shelter && !(c.free ? c.race : c.gates?.length > c.gate);          // a race is won by flying
     // Only the time counts in which a button says "now": on the long way to a target, or while a giant's weak spot is shut, nobody has to shoot.
     if (!p.alive || c.shelter) this.quiet = 0; else if (war && this.chance) this.quiet += dt; if (!war || this.quiet < CALM) this.k = Math.max(0, this.k - dt / FALL); else if (this.chance) this.k = Math.min(1, this.k + dt / RISE);
-    p.open = 1 + 1.2 * this.k; if (!this.k) this.warned = false; if (this.k > .2 && !this.warned && this.told < 3 && !g.busy) { this.warned = true; this.told++; g.note(g.input.s.device === 'touch' ? 'They shoot. Hold Gun and shoot back!' : `They shoot. Hold ${g.keyOf('fire')} and shoot back!`, 3.5, true); g.play2('card', 'warn', .7); }
+    p.open = 1 + 1.2 * this.k; if (!this.k) this.warned = false; if (this.k > .2 && !this.warned && this.told < 3 && !g.busy) { this.warned = true; this.told++; g.note(g.input.s.device === 'touch' ? 'They are shooting at you. Hold Gun and shoot back!' : `They are shooting at you. Hold ${g.keyOf('fire')} and shoot back!`, 3.5, true); g.play2('card', 'warn', .7); }
   }
 }
