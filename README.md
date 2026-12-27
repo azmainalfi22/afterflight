@@ -54,7 +54,7 @@ Every key can be changed in the settings. A gamepad works too.
 
 ### On a phone
 
-A flight lies sideways by itself, even when the phone's rotation is locked: hold the phone sideways and fly. The button on the title page does the same for the menus. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target. In the settings, *Steering sensitivity* says how fast the jet turns, and *Buttons in flight: Only what I need* leaves Dodge, Missile and Target and shows the others when they are useful.
+A flight lies sideways by itself, even when the phone's rotation is locked: hold the phone sideways and fly. The button on the title page does the same for the menus. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. Hold *Gun* when an enemy is in your sights: whoever never fires back is soon shot down. In the settings, *Steering sensitivity* says how fast the jet turns, and *Buttons in flight: Only what I need* leaves Dodge, Missile and Target and shows the others when they are useful.
 
 | Button | What it does |
 | --- | --- |
@@ -67,7 +67,7 @@ A flight lies sideways by itself, even when the phone's rotation is locked: hold
 | Nova, Help | Appear when they are ready |
 | Map | Free roam only: which city is under attack, and the way there |
 
-How strongly the jet answers (Steering sensitivity), the help and the automatic gun are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
+How strongly the jet answers (Steering sensitivity), the help and a gun that fires by itself (off at first) are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
 
 ## How it is made
 
@@ -105,7 +105,7 @@ node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 3
 
 The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version, and `turn.cjs` the sideways mode as an iPhone, an Android phone and a browser inside another app do it. The last one starts the real page and lets a simple test pilot fly the first mission.
 
-`test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
+`test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `idle.mjs` (how long somebody lives who never fires), `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 
 ## Credits
 

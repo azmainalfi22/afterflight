@@ -40,15 +40,15 @@ export class Director {
     // the player's habits: which way they turn when it gets tight
     if (T.f && T.acc) { const a = T.acc.dot(T.right); this.lean = this.lean * .96 + clamp(a / 40, -1, 1) * .04; }
     // the pace: hurt a lot in a short time, and they give a few seconds to breathe; nothing going on, and they come in
-    if (T.player && g.hard) { const h = T.hp + (g.shield || 0); if (this.hp >= 0) this.pain = this.pain * .93 + Math.max(0, this.hp - h); this.hp = h; if (this.pain > 38 + hard * 22) { this.pain = 0; this.easeTill = g.time + 4.5 - hard * 2; this.on.clear(); } this.press = g.time - Math.max(g.fireT ?? -99, g.underT ?? -99, this.began + 6) > 6 && !this.easing; }
+    if (T.player && g.hard) { const h = T.hp + (g.shield || 0); if (this.hp >= 0) this.pain = this.pain * .93 + Math.max(0, this.hp - h); this.hp = h; if (this.pain > 38 + hard * 22 && !(g.nerve?.k > .3)) { this.pain = 0; this.easeTill = g.time + 4.5 - hard * 2; this.on.clear(); } this.press = g.time - Math.max(g.fireT ?? -99, g.underT ?? -99, this.began + 6) > 6 && !this.easing; }
   }
   get easing() { return this.g.time < this.easeTill; }
   // What the player beats them with: they flare sooner against missiles, and stop flying into a gun that has won nose to nose twice.
   learn(type, face) { const S = this.seen; if (type === 'missile') S.missile++; else if (type === 'gun') S.gun++; if (face) S.face++; }
   get wary() { const S = this.seen; return clamp((S.missile - S.gun * .5) / 5, 0, 1); }
-  join(u) { if (this.on.has(u)) return true; if (this.easing) return false; for (const q of this.on) if (!q.alive) this.on.delete(q); if (this.on.size >= Math.max(1, this.max + (this.g.hard?.max || 0))) return false; this.on.add(u); return true; }
+  join(u) { if (this.on.has(u)) return true; if (this.easing) return false; for (const q of this.on) if (!q.alive) this.on.delete(q); if (this.on.size >= Math.max(1, this.max + (this.g.hard?.max || 0) + Math.round((this.g.nerve?.k || 0) * 3))) return false; this.on.add(u); return true; }
   leave(u) { this.on.delete(u); }
-  mayShoot(target) { if (this.easing && target.player || this.g.time - this.shotAt < this.gap * (this.g.hard?.gap || 1)) return false; let n = 0; for (const m of this.g.weapons.missiles) if (m.on && m.target === target) n++; return n < 2; }
+  mayShoot(target) { if (this.easing && target.player || this.g.time - this.shotAt < this.gap * (this.g.hard?.gap || 1) * (1 - .6 * (this.g.nerve?.k || 0))) return false; let n = 0; for (const m of this.g.weapons.missiles) if (m.on && m.target === target) n++; return n < 2; }
 }
 
 // Highest building in each 512 m square, worked out once when somebody first flies near it.
@@ -81,7 +81,7 @@ export class Pilot {
   corner() { const u = this.u, off = ang(u.fwd, this.dir), k = smooth(.45, 1.25, off); if (k > 0) { const best = clamp(212 / Math.sqrt(Math.max(.25, Math.exp(-Math.max(0, u.pos.y) / 9000))), 212, 330); if (this.want > best) this.want += (best - this.want) * k; u.f.ram *= 1 - k; } }
   fly() { const c = this.u.f.ctl, w = c.rate; if (c.aim.dot(this.dir) < .97) w.set(0, 0, 0); else { t1.copy(this.dir).sub(c.aim).multiplyScalar(20); if (t1.length() > .5) t1.setLength(.5); w.lerp(t1, .4); } c.mode = 'aim'; c.aim.copy(this.dir); c.path = this.path; c.gLimit = this.u.team === 1 && !this.low ? Math.min(this.gl, this.quick ? 99 : this.g.hard?.turn ?? 99) : this.gl; this.pace(this.want); }
   // What a machine can do and no pilot could stand: for a moment it turns twice as tight and flies much faster. Only to come back in front of the player, never to shoot better.
-  nimble(on) { if (!on && !this.base) return; const s = this.u.f.spec, b = this.base ||= { gMax: s.gMax, lift: s.lift, wet: s.wet, drag: s.drag }; this.quick = on; s.gMax = on ? 24 : b.gMax; s.lift = b.lift * (on ? 1.5 : 1); s.wet = b.wet * (on ? 6 : 1); s.drag = b.drag * (on ? .7 : 1); }
+  nimble(on) { const s = this.u.f.spec, b = this.base ||= { gMax: s.gMax, lift: s.lift, wet: s.wet, drag: s.drag }; if (!on && !this.quick) return; this.quick = on; s.gMax = on ? 24 : b.gMax; s.lift = b.lift * (on ? 1.5 : 1); s.wet = b.wet * (on ? 6 : 1); s.drag = b.drag * (on ? .7 : 1); }
   // Hold a place next to a leader: steer for where the slot will be.
   keep(L, x, y, z) { L.point(x, y, z, t1); const d = t1.distanceTo(this.u.pos); t2.copy(t1).addScaledVector(L.vel, 1.6).sub(this.u.pos); this.dir.copy(t2).normalize(); t3.copy(t1).sub(this.u.pos); const along = t3.dot(L.fwd); this.want = L.vel.length() + clamp(along * .22, -70, 130); this.path = true; this.gl = 6; return d; }
 }
@@ -119,7 +119,8 @@ export class Fighter extends Pilot {
     if (T && s.tricks > .6 && u.lastHit < .25 && (!u.faced || u.guard <= 0) && d < 2200 && Math.PI - tca < .12 && ata < 1.6 && g.time > (this.jinkAt || 0) && this.state !== 'defend' && this.state !== 'jink' && this.state !== 'pass') { const a = g.rnd() * 6.283; this.jx = Math.cos(a) * 1.3; this.jy = Math.sin(a) * .8 + .15; this.jinkAt = g.time + 2.6 + g.rnd() * 2; this.go('jink', .8 + g.rnd() * .7); }
     if (this.state === 'patrol') this.go('attack', 9);
     // Against the player the fight stays in front of the player. Before a head-on pass goes by, and as soon as somebody has got behind, they hop over and come down ahead.
-    const P = !!T?.player && u.team === 1 && !!g.hard, off = Math.PI - tca; if (P && this.state !== 'pass' && this.state !== 'defend') { this.away = off > 1.25 ? (this.away || 0) + dt : 0; if (this.away > .2 || off < 1.1 && vc > 180 && d < (this.burst > 0 || this.wind > 0 ? 430 : ata < .35 ? 640 : 900) && ata < 1.2) { this.away = 0; D_(g, u); this.side = t1.copy(u.pos).sub(T.pos).dot(T.right) < 0 ? -1 : 1; this.go('pass', 15); } } if (this.state !== 'pass') this.nimble(false);
+    // Unless the player never fires: then they get behind and stay there. The one the player steers at does so last, so that there is always somebody to shoot at.
+    this.free = !!T?.player && (g.nerve?.k || 0) > (u === g.selected ? .9 : .45); const P = !!T?.player && u.team === 1 && !!g.hard && !this.free, off = Math.PI - tca; if (P && this.state !== 'pass' && this.state !== 'defend') { this.away = off > 1.25 ? (this.away || 0) + dt : 0; if (this.away > .2 || off < 1.1 && vc > 180 && d < (this.burst > 0 || this.wind > 0 ? 430 : ata < .35 ? 640 : 900) && ata < 1.2) { this.away = 0; D_(g, u); this.side = t1.copy(u.pos).sub(T.pos).dot(T.right) < 0 ? -1 : 1; this.go('pass', 15); } } if (this.state !== 'pass') this.nimble(false);
     switch (this.state) {
       case 'defend': {                                                                        // across the missile's path, downhill, flares, engine back
         const q = m || this.lastM; if (m) this.lastM = m; if (!m && this.left < 3) { this.go('attack', 8); break; }
@@ -155,9 +156,9 @@ export class Fighter extends Pilot {
   }
 
   fight(dt, T, d, ata, tca, vc, to) {
-    const { u, g, s } = this, V = u.f.tas, w = g.weapons, D = g.director, role = this.role;
+    const { u, g, s } = this, V = u.f.tas, w = g.weapons, D = g.director, role = this.free ? '' : this.role;
     // The hook: round the outside to a place behind and above the player, on the side they like to turn to. In that place, or with a shot on the way, it attacks.
-    if (role === 'hook' && !(g.hard && d > 400 && d < 2500 && this.set) && !(tca < .8 && d < 1800) && !(ata < .3 && d < 1300) && !(D.press && d < 2600)) {
+    if (role === 'hook' && !this.free && !(g.hard && d > 400 && d < 2500 && this.set) && !(tca < .8 && d < 1800) && !(ata < .3 && d < 1300) && !(D.press && d < 2600)) {
       if (g.hard) { const h = Math.max(60, T.vel.length()), off_ = Math.PI - tca; t1.copy(T.pos).addScaledVector(T.vel, 1500 / h).addScaledVector(T.right, this.side * 900); t1.y += 260; const far = t1.distanceTo(u.pos); this.set = far < 500 || off_ < .9 && d > 1200 && d < 2500; t1.addScaledVector(T.vel, clamp(far / (V + 90), .4, 4)).sub(u.pos); this.dir.copy(t1).normalize(); this.want = clamp(h + 25 + (far - 250) * .13, 210, 420); this.gl = Math.min(8, s.g + 1); u.intent = 'hook'; this.hold = 0; this.lock = Math.max(0, this.lock - dt * 2); u.f.ram = smooth(700, 1500, far); return; }
       const h = Math.max(60, T.vel.length()), side = Math.abs(D.lean) > .12 ? Math.sign(D.lean) : this.side, ahead = smooth(1.5, 2.5, tca); t1.copy(T.pos).addScaledVector(T.vel, -950 / h).addScaledVector(T.right, side * (260 + 900 * ahead)); t1.y += 230 + 200 * ahead; const far = t1.distanceTo(u.pos); t1.addScaledVector(T.vel, clamp(far / (V + 90), .4, 4)).sub(u.pos); this.dir.copy(t1).normalize(); this.want = clamp(h + 25 + (far - 250) * .13, 210, 420); this.gl = Math.min(8, s.g + 1); u.intent = 'hook'; this.hold = 0; this.lock = Math.max(0, this.lock - dt * 2); if (u.team === 1) u.f.ram = smooth(1100, 2200, far); return;
     }
@@ -169,7 +170,7 @@ export class Fighter extends Pilot {
     if (d < 2000) this.hold += dt; if (u.team === 1 && this.hold > 9 + s.bold * 12) { this.hold = 0; D.leave(u); if (d < 1500 && !D.press && !g.hard) { this.go('extend', 4.5, true); return; } }            // had its turn: out, unless it is far out already
     // Seeker first, if there is something to shoot.
     const M = MISSILES.sting; if (u.missiles > 0 && this.shot <= 0 && ata < M.cone * 1.9 && d > M.min + 150 && d < M.range * .85 * (T.sig ?? 1) && (tca < 1.2 || vc > 200)) { this.lock += dt / (M.lock * .75); if (T.player) g.painted(u, this.lock); if (this.lock >= 1 && (!T.player || g.director.mayShoot(T))) { this.lock = 0; this.shot = (this.style === 'marksman' ? 6 : 9) + g.rnd() * 6; u.missiles--; g.director.shotAt = g.time; u.point(0, -.8, -1, t1); w.launch(u, 'sting', T, t1, u.fwd, 14); g.sfx('missile', u.pos, 1); g.onIntent?.(u, 'missile'); this.go('attack', 5); } } else this.lock = Math.max(0, this.lock - dt * 2);
-    const Y = this.y, tail = role === 'hook' && tca < 1; const stage = u.team === 1 && T.player && !!g.hard; if (!stage && tca > 2.5 && ata < .5 && d < 1500 && d > 600 && s.tricks > .4 && D.seen?.face > 1) { this.go('yoyo', 1.6, true); return; }            // nose to nose has cost them too much
+    const Y = this.y, tail = role === 'hook' && tca < 1; const stage = u.team === 1 && T.player && !!g.hard && !this.free; if (!stage && tca > 2.5 && ata < .5 && d < 1500 && d > 600 && s.tricks > .4 && D.seen?.face > 1) { this.go('yoyo', 1.6, true); return; }            // nose to nose has cost them too much
     if (this.style === 'marksman' && d < Y.leave && ata > .5 && this.hold > 2) { this.hold = 0; this.go('extend', Y.out, true); return; }
     if (!stage && V < 135 && tca > .6 && s.tricks > .3 && d < 2200) { this.go('extend', 4.5, true); return; }
     if (stage && d < 1250 && ata > 1.5 && Math.PI - tca < 1) { D.leave(u); this.shown = 4.5; this.left = 0; this.go('pass', 12); return; }          // too near to come round: away ahead first

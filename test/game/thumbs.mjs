@@ -20,9 +20,10 @@ export class Thumbs {
     if (want !== this.on && this.t > this.free) { this.free = this.t + .35; this.on = want; if (want === 'flare') { input.pending.flare = true; this.pop = this.t + 1.5; } if (want === 'target') { input.pending.target = true; this.sought = this.t + 2.5; } if (want === 'missile') { input.pending.missile = true; this.shot = this.t + 3; } if (want === 'nova') input.pending.nova = true; } T.fire = this.on === 'fire' ? 1 : 0; T.blaster = this.on === 'blaster' ? 1 : 0;
   }
 }
-// The same person on the first day: a hand that overshoots and drifts, no dodging, no Nova, no Blaster.
+// The same person on the first day: a hand that overshoots and drifts, no dodging, no Nova, no Blaster: the gun for everything.
 export function clumsy(bot, k) {
-  const { g, input } = k, T = input.touch, drive = bot.drive.bind(bot), one = v => clamp(v, -1, 1); let x = 0, y = 0;
+  const { g, input } = k, T = input.touch, drive = bot.drive.bind(bot), look = bot.look.bind(bot), one = v => clamp(v, -1, 1); let x = 0, y = 0;
+  bot.look = () => Object.assign(look(), { nova: false, big: false });
   bot.drive = dt => { drive(dt); input.pending.flare = input.pending.nova = false; T.blaster = 0; if (g.rnd() < .02) { x = (g.rnd() - .5) * .9; y = (g.rnd() - .5) * .6; } T.x = one(T.x * .7 + x); T.y = one(T.y * .7 + y); };
 }
 if (process.argv[1]?.endsWith('thumbs.mjs')) {
@@ -36,7 +37,7 @@ if (process.argv[1]?.endsWith('thumbs.mjs')) {
   for (const id of list.filter(q => !q.startsWith('roam'))) {
     const [leg, ph] = id.split(':'), L = LEGS.find(l => l.id === leg), A = { t: 0, kills: 0, first: [], seen: 0, near: 0, steep: 0, lost: [], fired: 0, hit: 0, save: 0, hurt: 0, done: [] };
     for (let q = 0; q < N; q++) {
-      const k = await desk({ leg, seed: 100 + q * 91, settings, phase: Math.max(0, L.phases.findIndex(p => p.id === ph)) }), g = k.g, p = g.player, m = new Thumbs(k, q + 1), _ = process.env.VIEW && (g.rig.view = process.env.VIEW), kill = g.weapons.h.onKill, hit = g.weapons.h.onHit; let t = 0, f = 0, over = '', at0 = g.campaign.phase?.id;
+      const k = await desk({ leg, seed: 100 + q * 91, settings, phase: Math.max(0, L.phases.findIndex(p => p.id === ph)) }), g = k.g, p = g.player, m = new Thumbs(k, q + 1), _c = process.env.WHO === 'clumsy' && clumsy(m, k), _ = process.env.VIEW && (g.rig.view = process.env.VIEW), kill = g.weapons.h.onKill, hit = g.weapons.h.onHit; let t = 0, f = 0, over = '', at0 = g.campaign.phase?.id;
       g.weapons.h.onKill = (...z) => { if (z[1] === p && z[0].team === 1) { A.kills++; f ||= t; } kill(...z); }; g.weapons.h.onHit = (...z) => { if (z[1] === p) A.hit++; if (z[0] === p) A.hurt += z[2]; hit(...z); }; g.on('lose', e => { over = e.reason; }); g.on('win', () => { over = 'win'; });
       for (; t < secs; t += dt) { m.drive(dt); k.tick(dt); if (over) { A.lost.push(over + ' ' + Math.round(t)); if (over === 'win') break; g.restart(); m.log.length = 0; over = ''; } if (ph === '*') { const n = g.campaign.phase?.id; if (n !== at0) { (A.steps ||= []).push(at0 + ' ' + Math.round(t)); at0 = n; } if (g.campaign.leg !== L && g.campaign.leg?.id !== leg) { A.done.push(Math.round(t)); break; } } else if (g.campaign.phase?.id !== at0) { A.done.push(Math.round(t)); break; } if (!p.alive || g.auto > 0) continue; A.t += dt; if (g.selected) { A.near += dt; const s = m.log.at(-1); if (s?.mark) A.seen += dt; } if (Math.abs(p.fwd.y) > .7) A.steep += dt; if (g.saving > 0) A.save += dt; }
       A.first.push(f ? Math.round(f) : 99); A.fired += g.stats.fired; k.up();
