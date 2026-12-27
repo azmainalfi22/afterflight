@@ -79,13 +79,30 @@ const LAMP = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: HOOK
 const size = new THREE.Vector2();
 function measure(r, scene, cam) { const t = r.getRenderTarget(), h = t ? t.height : r.getDrawingBufferSize(size).y; HOOK.uPx.value = .5 * 2 / (cam.projectionMatrix.elements[5] * h); }     // half a pixel, as metres per metre of distance
 
+// Thousands of beams and cables in one draw call would all go to the graphics card, wherever the player looks. They are sorted into blocks of about a kilometre, each one drawn only
+// while it is in view, longest beams first: from afar those shorter than two or three pixels are left out.
+const BLOCK = 900, one = new THREE.Matrix4(), box = new THREE.Box3(), at = new THREE.Vector3();
+function blocks(m) {
+  const n = m.count, M = m.instanceMatrix.array, g = m.geometry, cells = new Map(), long = new Float32Array(n); g.computeBoundingBox(); const s = g.boundingBox.getSize(new THREE.Vector3());
+  for (let i = 0; i < n; i++) { const o = i * 16; long[i] = Math.max(s.x * Math.hypot(M[o], M[o + 1], M[o + 2]), s.y * Math.hypot(M[o + 4], M[o + 5], M[o + 6]), s.z * Math.hypot(M[o + 8], M[o + 9], M[o + 10])); const k = Math.floor(M[o + 12] / BLOCK) + ',' + Math.floor(M[o + 14] / BLOCK); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+  for (const list of cells.values()) {
+    list.sort((a, b) => long[b] - long[a]); const c = list.length, h = new THREE.BufferGeometry(), cut = (a, w) => { const r = new a.constructor(c * w); list.forEach((i, k) => { for (let j = 0; j < w; j++) r[k * w + j] = a[i * w + j]; }); return r; }; h.setIndex(g.index);
+    for (const k in g.attributes) { const a = g.attributes[k]; h.setAttribute(k, a.isInstancedBufferAttribute ? new THREE.InstancedBufferAttribute(cut(a.array, a.itemSize), a.itemSize, a.normalized, a.meshPerAttribute) : a); }
+    const b = new THREE.InstancedMesh(h, m.material, 0); b.instanceMatrix = new THREE.InstancedBufferAttribute(cut(M, 16), 16); if (m.instanceColor) b.instanceColor = new THREE.InstancedBufferAttribute(cut(m.instanceColor.array, m.instanceColor.itemSize), m.instanceColor.itemSize, m.instanceColor.normalized);
+    b.name = m.name; b.position.copy(m.position); b.quaternion.copy(m.quaternion); b.scale.copy(m.scale); b.receiveShadow = true; const L = Float32Array.from(list, i => long[i]); box.makeEmpty(); for (let k = 0; k < c; k++) { b.getMatrixAt(k, one); box.expandByPoint(at.setFromMatrixPosition(one)); } b.count = c; b.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); b.boundingSphere.radius += L[0] + 40;
+    b.onBeforeRender = (r, scene, cam) => { measure(r, scene, cam); let least = 6; if (cam.isPerspectiveCamera) { at.copy(b.boundingSphere.center).applyMatrix4(b.matrixWorld); least = Math.max(0, at.distanceTo(cam.position) - b.boundingSphere.radius) * HOOK.uPx.value * 5; } let lo = 0, hi = c; while (lo < hi) { const q = lo + hi >> 1; if (L[q] >= least) lo = q + 1; else hi = q; } b.count = lo; };
+    m.parent.add(b);
+  }
+  m.removeFromParent();
+}
+
 const cache = new Map();
 /** City-local group: metres, y above the sea. userData.collide: boxes; userData.bridges: spans the map must leave out; userData.sites: circles where nothing else may stand or grow. */
 export function loadLandmarks(city, onProgress) {
   if (!cache.has(city)) cache.set(city, glb(new URL(`../../assets/landmarks/${city}.glb`, import.meta.url).href, onProgress, 1024).then((gltf) => {
     const g = gltf.scene, seen = new Set(); g.name = 'landmarks-' + city;
     g.traverse((o) => { if (!o.isMesh && !o.isPoints) return; o.onBeforeRender = measure; if (o.isPoints) { o.material = LAMP; return; } o.receiveShadow = true; if (!seen.has(o.material)) { seen.add(o.material); dress(o.material); } });
-    g.userData.collide ||= []; g.userData.bridges ||= []; g.userData.sites ||= []; return g;
+    const many = []; g.traverse(o => { if (o.isInstancedMesh && o.count > 400) many.push(o); }); many.forEach(blocks); g.userData.collide ||= []; g.userData.bridges ||= []; g.userData.sites ||= []; return g;
   }));
   return cache.get(city);
 }

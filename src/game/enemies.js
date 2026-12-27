@@ -137,6 +137,7 @@ export class Fighter extends Pilot {
       case 'flee': { t1.set(-to.x, 0, -to.z).normalize(); if (P) t1.addScaledVector(T.fwd, 1.5).setY(0).normalize(); t2.set(u.vel.x, 0, u.vel.z).normalize(); this.dir.copy(t2).addScaledVector(t1, .8).addScaledVector(u.right, .4 * Math.sin(this.phase + g.time * 1.9)).normalize(); this.dir.y = u.pos.y > 700 ? -.14 : .02; this.dir.normalize(); this.gl = 5; this.want = 300; if (this.left < 0 || d > 5200) { this.s.err *= 1.25; this.go('attack', 9); } break; }
       // Over the top of the player and down in front of them, then away ahead in swings, where they can have a go at it. Far enough out it turns in again.
       case 'pass': {
+        if (!P) { this.nimble(false); this.go('attack', 8); break; }          // it was for the player, and now this one is after somebody else
         const h = Math.max(120, T.vel.length()), F = t5.copy(T.vel).addScaledVector(T.acc, 2.2).normalize(); const bend = T.acc.dot(T.right) / h; if (Math.abs(bend) > .1 && off > 1.2) this.side = Math.sign(bend);          // on the inside of the player's turn
         F.y = clamp(F.y, -.3, .3); F.normalize(); const on = t2.copy(u.pos).sub(T.pos).dot(F), with_ = u.vel.dot(F) / V, w = Math.sin(this.phase + g.time * 1.1); this.lock = 0;
         // The player is coming round onto this one already: then it only holds its course, a little outwards, until the nose has arrived.

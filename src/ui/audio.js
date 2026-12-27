@@ -31,44 +31,74 @@ const SFX = {
 };
 const LOOPS = { whine: 'o', core: 'o', burner: 'o', wind: 'o', buffet: 'o', cabin: 'i' }, TONES = { seek: .20, locked: .22, incoming: .24, stall: .22, rain: .5, charge: .30, beam: .34 };
 const ROOTS = { strings: [38, 45, 52, 59, 66, 73], piano: [50, 57, 62, 69, 74], spic: [38, 45, 50, 57, 62], horn: [45, 52, 59], brass: [38, 45, 52], choir: [50, 57, 64], bass: [26, 33], lead: [64, 71, 78, 85], glass: [69, 84] };
-const EARLY = ['ui', 'uiback', 'radio', 'strings38', 'strings45', 'strings52', 'strings59', 'strings66', 'strings73', 'piano50', 'piano57', 'piano62', 'piano69', 'piano74'];
+// The order they are made in: the menu, then all that a flight needs from its first second, and the big instruments last.
+const EARLY = ['ui', 'uiback', 'radio', 'strings38', 'strings45', 'strings52', 'strings59', 'strings66', 'strings73', 'core', 'burner', 'wind', 'cabin', 'gun', 'guntail', 'enemygun', 'hit1', 'hit2', 'hit3', 'crack1', 'crack2', 'crack3', 'kill', 'soft1', 'soft2', 'clang1', 'clang2', 'lock', 'lost', 'seek', 'locked', 'missile', 'boom1', 'boom2', 'boom3', 'incoming', 'flare', 'hurt1', 'hurt2', 'light', 'whine', 'kick', 'snap', 'bass26', 'bass33', 'piano50', 'piano57', 'piano62', 'piano69', 'piano74'];
+// A phone: a little more delay for a stream that does not break up when the picture needs all the power, short echoes (they cost more than all the rest), fewer voices at once.
+const phone = !!globalThis.matchMedia?.('(pointer: coarse)').matches, ROOM = phone ? [1.4, .7] : [3.4, 3.4], VOICES = phone ? 20 : 60;
 
 export class Sound {
-  constructor({ context = null } = {}) { this.ctx = context; this.buf = {}; this.live = {}; this.last = {}; this.count = {}; this.pick = {}; this.loops = {}; this.tones = {}; this.guns = {}; this.n1 = 0; this.ab = 0; this.seen = -9; this.state = 'off'; this.breathAt = 0; this.hush = 0; this.keep = {}; this.vol = [store.settings.master, store.settings.music]; this.targets = new Map(); }
+  constructor({ context = null } = {}) { this.ctx = context; this.buf = {}; this.live = {}; this.pick = {}; this.wide = phone ? .04 : 0; this.state = 'off'; this.vol = [store.settings.master, store.settings.music]; this.clean(); }
+  // Everything that belongs to one stream.
+  clean() { this.last = {}; this.count = {}; this.voices = 0; this.loops = {}; this.tones = {}; this.guns = {}; this.keep = {}; this.their = this.bells = null; this.n1 = 0; this.seen = -9; this.breathAt = this.rung = this.hush = 0; this.targets = new Map(); this.clock = null; }
 
   start() {
-    if (this.ready) { if (this.ctx.state !== 'running') this.ctx.resume?.(); return this.loaded; } if (!this.ctx) { const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return Promise.resolve(); try { this.ctx = new A({ latencyHint: 'interactive' }); } catch { return Promise.resolve(); } }
-    this.ready = true; this.offline = !!globalThis.OfflineAudioContext && this.ctx instanceof OfflineAudioContext; const c = this.ctx, g = v => { const n = c.createGain(); n.gain.value = v; return n; }; if (!this.offline) c.resume();
-    this.out = g(this.vol[0] ** 2 * .9); this.out.connect(c.destination);
+    if (this.ready) { this.wake(); return this.loaded; } if (!this.ctx && !this.open()) return Promise.resolve();
+    this.ready = true; this.offline = !!globalThis.OfflineAudioContext && this.ctx instanceof OfflineAudioContext; this.build();
+    if (!this.offline) {
+      this.timer = setInterval(() => this.tick(), 120); const back = () => document.hidden || this.wake(); addEventListener('pageshow', back); addEventListener('focus', back);
+      document.addEventListener('visibilitychange', () => document.hidden ? this.sleep() : this.wake()); for (const n of ['pointerup', 'touchend', 'keydown']) addEventListener(n, () => this.touched(), true);          // after a call or an alarm an iPhone gives the sound back only to a touch
+    }
+    return this.loaded = this.load();
+  }
+  open() { const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return false; try { this.ctx = new A({ latencyHint: this.wide || 'interactive' }); return true; } catch { return false; } }
+  build() {
+    const c = this.ctx, g = v => { const n = c.createGain(); n.gain.value = v; return n; }; if (!this.offline) this.wake();
+    this.gate = g(1); this.gate.connect(c.destination); this.out = g(this.vol[0] ** 2 * .9); this.out.connect(this.gate);
     // The compressor stops anything over -7 dB; the curve after it rounds off what is too quick for it. It never clips.
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 5; lim.ratio.value = 18; lim.attack.value = .002; lim.release.value = .16; const soft = c.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.5; cv[i] = abs(x) < .7 ? x : Math.sign(x) * (.7 + .28 * tanh((abs(x) - .7) / .28)); } soft.curve = cv; const post = g(.96 / 1.5), pre = this.sum = g(.9); pre.connect(lim).connect(post).connect(soft).connect(this.out);
     this.outside = g(1); this.canopy = c.createBiquadFilter(); this.canopy.type = 'lowpass'; this.canopy.frequency.value = 16000; this.canopy.Q.value = .4; this.outside.connect(this.canopy).connect(pre); this.inside = g(1); this.inside.connect(pre); this.voice = g(1); this.voice.connect(pre); this.musicVol = g(this.vol[1] ** 2 * 2.1); this.duck = g(1); this.musicIn = g(.5); this.stingIn = g(.5);
-    this.musicIn.connect(this.duck); this.stingIn.connect(this.musicVol); this.duck.connect(this.musicVol).connect(pre); this.hall = c.createConvolver(); this.hall.normalize = false; const im = impulse(c.sampleRate); this.hall.buffer = this.make(im); this.hallIn = g(1); this.hallIn.connect(this.hall); const back = g(.3); this.hall.connect(back).connect(this.musicVol); this.stingIn.connect(this.hallIn); this.air = g(.8); const hall2 = c.createConvolver(); hall2.normalize = false; hall2.buffer = this.hall.buffer; this.air.connect(hall2).connect(this.outside);
-    this.score = new Score(this); this.score.set(this.state); if (!this.offline) { this.timer = setInterval(() => this.tick(), 120); document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume()); for (const n of ['pointerup', 'touchend']) addEventListener(n, () => { if (c.state !== 'running' && !document.hidden) c.resume().catch(() => {}); }, true); }          // after a call or an alarm an iPhone gives the sound back only to a touch
-    return this.loaded = this.load();
+    const room = i => { const n = c.createConvolver(); n.normalize = false; n.buffer = ROOM[1] === ROOM[0] && i ? this.hall.buffer : this.make(impulse(c.sampleRate, ROOM[i])); return n; };
+    this.musicIn.connect(this.duck); this.stingIn.connect(this.musicVol); this.duck.connect(this.musicVol).connect(pre); this.hall = room(0); this.hallIn = g(1); this.hallIn.connect(this.hall); const back = g(.3); this.hall.connect(back).connect(this.musicVol); this.stingIn.connect(this.hallIn); this.air = g(.8); this.air.connect(room(1)).connect(this.outside);
+    this.score = new Score(this); this.score.set(this.state);
   }
+
+  // --- the stream itself ------------------------------------------------------------------------------------------------------
+  // Leaving the page: whatever would hang on until the next look at the clock ends here, and coming back begins from silence.
+  sleep() { const c = this.ctx, t = c.currentTime; for (const n of Object.keys(this.guns)) this.gunStop(n, t); this.keep = {}; for (const n of Object.keys(this.tones)) this.tone(n, false); this.quiet(); this.gate.gain.cancelScheduledValues(t); this.gate.gain.value = 0; this.asleep = true; this.clock = null; c.suspend?.()?.catch?.(() => {}); }
+  wake() {
+    const c = this.ctx; if (this.offline) return; this.clock = null; const up = () => { if (this.ctx !== c || c.state !== 'running' || !this.asleep) return; this.asleep = false; const t = c.currentTime; this.gate.gain.cancelScheduledValues(t); this.gate.gain.setValueAtTime(0, t); this.gate.gain.linearRampToValueAtTime(1, t + .25); };
+    if (c.state !== 'running' || this.asleep) c.resume?.()?.then(up, () => {});
+  }
+  // A phone can hand back a stream that says it runs and is silent, or one that crackles because the clock of the device has changed or it cannot keep up. Its own clock shows it: then it no longer goes as fast as time does.
+  // The next touch gets a new one, with more in reserve each time. At most three.
+  touched() { if (document.hidden) return; if (this.broken && (this.fresh | 0) < 3) return this.renew(); if (this.ctx.state === 'running' && !this.asleep) { this.stuck = 0; return; } const w = performance.now(); this.stuck ||= w; if (w - this.stuck > 1500 && (this.fresh | 0) < 3) return this.renew(); this.wake(); }
+  watch() {
+    const w = performance.now() / 1000, t = this.ctx.currentTime, K = this.clock; if (document.hidden || this.asleep || this.ctx.state !== 'running') { this.clock = null; return; } if (!K) { this.clock = { w, t, bad: 0 }; return; } const d = w - K.w; if (d < 3) return;
+    const k = (t - K.t) / d; K.w = w; K.t = t; K.bad = abs(k - 1) > .03 ? K.bad + 1 : 0; if (K.bad > 1) this.broken = true;
+  }
+  renew() { const was = this.ctx; this.fresh = (this.fresh | 0) + 1; this.broken = false; this.stuck = 0; this.wide = min(.2, max(.04, this.wide) * 1.8); if (!this.open()) { this.ctx = was; return; } this.gate.disconnect(); was.close?.()?.catch?.(() => {}); this.clean(); this.asleep = false; this.build(); }
   make({ sr, ch }) { const b = this.ctx.createBuffer(ch.length, ch[0].length, sr); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; }
   load() {
     return import('./synth.js').then(({ RECIPES }) => { const all = Object.keys(RECIPES), names = [...EARLY, ...all.filter(n => !EARLY.includes(n))]; return new Promise(done => {
       const slow = async () => { for (const n of names) if (!this.buf[n]) { this.buf[n] = this.make(RECIPES[n]()); await new Promise(r => setTimeout(r, 4)); } done(); };                    // no worker here: in small steps on this thread
-      try { const w = new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { if (data.end) { w.terminate(); done(); } else if (!data.error) this.buf[data.n] = this.make(data); }; w.onerror = e => { e.preventDefault?.(); w.terminate(); slow(); }; w.postMessage(names); } catch { slow(); }
+      try { const w = new Worker(new URL('./synthworker.js', import.meta.url), { type: 'module' }); w.onmessage = ({ data }) => { if (data.end) done(); else if (data.kept) w.terminate(); else if (!data.error) this.buf[data.n] = this.make(data); }; w.onerror = e => { e.preventDefault?.(); w.terminate(); slow(); }; w.postMessage(names); } catch { slow(); }
     }); });
   }
   volume(master, music) { this.vol = [master, music]; if (this.ready) { this.to(this.out.gain, master * master * .9, .03); this.to(this.musicVol.gain, music * music * 2.1, .05); } }
   awake() { return this.ready && (this.offline || this.ctx.state === 'running'); }
   // Move a parameter smoothly, and only when it really changed.
   to(p, v, tau) { const o = this.targets.get(p); if (o !== undefined && abs(o - v) < .004 * max(.05, abs(v))) return; this.targets.set(p, v); p.setTargetAtTime(v, this.ctx.currentTime, tau); }
-  tick() { if (!this.awake()) return; const t = this.ctx.currentTime; this.score.fill(t + .5); if (t - this.seen > .3) this.quiet(); for (const n in this.guns) this.gunCheck(n, t); this.kept(t); if (this.hush) this.world(); }
+  tick() { if (!this.offline) this.watch(); if (!this.awake()) return; const t = this.ctx.currentTime; this.score.fill(t + .5); if (t - this.seen > .3) this.quiet(); for (const n in this.guns) this.gunCheck(n, t); this.kept(t); if (this.hush) this.world(); }
   music(state) { this.state = state; this.score?.set(state); }
 
   // --- one-shots ------------------------------------------------------------------------------------------------------------
   play(name, o = {}) {
     const { gain = 1, pan = 0, dist = 0, rate = 1 } = o; if (!this.awake()) return; if (name === 'gun') return this.gun(o); if (name === 'enemygun') return this.theirs(o); if (name === 'charge' || name === 'beam') return this.hold(name, gain); if (name === 'win' || name === 'lose' || name === 'upgrade') return this.score.sting(name);
     const d = SFX[name]; if (!d) return; const [list, lev, bus, most, gap, wet] = d, c = this.ctx, t = c.currentTime; if (t - (this.last[name] ?? -9) < gap || (this.count[name] || 0) >= most) return; let i = list.length > 1 ? (Math.random() * list.length) | 0 : 0; if (list.length > 1 && i === this.pick[name]) i = (i + 1) % list.length; if (name === 'thunder') i = dist > 3500 ? 1 : 0; this.pick[name] = i; const b = this.buf[list[i]]; if (!b) return;
-    const g = gain * lev * (list.length > 1 ? .8 + Math.random() * .4 : 1) / (1 + dist / 420); if (g < .006) return; this.last[name] = t; this.count[name] = (this.count[name] || 0) + 1; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (list.length > 1 ? .94 + Math.random() * .12 : 1); let n = s;
+    const g = gain * lev * (list.length > 1 ? .8 + Math.random() * .4 : 1) / (1 + dist / 420); if (g < .006 || this.voices >= VOICES && g < .3) return; this.last[name] = t; this.count[name] = (this.count[name] || 0) + 1; this.voices++; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (list.length > 1 ? .94 + Math.random() * .12 : 1); let n = s;
     if (dist > 120) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .3; f.frequency.value = max(260, 15000 / (1 + (dist / 520) ** 1.25)); n = n.connect(f); }                     // air eats the high notes first
     const v = c.createGain(); v.gain.value = g; n = n.connect(v); if (pan) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); n = n.connect(p); } n.connect(bus === 'o' ? this.outside : bus === 'v' ? this.voice : this.inside); if (wet && dist < 4000) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(this.air); }
-    s.onended = () => { this.count[name]--; n.disconnect(); }; const late = min(dist / 343, 6); s.start(t + late);
+    s.onended = () => { if (this.ctx === c) { this.count[name]--; this.voices--; } n.disconnect(); }; const late = min(dist / 343, 6); s.start(t + late);
     if (bus === 'v') this.dip(.25, .4, 0, b.duration); else if (g > .4 && (name === 'boom' || name === 'bigboom' || name === 'cityhit' || name === 'hurt' || name === 'lance' || name === 'kill')) this.dip(name === 'kill' ? .5 : .3, .4, late);
     if (name === 'nova') { this.hush = 1; this.hushAt = t; this.world(); this.dip(.02, .12, 0, .5); } else if (name === 'novaend') { this.hush = 0; this.world(); } else if (name === 'lance' || name === 'bolt') { if (this.keep.charge) { this.keep.charge.until = 0; this.kept(t); } }
   }

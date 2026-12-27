@@ -9,6 +9,7 @@
 //     moveX, moveY  raw mouse movement this frame in the units of aimX, aimY, not held inside the circle. 0 for other devices.
 //     boost, brake, fire, blaster: held. blasterUp: true for the frame the blaster is let go.
 //     nova, gift, missile, flare, target, view, pause, filter: true for one frame.
+//     quick         how fast the jet answers a stick, thumb or keys, the setting "sensitivity": 1 is normal. A mouse has it in moveX, moveY already.
 //     lookX, lookY  -1..1 head turned right / up while looking around. device: mouse, keys, touch, pad.
 //
 // Pointer lock can be refused (some embeds, some phones). Then the pointer's place on the page aims instead.
@@ -47,6 +48,7 @@ const ICON = {
   boost: '<path d="M12 3c3.5 4 5.5 7 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 10 8.5 7 12 3z"/><path d="M12 12c1.5 1.7 2.2 2.9 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.5 2.2-4.2z"/>',
 };
 
+const SOFT = 1.2;                                                              // how gentle a thumb is around the middle of the stick: 1 is a straight line
 const MAP = '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>';          // in free roam the same button opens the world map
 const KNOWN = 8;                                                               // pressed this often, a button no longer needs its name
 const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost', blaster: 'Blaster', nova: 'Nova', gift: 'Help', flare: 'Dodge' };
@@ -54,7 +56,7 @@ const WORD = { fire: 'Gun', missile: 'Missile', target: 'Target', boost: 'Boost'
 export class Input {
   constructor(el, { root = document.body } = {}) {
     this.el = el; this.root = root; this.cfg = store.settings; this.playing = false; this.locked = false; this.lockRefused = false; this.fns = {};
-    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, filter: false, lookX: 0, lookY: 0, free: false, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
+    this.s = { aimX: 0, aimY: 0, pitch: 0, roll: 0, yaw: 0, throttle: 0, throttleSet: -1, moveX: 0, moveY: 0, boost: false, brake: false, fire: false, blaster: false, blasterUp: false, nova: false, gift: false, missile: false, flare: false, target: false, view: false, pause: false, filter: false, lookX: 0, lookY: 0, quick: 1, free: false, device: matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 'touch' : 'mouse', direct: false };
     this.held = Object.fromEntries(Object.keys(ACTIONS).map(k => [k, 0])); this.pending = Object.fromEntries(ONCE.map(k => [k, false]));
     this.dx = this.dy = 0; this.mx = this.my = 0; this.kx = this.ky = 0; this.kr = this.kyaw = 0; this.wheel = 0; this.lx = this.ly = 0;           // mouse aim, key aim, key roll and rudder, wheel, head
     this.pad = { on: false, x: 0, y: 0, rx: 0, ry: 0, rt: 0, lt: 0, yaw: 0, b: new Uint8Array(20), nav: 0, id: '' };
@@ -119,7 +121,7 @@ export class Input {
     this.playing = on; this.release(); for (const k of ONCE) this.pending[k] = false; this.lx = this.ly = 0;
     if (on) { this.mx = this.my = this.kx = this.ky = 0; this.refusals = 0; this.lockRefused = !this.el.requestPointerLock; if (this.s.device === 'mouse' || this.s.device === 'keys') this.lock(); if (!this.touch.ui && matchMedia('(any-pointer: coarse)').matches) this.makeTouch(); if (this.cfg.tilt) this.askTilt(); }
     else if (document.pointerLockElement) { this.leaving = true; document.exitPointerLock(); }
-    this.touch.ui?.classList.toggle('off', !on || this.s.device !== 'touch');
+    this.touch.ui?.classList.toggle('off', !on || this.s.device !== 'touch'); this.dress();
   }
   lock() {
     if (!this.el.requestPointerLock) { this.lockRefused = true; return; }
@@ -179,8 +181,13 @@ export class Input {
     const ring = (n, v, c) => { set('v' + n, Math.round(clamp(v, 0, 1) * 24) / 24, x => q('.tb-' + n).style.setProperty('--v', x)); set('c' + n, c, x => q('.tb-' + n).style.setProperty('--c', x)); };
     ring('missile', reload, '#f0f6f4'); ring('flare', dodge < 1 ? dodge : 0, '#ffd66a'); ring('fire', heat > .3 ? heat : 0, jammed ? '#ff5c4a' : heat > .75 ? '#ffb046' : '#f0f6f4'); ring('blaster', shut ? hot : charge, shut ? '#ff5c4a' : charge >= 1 ? '#ffffff' : '#96e2ff');
     set('wait', dodge < 1, v => q('.tb-flare').classList.toggle('empty', v)); set('now', now, v => { this.glow?.classList.remove('now'); this.glow = v ? q('.tb-' + v) : null; this.glow?.classList.add('now'); });
-    set('left', !!this.cfg.left, v => u.classList.toggle('left', v)); set('size', this.cfg.buttons, v => { u.classList.toggle('large', v === 'large'); u.classList.toggle('little', v === 'small'); });
-    set('hands', !this.cfg.help || !this.cfg.mouseAim, v => { u.classList.toggle('hands', v); if (!v) this.touch.lever = -1; });
+    if (now === 'blaster' || this.touch.blaster) this.asked = performance.now(); this.dress();
+  }
+  // How the player wants the buttons: which hand, how big, how many. Few: the rest stays away until it is its moment, and a gun that fires by itself needs no button.
+  dress() {
+    const u = this.touch.ui, Q = this.shown ||= {}, C = this.cfg; if (!u) return; const set = (n, on) => { on = !!on; if (Q[n] !== on) { Q[n] = on; u.classList.toggle(n, on); return true; } };
+    set('left', C.left); set('large', C.buttons === 'large'); set('little', C.buttons === 'small'); set('few', C.few); set('by', C.few && C.help && C.mouseAim && C.autoGun !== false); set('want', C.few && performance.now() - (this.asked ?? -1e9) < 1500);
+    if (set('hands', !C.help || !C.mouseAim) && !Q.hands) this.touch.lever = -1;
   }
   // While a film runs there is nothing to press but pause.
   film(on) { if (this.filmed === on) return; this.filmed = on; this.touch.ui?.classList.toggle('film', on); }
@@ -192,14 +199,14 @@ export class Input {
 
   // --- once per frame ------------------------------------------------------------------------------------------
   update(dt) {
-    this.readPad(); const s = this.s, H = this.held, P = this.pad, T = this.touch, c = this.cfg, d = s.device, inv = c.invert ? -1 : 1; s.direct = !c.mouseAim; s.free = d === 'mouse' && !this.locked;
+    this.readPad(); const s = this.s, H = this.held, P = this.pad, T = this.touch, c = this.cfg, d = s.device, inv = c.invert ? -1 : 1; s.direct = !c.mouseAim; s.free = d === 'mouse' && !this.locked; s.quick = d === 'mouse' ? 1 : c.sensitivity;
     for (let i = 0; i < ONCE.length; i++) { const k = ONCE[i]; s[k] = this.pending[k]; this.pending[k] = false; }
     // Keys have no in-between: they push the aim out and let it spring back.
     const kx = H.right - H.left, ky = (H.up - H.down) * inv; this.kx = ease(this.kx, kx * .85, 1 - Math.exp(-dt * (kx ? 3.2 : 6))); this.ky = ease(this.ky, ky * .8, 1 - Math.exp(-dt * (ky ? 3 : 6)));
     this.kr = ease(this.kr, H.rollRight - H.rollLeft, 1 - Math.exp(-dt * 9)); this.kyaw = ease(this.kyaw, H.yawRight - H.yawLeft, 1 - Math.exp(-dt * 7)); this.wheel *= Math.exp(-dt * 5);
-    let x, y; if (d === 'mouse') { x = this.mx + this.kx; y = this.my + this.ky; } else if (d === 'pad') { x = P.x; y = P.y; } else if (d === 'touch') { const m = Math.hypot(T.x, T.y), k = m > .06 ? ((m - .06) / .94) ** 1.4 / m * c.sensitivity : 0; x = T.x * k; y = T.y * k * inv; if (this.tilting && c.tilt) { x += curve(T.tiltX, .05, 1.2); y += curve(T.tiltY, .06, 1.2) * inv; } } else { x = this.kx; y = this.ky; }
+    let x, y; if (d === 'mouse') { x = this.mx + this.kx; y = this.my + this.ky; } else if (d === 'pad') { x = P.x; y = P.y; } else if (d === 'touch') { const m = Math.hypot(T.x, T.y), k = m > .05 ? ((m - .05) / .95) ** SOFT / m : 0; x = T.x * k; y = T.y * k * inv; if (this.tilting && c.tilt) { x += curve(T.tiltX, .05, 1.2); y += curve(T.tiltY, .06, 1.2) * inv; } } else { x = this.kx; y = this.ky; }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } s.aimX = x; s.aimY = y; const kr = d === 'pad' ? H.rollRight - H.rollLeft : this.kr;
-    if (s.direct) { s.pitch = y; s.roll = clamp(x + kr); } else { s.pitch = 0; s.roll = kr; } s.yaw = clamp(this.kyaw + (d === 'pad' ? P.yaw : 0));
+    if (s.direct) { s.pitch = clamp(y * s.quick); s.roll = clamp(x * s.quick + kr); } else { s.pitch = 0; s.roll = kr; } s.yaw = clamp(this.kyaw + (d === 'pad' ? P.yaw : 0));
     s.throttle = clamp(H.faster - H.slower + this.wheel + (d === 'pad' ? P.rt - P.lt : 0)); s.throttleSet = d === 'touch' && T.lever >= 0 ? Math.min(1, T.lever / .9) : -1;
     s.moveX = d === 'mouse' ? this.dx : 0; s.moveY = d === 'mouse' ? this.dy : 0; this.dx = this.dy = 0; const bl = !!(H.blaster || T.blaster); s.blasterUp = s.blaster && !bl; s.blaster = bl;
     s.fire = !!(H.fire || T.fire); s.boost = !!(H.boost || T.boost || d === 'pad' && P.rt > .92 || d === 'touch' && T.lever > .93); s.brake = !!(H.brake || d === 'pad' && P.lt > .6 || d === 'touch' && T.lever >= 0 && T.lever < .04);

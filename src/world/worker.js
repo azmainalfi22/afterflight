@@ -2,7 +2,7 @@
 // every building of a city as ready-to-upload vertex data.
 import { earcut } from '../../vendor/earcut.min.js';
 import { carve } from '../game/routes.js';
-import { SIZES } from './sizes.js';
+import { SIZES, span } from './sizes.js';
 
 const WORLD = 40960, HN = 2048, HMIN = -220, HSPAN = 3220, CHUNK = 1024;
 
@@ -100,10 +100,10 @@ function buildings(d, ground, skip, name) {
 
   const chunks = [];
   for (const c of cells.values()) {
-    const m = new Mesh16(), extra = []; let far = 0, top = 0, bot = 1e9; for (const b of c.big) b[7] = b[4] === 6 ? 60 : b[3] - b[2] + .35 * Math.sqrt(Math.abs(area2(b[0], 0, b[1][0] ?? b[0].length / 2)) / 2); c.big.sort((a, b) => b[7] - a[7]); const cut = [];   // the largest first: from afar only the first few are drawn
-    for (const list of [c.big, c.small]) {
-      for (const [p, h, lo, hi, st, x, z, size] of list) {
-        while (list === c.big && cut.length < SIZES.length && size < SIZES[cut.length]) cut.push(m.ni);
+    const m = new Mesh16(), extra = []; let far = 0, top = 0, bot = 1e9; const every = c.big.concat(c.small); for (const b of every) b[7] = b[4] === 6 ? 60 : b[3] - b[2] + .35 * Math.sqrt(Math.abs(area2(b[0], 0, b[1][0] ?? b[0].length / 2)) / 2); every.sort((a, b) => b[7] - a[7]); const cut = [];   // the largest first: from afar only the first few are drawn
+    {
+      for (const [p, h, lo, hi, st, x, z, size] of every) {
+        while (cut.length < SIZES.length && size < SIZES[cut.length]) cut.push(m.ni);
         const seed = (Math.abs(Math.floor(x * 7.13 + z * 3.77)) % 97) + 1, foot = lo + 2, tag = st * 256 + seed, q = p.map((v, i) => v - (i & 1 ? c.z : c.x)), n = q.length / 2, tall = hi - lo > 90, S = [0, ...h, n]; for (let r = 0; r < S.length - 1; r++) turn(q, S[r], S[r + 1], r ? -1 : 1);
         const area = area2(q, 0, S[1]) / 2, bay = bayOf(st, seed, hi - foot), base = st !== 6 && lo < ground(x, z) + 3 ? lo - 7 : lo; let y = hi; bot = Math.min(bot, base);
         if (st === 6) { m.prism(q, h, lo, hi, foot, tag); top = Math.max(top, hi); continue; }
@@ -122,7 +122,7 @@ function buildings(d, ground, skip, name) {
           if (name === 'newyork' && hi - lo > 21 && hi - lo < 95 && area < 1500 && rnd() < .5) { const s = spot(3.2); if (s) { const R = 1.9 + rnd() * .6, H = 3.6 + rnd(), b = round(s[0], s[1], R, 7, a), y = on + 2.6; m.ring(round(s[0], s[1], R * .7, 4, a), 0, 4, on, y, y, foot, 9 * 256 + seed); m.ring(b, 0, 7, y, y + H, y + H, foot, 10 * 256 + seed); m.slopes(shrink(b, -.15), round(s[0], s[1], 0, 7), y + H, R * .62, y + H, foot, 10 * 256 + seed); top = Math.max(top, y + H + 1.5); } }
         });
       }
-      if (list === c.big) { far = m.ni; while (cut.length < SIZES.length) cut.push(far); }
+      while (cut.length < SIZES.length) cut.push(m.ni); far = cut[SIZES.indexOf(20)];
     }
     const mid = m.ni; for (const f of extra) f(); if (m.ni) chunks.push({ x: c.x, z: c.z, top, bot, far, mid, cut, v: m.v.slice(0, m.nv * 8), i: m.nv < 65536 ? new Uint16Array(m.i.subarray(0, m.ni)) : m.i.slice(0, m.ni) });
   }
@@ -144,7 +144,7 @@ onmessage = async ({ data: { id, base, name, city, mapSize, cars, bridges } }) =
   let k = 0; const got = w => v => { postMessage({ id, step: k += w }); return v; };                      // downloads are most of the wait, the unpacking is the rest
   try {
     const [h, aux, d] = await Promise.all([pixels(base + (city ? `cities/${name}-h.webp` : 'terrain/height.webp')).then(got(.45)), pixels(base + (city ? `cities/${name}-a.webp` : 'terrain/aux.webp')).then(got(.15)), city ? unpack(base + `cities/${name}.bin.gz`).then(got(.25)) : null]);
-    const H = new Float32Array(HN * HN); for (let i = 0; i < H.length; i++) H[i] = HMIN + (h[i * 4] * 256 + h[i * 4 + 1]) * (HSPAN / 65535); const out = { id, H, aux: new Uint8Array(aux.buffer) }, move = [H.buffer, aux.buffer];
+    const H = new Float32Array(HN * HN); for (let i = 0; i < H.length; i++) H[i] = HMIN + (h[i * 4] * 256 + h[i * 4 + 1]) * (HSPAN / 65535); const out = { id, H, span: span(H, HN), aux: new Uint8Array(aux.buffer) }, move = [H.buffer, aux.buffer];
     if (!city) { const T = H.slice(), n = HN; for (let y = 1; y < n - 1; y++) for (let x = 1, k = y * n + 1; x < n - 1; x++, k++) H[k] = T[k] * .3 + (T[k - 1] + T[k + 1] + T[k - n] + T[k + n]) * .125 + (T[k - n - 1] + T[k - n + 1] + T[k + n - 1] + T[k + n + 1]) * .05; carve(H, n, WORLD); }   // take the knife edges off the ridges
     if (city) {
       const ground = (x, z) => { const u = Math.min(HN - 1, Math.max(0, Math.round((x / WORLD + .5) * HN - .5))), v = Math.min(HN - 1, Math.max(0, Math.round((z / WORLD + .5) * HN - .5))); return H[v * HN + u]; };

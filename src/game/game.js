@@ -293,7 +293,7 @@ export class Game {
       // a plain push to the side with nothing to aim at there means "turn": it runs along the horizon, not down the tilted screen into the sea
       const flat = Math.abs(mx) > 1e-6 && v1.y > -.35 ? smooth(1.1, 2.4, Math.abs(mx) / (Math.abs(my) + 1e-6)) * (this.selected ? smooth(.2, .42, v3.copy(this.selected.pos).sub(p.pos).angleTo(this.aim)) : 1) * (Math.abs(this.aim.y) < .9 ? 1 : 0) : 0; if (flat > 0) v1.lerp(UP, flat).normalize();
       this.aim.applyQuaternion(q1.setFromAxisAngle(v1, -mx * k)).applyQuaternion(q1.setFromAxisAngle(v2, my * k)).normalize(); this.sticky(); this.leash();
-    } else if (this.help.on) this.help.steer(sdt, ax, ay); else { const h = Math.atan2(f.fwd.x, -f.fwd.z), el = Math.asin(clamp(f.fwd.y, -1, 1)); if (Math.abs(el) < 1.2) { e1.set(clamp(el + ay * .46, -1.5, 1.5), -(h + ax * .5 / Math.max(.4, Math.cos(el))), 0); this.aim.set(0, 0, -1).applyEuler(e1); } else this.aim.copy(f.fwd).addScaledVector(f.right, ax * .46).addScaledVector(f.up, ay * .46).normalize(); this.magnet(sdt); }
+    } else if (this.help.on) this.help.steer(sdt, ax, ay); else { const h = Math.atan2(f.fwd.x, -f.fwd.z), el = Math.asin(clamp(f.fwd.y, -1, 1)); if (Math.abs(el) < 1.2) { e1.set(clamp(el + ay * .46 * S.quick, -1.5, 1.5), -(h + ax * .5 * S.quick / Math.max(.4, Math.cos(el))), 0); this.aim.set(0, 0, -1).applyEuler(e1); } else this.aim.copy(f.fwd).addScaledVector(f.right, ax * .46).addScaledVector(f.up, ay * .46).normalize(); this.magnet(sdt); }
     const eased = this.help.thumbs; f.ease = eased ? .6 : 1; p.wide = eased ? 3 : undefined; p.gun.cold = eased ? .6 : 1; if (this.help.on) { this.help.engine(dt); this.help.coach(sdt); if (this.help.thumbs) { if (store.settings.autoGun !== false) this.trigger ||= this.help.shoot(); if (this.help.flares(sdt)) this.popFlares(); } }
     this.lastAx = ax; this.lastAy = ay; this.aimRate(sdt); c.aim.copy(this.aim); if (S.direct) this.duck.reset(); else { const y = c.aim.y; if (this.duck.step(ay, sdt)) this.under(); else { this.skim(); this.help.heed(y); } this.guard(dt); if (this.saving > 0) c.mode = 'aim'; } if (S.missile) this.wantMissile = true; if (S.flare) this.dodge.go(this.sideways(S)); if (S.target) { if (this.help.on) this.help.next(); else this.nextTarget(); } if (S.nova) { if (!this.nova.start()) this.sound.play('uiback', { gain: .4 }); } if (S.gift) this.callGift();
   }
@@ -365,7 +365,17 @@ export class Game {
   popFlares() { const p = this.player; if (p.flares <= 0 || (this.flareT || 0) > this.time) return; p.flares--; this.flareT = this.time + .7; this.flareN = 3; this.sound.play('flare', { gain: .8 }); }
   // One of those diving on the city just now, the one that needs the smallest turn.
   raider() { let R = null, a = 9; for (const s of this.campaign.swarms || []) if (s.raid) for (const u of s.raid.units) if (u.alive && !u.gone && this.valid(u)) { const o = this.order(u); if (o < a) { a = o; R = u; } } return R; }
-  nextTarget() { const S = this.selected, q = !(S?.k.small && S.brain?.dive) && this.raider(); if (q) { this.selected = q; this.lock = 0; this.manual = this.time + 12; this.sound.play('ui', { gain: .4 }); return; } let best = null, first = null, a = 1e9, b = 1e9; const k = this.selected ? this.order(this.selected) : -1; for (const u of this.units) { if (!this.valid(u)) continue; const o = this.order(u); if (o < b) { b = o; first = u; } if (o > k && o < a) { a = o; best = u; } } this.selected = best || first; this.lock = 0; this.manual = this.time + 12; this.sound.play('ui', { gain: .4 }); }
+  // The target button: always another one. First whoever is diving on the city, then who is near and ahead. Nobody comes twice while others wait for their turn, or a flock that moves would throw it back and forth between the same two.
+  nextTarget() {
+    const T = this.selected, had = this.had ||= new Set(), p = this.player; if (this.time - (this.hadAt ?? -9) > 6) had.clear(); this.hadAt = this.time; if (T) had.add(T); let best = null;
+    for (let turn = 0; turn < 2 && !best; turn++) {
+      let a = 1e9; for (const u of this.units) { if (u === T || had.has(u) || !this.valid(u)) continue; const k = u.k, s = v1.copy(u.pos).sub(p.pos).angleTo(p.fwd) + u.pos.distanceTo(p.pos) / 5000 - (k.small && u.brain?.dive ? 1.4 : 0) + (k.small && !u.brain?.dive ? .25 : 0) + (u.bonus ? 1 : 0) + (u.kind === 'siphon' && u.part('heart').immune ? 2 : 0); if (s < a) { a = s; best = u; } }
+      if (!best) { had.clear(); if (T) had.add(T); }
+    }
+    this.choose(best || (T && this.valid(T) ? T : null));
+  }
+  // Chosen by hand. It always shows: the frame closes in on it, and when nobody is there it says so.
+  choose(T) { if (T !== this.selected) this.lock = 0; this.selected = T; this.manual = this.time + 12; this.picked = this.real; if (T) this.sound.play('ui', { gain: .4 }); else { this.sound.play('uiback', { gain: .4 }); this.note('No enemy in range'); } }
   order(u) { return v1.copy(u.pos).sub(this.player.pos).normalize().angleTo(this.player.fwd) + u.id * 1e-7; }
   valid(u) { return u.team === 1 && u.alive && !u.gone && !u.rock && !u.mute && u.pos.distanceTo(this.player.pos) < (this.jam ? 3500 : this.player.sensors?.range || 14000); }
 

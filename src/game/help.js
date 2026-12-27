@@ -11,7 +11,7 @@ const ray = (h, e, out) => out.set(Math.sin(h) * Math.cos(e), Math.sin(e), -Math
 
 export class Help {
   constructor(g) { this.g = g; this.dir = new Vector3(); this.reset(); }
-  reset() { this.w = this.hold = this.out = this.side = this.hand = this.wary = this.trim = this.look = this.chase = this.no = this.turn = this.climb = this.bank = this.lh = this.lv = this.H = this.E = 0; this.mine = null; this.key = this.T = null; this.d = 1e9; }
+  reset() { this.w = this.hold = this.out = this.side = this.hand = this.wary = this.trim = this.look = this.chase = this.no = this.turn = this.climb = this.bank = this.lh = this.lv = this.H = this.E = 0; this.stay = 1.2; this.away = 0; this.mine = null; this.key = this.T = null; this.d = 1e9; }
   get on() { const s = this.g.input.s; return store.settings.help !== false && !s.direct && s.device !== 'mouse'; }
   get thumbs() { return this.on && this.g.input.s.device === 'touch'; }
 
@@ -28,14 +28,14 @@ export class Help {
     if (T !== g.selected) { g.selected = T; g.lock = 0; }
   }
   lost(dt) {
-    const g = this.g, p = g.player, T = this.mine, d = v1.copy(T.pos).sub(p.pos).length(), off = v1.angleTo(p.fwd); if (this.chase > 0 || off < .8 && d < 2600) { this.away = 0; return false; } if ((this.away = (this.away || 0) + dt) < 1.2) return false;
+    const g = this.g, p = g.player, T = this.mine, d = v1.copy(T.pos).sub(p.pos).length(), off = v1.angleTo(p.fwd); if (this.chase > 0 || off < .8 && d < 2600) { this.away = 0; return false; } if ((this.away = (this.away || 0) + dt) < this.stay) return false;
     for (const u of g.units) { if (u === T || !g.valid(u)) continue; const e = v1.copy(u.pos).sub(p.pos).length(); if (e < 1600 && e < d && v1.angleTo(p.fwd) < .5) { this.away = 0; return true; } } return false;
   }
-  // The target button: first "turn me onto it", and when it is ahead already, the next one.
-  next() { const g = this.g, T = g.selected; if (!T || !(T.k.small && T.brain?.dive) && g.raider() || T.pos.clone().sub(g.player.pos).angleTo(g.player.fwd) < .8) { g.nextTarget(); this.mine = g.selected; } else { this.mine = T; g.sound.play('ui', { gain: .4 }); } this.chase = 9; this.hold = 0; }
+  // The target button: first "turn me onto it", and when it is ahead already or the jet is on its way round to it, the next one. One picked like this is not let go of lightly.
+  next() { const g = this.g, T = g.selected; if (!T || !g.valid(T) || this.mine === T && this.chase > 0 || !(T.k.small && T.brain?.dive) && g.raider() || v1.copy(T.pos).sub(g.player.pos).angleTo(g.player.fwd) < .8) g.nextTarget(); else g.choose(T); this.mine = g.selected; this.chase = this.mine ? 9 : 0; this.stay = 3; this.away = this.hold = 0; }
 
   // Round onto this one now, without being asked: after a dodge, at the one who fired.
-  face(T) { this.mine = T; this.chase = 5; this.hold = 0; }
+  face(T) { this.mine = T; this.chase = 5; this.stay = 1.2; this.away = this.hold = 0; }
 
   // Where it would like to go. Fills `dir` and returns how much it wants to, 0..1.
   goal(dt) {
@@ -53,18 +53,20 @@ export class Help {
   }
 
   // ax, ay: the stick. Sideways is how fast it turns, up and down how steep it climbs or dives: half a stick is half of it, and letting go is straight and level.
+  // The setting "sensitivity" makes every push faster or slower, also at full stick. The help itself never turns slower than normal.
   // Writes turn, climb and bank for the flight computer, and into g.aim where the jet will point in a moment: the pilot's head and the ring go there.
   steer(dt, ax, ay) {
-    const g = this.g, p = g.player, f = p.f, c = f.ctl, F = f.fwd, V = Math.max(80, f.tas), m = Math.hypot(ax, ay), h = Math.atan2(F.x, -F.z), el = Math.asin(clamp(F.y, -1, 1)), path = Math.asin(clamp(p.vel.y / V, -1, 1)), space = !!g.campaign.leg?.climb || f.thin > .4, low = el - (this.trim += (clamp(el - path, -.1, .25) - this.trim) * (1 - Math.exp(-dt / .7))), agile = clamp(.55 * f.spec.gMax / 9 + .45 * f.spec.roll / 235, .72, 1.25), top = TURN * agile * clamp(310 / V, .55, 1);
-    let turn = ax * top, climb = space ? ay * .34 : clamp((ay * (ay > 0 ? .85 : .7) - low) * 2.2, -.36, .4);
+    const g = this.g, p = g.player, f = p.f, c = f.ctl, F = f.fwd, V = Math.max(80, f.tas), m = Math.hypot(ax, ay), h = Math.atan2(F.x, -F.z), el = Math.asin(clamp(F.y, -1, 1)), path = Math.asin(clamp(p.vel.y / V, -1, 1)), space = !!g.campaign.leg?.climb || f.thin > .4, low = el - (this.trim += (clamp(el - path, -.1, .25) - this.trim) * (1 - Math.exp(-dt / .7))), agile = clamp(.55 * f.spec.gMax / 9 + .45 * f.spec.roll / 235, .72, 1.25), quick = g.input.s.quick || 1, most = TURN * agile * clamp(310 / V, .55, 1), top = most * Math.max(1, 1 + (quick - 1) * smooth(.05, .3, m)), rate = 1 + (quick - 1) * smooth(.05, .3, m);
+    let turn = ax * most * quick, climb = space ? ay * .34 * quick : clamp((ay * (ay > 0 ? .85 : .7) - low) * 2.2 * rate, -.36 * rate, .4 * rate);
     const k = this.goal(dt), o = this.dir; this.chase -= dt;
     if (!k) { this.w *= Math.exp(-dt * 8); this.key = null; this.lh = this.lv = 0; }
     else {
       const off = o.angleTo(F), eye = v2.copy(o).applyQuaternion(q1.copy(g.engine.camera.quaternion).invert()), nose = v1.copy(F).applyQuaternion(q1), s1 = Math.hypot(eye.x, eye.y) || 1, tx = eye.x - nose.x, ty = eye.y - nose.y, s2 = Math.hypot(tx, ty) || 1, H = Math.atan2(o.x, -o.z), E = Math.asin(clamp(o.y, -1, 1)); let dh = wrap(H - h), de = E - el; if (off < .2) this.chase = 0;
       // how fast the goal slides over the sky: the jet turns along with it instead of trailing behind
       const key = this.out > 0 || off > 1 ? 'turn' : this.T || 'way'; if (key === this.key && key !== 'turn') { const q = 1 - Math.exp(-dt / .12); this.lh += (clamp(wrap(H - this.H) / dt, -.4, .4) - this.lh) * q; this.lv += (clamp((E - this.E) / dt, -.4, .4) - this.lv) * q; } else this.lh = this.lv = 0; this.key = key; this.H = H; this.E = E;
-      // far round to the side it turns along the horizon, always the same way, never over the top
-      if (off > 1) { if (!this.side || dh * this.side < 0 && Math.abs(dh) < 2.3) this.side = dh < 0 ? -1 : 1; if (Math.abs(dh) > 1) { dh = 2 * this.side; de = clamp(E, -.15, .25) - el; } } else this.side = 0;
+      // Far round to the side it turns along the horizon, always the same way, never over the top. With the goal behind, the pilot's push says which way round:
+      // to insist on the other one would cancel it out, and the jet would fly straight on with the stick hard over.
+      if (off > 1) { if (Math.abs(dh) > 2.3 && Math.abs(ax) > .2) this.side = ax < 0 ? -1 : 1; else if (!this.side || dh * this.side < 0 && Math.abs(dh) < 2.3) this.side = dh < 0 ? -1 : 1; if (Math.abs(dh) > 1) { dh = 2 * this.side; de = clamp(E, -.15, .25) - el; } } else this.side = 0;
       // Does the thumb agree? A push towards it counts by the horizon and as it stands on a tilted screen.
       const x = dh * Math.cos(el) / .6, y = de / .5, l = Math.hypot(x, y) || 1, agree = m > .02 ? Math.max((ax * x + ay * y) / l, (ax * eye.x + ay * eye.y) / s1, (ax * tx + ay * ty) / s2) / m : 1, against = m * (off < .06 ? .5 : 1 - smooth(.15, .7, agree));
       // a thumb is always a moment late: what it still pushes just after the jet has arrived is no order to leave
@@ -73,7 +75,7 @@ export class Help {
       const want = this.hold > 0 ? 0 : k * (1 - smooth(.12, .32, against) * smooth(.1, .3, this.no)) * Math.max(this.chase > 0 || this.out > 0 || this.w > .5 ? 1 : 1 - smooth(.8, 1, off), smooth(.12, .3, m)); this.w += (want - this.w) * (1 - Math.exp(-dt * (want > this.w ? 4 : 14)));
       turn += (clamp(dh * 3 + this.lh, -top, top) - turn) * this.w; climb += (clamp(de * 3 + this.lv, -.36, .4) - climb) * this.w;
     }
-    const q = 1 - Math.exp(-dt / .11); this.turn += (turn - this.turn) * q; this.climb += (climb - this.climb) * q; const r = this.turn / top, bank = Math.sign(r) * Math.pow(Math.min(1, Math.abs(r)), .8) * BANK; this.bank += (bank - this.bank) * (1 - Math.exp(-dt * agile / .16));
+    const q = 1 - Math.exp(-dt * clamp(quick, .7, 1.6) / .11); this.turn += (turn - this.turn) * q; this.climb += (climb - this.climb) * q; const r = this.turn / top, bank = Math.sign(r) * Math.pow(Math.min(1, Math.abs(r)), .8) * BANK; this.bank += (bank - this.bank) * (1 - Math.exp(-dt * agile / .16));
     c.mode = 'hand'; c.turn = this.turn; c.climb = this.climb; c.bank = this.bank; ray(h + this.turn * .5, clamp(el + this.climb * .5, -1.5, 1.5), g.aim);
   }
   // The ground and large ships in the way have the last word: whatever skim() did to the direction, done to the climb.

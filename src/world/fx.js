@@ -13,6 +13,7 @@ import { Beams, Cores, Edge } from './fx/nova.js';
 import { Heat } from './fx/heat.js';
 export { FX_LIGHTS } from './fx/common.js';
 
+const phone = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 const d = new THREE.Vector3(), e = new THREE.Vector3(), q = new THREE.Vector3(), ZERO = new THREE.Vector3(), C = new THREE.Color();
 // Room for another flash of the whole sky within the limit of three a second?
 function now3(L, t) { if (t - L[0] < 1) return .15; L[0] = L[1]; L[1] = L[2]; L[2] = t; return 1; }
@@ -64,7 +65,7 @@ export class FX {
 
   late(cam) {
     const now = this.now, p = cam.position; if (this.first || this.dt <= 0) this.camVel.set(0, 0, 0); else { this.camVel.subVectors(p, this.prev).divideScalar(this.dt); if (this.camVel.lengthSq() > 25e6) this.camVel.set(0, 0, 0); } this.prev.copy(p); this.first = false; cam.getWorldDirection(this.uFwd.value);
-    this.lamp.flush(now, p); this.lamp.cabin(cam, this.dt, this.reduceFlash); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); { const keep = this.still.stale, n = this.still.n; this.still.stale = false; for (const c of this.charges) this.glowAt(c); this.still.flush(now); this.still.n = n; this.still.stale = keep; }
+    this.lamp.flush(now, p); this.lamp.cabin(cam, this.dt, this.reduceFlash); this.puffs.flush(now, p, this.wind); this.spark.flush(now); this.shots.flush(now); this.trails.flush(now); this.streams.flush(now); this.lines.flush(now); this.shields.flush(now); this.attached.fine.value = this.engine.q.lite ? .5 : phone ? .65 : 1; this.attached.flush(p, this.heat); this.weather.flush(p, now, this.wind); this.shards.flush(now); this.edge.flush(cam, this.camVel); { const keep = this.still.stale, n = this.still.n; this.still.stale = false; for (const c of this.charges) this.glowAt(c); this.still.flush(now); this.still.n = n; this.still.stale = keep; }
     this.glows.flush(now); this.beams.flush(); this.cores.flush(); this.heat.flush(now, cam);
     if (this.weather.rain.visible && !this.rainVel) this.weather.u.uVel.value.copy(this.camVel); if (this.weather.wisp.visible && !this.wispVel) this.weather.w.uVel.value.copy(this.camVel);
   }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { COMMON, ATMO, HEIGHT, CITY, LIGHTS, CLOUD_SHADOW } from './glsl.js';
 import { Pass, U, rt, tier, defines } from './gpu.js';
+import { span } from '../world/sizes.js';
 
 export const WORLD = 40960, HN = 2048;
+const phone = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 
 // What grows where. Used by the ground and by the trees, so they always agree.
 const BIOME = /* glsl */`
@@ -92,7 +94,7 @@ export class Terrain {
 
   // data: { H: Float32Array, aux: Uint8Array RGBA } at 2048 square, city: bool
   setRegion(slot, x, z, data, city) {
-    this.reg[slot] = { x, z, H: data.H, city }; U.uReg.value[slot].set(x, z, city ? 1 : 0, 0);
+    this.reg[slot] = { x, z, H: data.H, city, span: data.span || span(data.H, HN) }; U.uReg.value[slot].set(x, z, city ? 1 : 0, 0);
     const n = Math.sqrt(data.aux.length / 4), a = new THREE.DataTexture(data.H, HN, HN, THREE.RedFormat, THREE.FloatType), b = new THREE.DataTexture(data.aux, n, n, THREE.RGBAFormat); b.minFilter = b.magFilter = THREE.LinearFilter; a.needsUpdate = b.needsUpdate = true; const u = this.pCopy.u.uT;
     u.value = a; this.into(this.pCopy, this.heightRT, slot * HN, 0, HN, HN); u.value = b; this.into(this.pCopy, this.aux, slot * HN, 0, HN, HN); u.value = null; a.dispose(); b.dispose();
     this.pNormal.u.uSlot.value = slot; this.into(this.pNormal, this.normal, slot * HN, 0, HN, HN); if (!this.mesh) this.build(); this.relight();
@@ -113,7 +115,7 @@ export class Terrain {
   ground(x, z) { return Math.max(0, this.height(x, z)); }
 
   build() {
-    const G = tier.lite ? 24 : 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
+    const G = tier.lite || phone ? 24 : 32, g = new THREE.InstancedBufferGeometry(), p = [], idx = [];
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) p.push(i, 0, j);
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const a = j * (G + 1) + i, b = a + 1, c = a + G + 1, d = c + 1; if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
     // Skirts: every patch hangs a curtain from its rim, so no pixel-wide gap opens between two levels of detail.
@@ -161,17 +163,19 @@ export class Terrain {
           col += alb * pointLights(vW, N); o = vec4(col, 1.);
         }`,
     });
-    this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.makeTrees();
+    this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; /* after houses and jets: what they hide is not worked out at all */ this.scene.add(this.mesh); this.makeTrees();
   }
 
   update(camera, leaf = 320, detail = 2.6) { if (this.strips.length) this.relit(4);
     const n = [], a = this.inst.array, c = camera.position, fr = (this.fr ||= new THREE.Frustum()), m = (this.mm ||= new THREE.Matrix4()), box = (this.box ||= new THREE.Box3()); fr.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let k = 0;
     const go = (x, z, s) => {
-      const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s), far = (Math.hypot(dx, dz) + s) ** 2 * 7.86e-8; box.min.set(x, -210 - far, z); box.max.set(x + s, 2600, z + s); if (!fr.intersectsBox(box)) return;
-      const d = Math.hypot(dx, dz, Math.max(0, c.y - 2600)); if (s > leaf && d < s * detail) { const h = s / 2; go(x, z, h); go(x + h, z, h); go(x, z + h, h); go(x + h, z + h, h); return; }
+      const dx = Math.max(x - c.x, 0, c.x - x - s), dz = Math.max(z - c.z, 0, c.z - z - s), far = (Math.hypot(dx, dz) + s) ** 2 * 7.86e-8, n = WORLD / s, w = Math.round((z - ox.z) / s) * n + Math.round((x - ox.x) / s), Q = L[7 - Math.log2(n)], lo = Q[0][w], hi = Q[1][w];
+      if (hi < -7) return;                                     // the bottom of the sea: the water over it lets nothing through
+      box.min.set(x, lo - 40 - far, z); box.max.set(x + s, hi + 40, z + s); if (!fr.intersectsBox(box)) return;
+      const d = Math.hypot(dx, dz, Math.max(0, c.y - 2600)); /* flat ground needs no fine mesh */ if (s > leaf && d < s * detail && !(hi - lo < s * .004 && d > s * .4)) { const h = s / 2; go(x, z, h); go(x + h, z, h); go(x, z + h, h); go(x + h, z + h, h); return; }
       if (k < 900) { a[k * 4] = x; a[k * 4 + 1] = z; a[k * 4 + 2] = s; a[k * 4 + 3] = s * 2 * detail; k++; }
     };
-    const S = WORLD / 4; for (const g of this.reg) if (g) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) go(g.x + (i - 2) * S, g.z + (j - 2) * S, S);
+    let L = null; const base = leaf, ox = this.ox ||= { x: 0, z: 0 }, S = WORLD / 4; for (const g of this.reg) if (g && (L = g.span) && (leaf = g.city ? Math.max(640, base) : base) && ((ox.x = g.x - WORLD / 2), (ox.z = g.z - WORLD / 2), true)) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) go(g.x + (i - 2) * S, g.z + (j - 2) * S, S);
     this.material.uniforms.uMorph.value = Math.min(.95, (detail + 1.4143) / (2 * detail));   // a patch may only start to blend beyond its farthest finer neighbour
     this.geo.instanceCount = k; this.inst.needsUpdate = true; this.nodes = k; this.plant(camera, fr);
   }
