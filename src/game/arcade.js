@@ -49,6 +49,9 @@ export const CARD = { ...Object.fromEntries(CARDS.map(c => [c.id, c])), ...MERGE
 // What lies in the sky after a good shot: [kind, how often, name]
 const LOOT = [['double', 3], ['rapid', 3], ['shock', 2.4], ['nova', 2], ['missiles', 1.2], ['repair', 1]], SECS = { double: 14, rapid: 12 }, CALL = { double: 'Double points', rapid: 'Rapid fire', shock: 'Shockwave', repair: 'Repaired', missiles: 'Missiles', nova: 'Nova', life: 'One more jet' };
 
+// How many waves of heat each difficulty is ahead of the first wave, and what its points are worth.
+export const START = [2, 4, 6], WORTH = [1, 1.5, 2];
+
 export class Arcade extends Campaign {
   constructor(g) {
     super(g); this.merged = new Merged(this); this.pops = Array.from({ length: 10 }, () => ({ on: false, pos: new Vector3(), text: '', n: 0, hop: 0, big: false, t: 9, x: 0, y: 0 })); this.free = this.arcade = true; this.fight = { name: '' }; this.spot = new Vector3(); this.level = { hurt: .5, max: -1, gap: 1.6, guard: .5, snap: .04, turn: 5.2, calm: .45, hunt: 17 }; this.leg = { id: 'arcade', level: 0, kind: 'roam', region: 'sydney', par: 300, storm: false, phases: [{ id: 'arcade', title: 'Arcade' }] };
@@ -58,7 +61,8 @@ export class Arcade extends Campaign {
   region(n, x, z) { return this.g.world.place(n, x, z); }
   get sector() { return Math.floor((Math.max(1, this.wave) - 1) / SECTOR); }
   // What the rest of the game asks for: points, time a chain lasts, how long to wait after a crash.
-  get times() { return (this.double > 0 ? 2 : 1) * (this.twist === 'glass' ? 3 : 1); }
+  get hard() { return this.o?.daily ? 1 : this.o?.beat?.hard ?? clamp(store.settings.difficulty ?? 1, 0, 2); }
+  get times() { return (this.double > 0 ? 2 : 1) * (this.twist === 'glass' ? 3 : 1) * WORTH[this.hard]; }
   get patience() { return 1 + .5 * (this.got?.chain || 0); }
   get ramming() { return this.got?.ram ? 0 : 1; }          // how much of a drone's weight is felt when flying through it
   get nimble() { return this.got?.roll ? .5 : 1; }
@@ -95,6 +99,8 @@ export class Arcade extends Campaign {
   // A point ahead of the jet, and which way something there has to fly to meet it. wide: how far to the sides, 1 is all round the nose.
   // The skyline is where the fight belongs. How much everything leans towards the city: 0 above it, 1 from FAR metres on. The heading there is left in `home`.
   pull() { const p = this.g.player.pos, x = this.mid.x - p.x, z = this.mid.z - p.z, k = clamp((Math.hypot(x, z) - 1200) / (FAR - 1200), 0, 1); this.home = Math.atan2(x, -z); return k * k * (3 - 2 * k); }
+  // Those who fly ahead of the player bend their way back to the city as well, and whoever follows them comes along.
+  lean(F) { const k = this.pull(); if (k > .2) { const l = Math.hypot(F.x, F.z), y = F.y; F.x += Math.sin(this.home) * k * .75 * l; F.z -= Math.cos(this.home) * k * .75 * l; const m = Math.hypot(F.x, F.z); if (m > .2 * l) { F.x *= l / m; F.z *= l / m; } F.y = y; } }
   ahead(d, wide = .7, up = 0) {
     const g = this.g, p = g.player, k = this.pull(), most = Math.PI - (Math.PI - .4) * k, a = this.home + clamp(wrap(p.f.heading + (this.dice() - .5) * 2 * wide - this.home), -most, most);
     const X = p.pos.x + Math.sin(a) * d, Z = p.pos.z - Math.cos(a) * d, y = Math.max(clamp(p.pos.y + (this.dice() - .35) * 260 + up, 560, 1500), g.world.roof(X, Z) + 190, g.skyline.at(X, Z) + 150); this.spot.set(X, y, Z); g.fx.flash(this.spot, 90); g.fx.ring(this.spot, 120, 0xff7a50, .8); this.dir = a + Math.PI; return this.spot;
@@ -175,9 +181,9 @@ export class Arcade extends Campaign {
     if (big) { this.tally.merged++; g.note(`${c.name}!`, 2.4, true); g.fx.ring(g.player.pos, 60, 0xffa14d, .9); g.fx.flash(g.player.pos, 50); } g.sound.play(big ? 'win' : 'upgrade', { gain: big ? .7 : .8 }); g.fx.ring(g.player.pos, 26, 0x9fdcff, .6); g.lapse(.3, .7);
   }
   // After game.fit() has set the numbers of the jet: what this flight has added to them, and how hard the waves have become.
-  // The same for everybody whatever the settings say: easy at first, harder than the hardest setting after ten waves.
+  // Easy, normal and hard (settings) begin at different heat, as if so many waves had been flown already, and all of them climb. The daily flight is the same for everybody: normal.
   fitted() {
-    const g = this.g, p = g.player, U = this.got || {}, K = g.kit; if (!this.dice || !K) return; const W = Math.max(0, this.wave - 1), D = this.level; D.hurt = .7 + .12 * W + .026 * W * W; D.max = Math.min(5, Math.floor(W / 2.5) - 1); D.gap = Math.max(.25, 1.3 - .11 * W); D.guard = Math.min(1.5, .5 + .06 * W); D.calm = Math.min(1, .45 + .06 * W); D.turn = 5.2 + .5 * W; D.hunt = Math.max(2.8, 12 - .85 * W); g.hard = D; p.armour = K.armour * D.hurt; g.punch = p.power = 1 + .25 * (U.power || 0); g.shieldMax = K.shield * (1 + .5 * (U.shield || 0)); p.cap = .92 * (p.max + g.shieldMax); g.sides = U.sides || 0;
+    const g = this.g, p = g.player, U = this.got || {}, K = g.kit; if (!this.dice || !K) return; const W = Math.max(0, this.wave - 1) + START[this.hard], D = this.level; D.fire = Math.min(1.35, [.35, .6, .8][this.hard] + .05 * Math.max(0, this.wave - 1)); D.hurt = .7 + .12 * W + .026 * W * W; D.max = Math.min(5, Math.floor(W / 2.5) - 1); D.gap = Math.max(.25, 1.3 - .11 * W); D.guard = Math.min(1.5, .5 + .06 * W); D.calm = Math.min(1, .45 + .06 * W); D.turn = 5.2 + .5 * W; D.hunt = Math.max(2.8, 12 - .85 * W); g.hard = D; p.armour = K.armour * D.hurt; g.punch = p.power = 1 + .25 * (U.power || 0); g.shieldMax = K.shield * (1 + .5 * (U.shield || 0)); p.cap = .92 * (p.max + g.shieldMax); g.sides = U.sides || 0;
     p.gun.t.rate = this.rate0 * (1 + .2 * (U.rate || 0)) * (this.rapid > 0 ? 1.7 : 1); const N = g.nova; N.gain = .72 * (this.twist === 'nova' ? 3 : 1) * (K.nova ?? 1) * (1 + .34 * (U.nova || 0)); N.arcs = !!K.blaster.arcs || !!U.storm; N.wide = 1 + .55 * (U.blast || 0); N.pull = 1.6 + 1.3 * (U.magnet || 0); if (g.wingman) g.wingman.power = U.mate > 1 ? .9 : .45;
   }
   // The rack that fires by itself, at the biggest thing in front.
@@ -215,7 +221,7 @@ export class Arcade extends Campaign {
   // The account of a flight, whether it was lost or broken off.
   summary(why = '') {
     const g = this.g, s = g.stats, T = this.tally, score = T.score = Math.round(g.score); T.wave = this.wave;
-    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, paints: this.gave, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, beat: this.o.beat || null, twist: this.twist, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
+    return { score, wave: this.wave, why, time: this.runTime, kills: T.kills, accuracy: s.fired ? s.hit / s.fired : 0, combo: s.best || 1, tally: { ...T }, orders: this.paid, paints: this.gave, jet: g.jet?.id, city: this.o.city, daily: this.o.daily || null, hard: this.hard, beat: this.o.beat || null, twist: this.twist, seed: this.o.seed, cards: { ...this.got }, money: Math.round((score / 60 + this.wave * 25) / 10) * 10 };
   }
 
   // --- for the overlay ------------------------------------------------------------------------------------------------------------
