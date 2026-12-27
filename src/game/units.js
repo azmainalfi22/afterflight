@@ -37,7 +37,7 @@ export class Unit {
     const k = this.k = { ...KINDS[kind], ...over }; this.kind = kind; this.id = next++; this.team = team; this.name = k.name; this.radius = k.radius; this.heat = k.heat; this.rcs = k.rcs;
     if (k.spec) { const f = this.f = new Flight(k.spec); this.pos = f.pos; this.vel = f.vel; this.quat = f.quat; this.fwd = f.fwd; this.up = f.up; this.right = f.right; this.acc = f.acc; }
     else { this.f = null; this.pos = new Vector3(); this.vel = new Vector3(); this.quat = new Quaternion(); this.fwd = new Vector3(0, 0, -1); this.up = new Vector3(0, 1, 0); this.right = new Vector3(1, 0, 0); this.acc = new Vector3(); }
-    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = 1; this.parts = k.parts.map(p => part(p, k.hp));
+    this.prev = new Vector3(); this.max = this.hp = k.hp; this.armour = this.open = 1; this.parts = k.parts.map(p => part(p, k.hp));
     this.alive = true; this.gone = false; this.falling = 0; this.brain = null; this.obj = null; this.missiles = 0; this.flares = 0; this.lastHit = 99; this.lockedBy = 0; this.burn = 0; this.tag = ''; this.intent = ''; this.group = null; this.spin = 0;
   }
   // Start again as if new, so units can be pooled.
@@ -73,7 +73,7 @@ export class Unit {
 
   // Takes damage on a part; from a kind with `most` one blow takes no more than that share. Broken parts change how it flies. Returns true when this blow finished it.
   hurt(amount, part = 0) {
-    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; this.soaked = 0; if (p.immune) return false; amount *= this.armour; if (this.k.most) amount = Math.min(amount, this.max * this.k.most / p.take); this.over = 0;
+    if (!this.alive) return false; const p = this.parts[part] || this.parts[0]; this.lastHit = 0; this.soaked = 0; if (p.immune) return false; amount *= this.armour * this.open; if (this.k.most) amount = Math.min(amount, this.max * this.k.most / p.take); this.over = 0;
     if (this.guard > 0) { this.guard = Math.max(0, this.guard - amount); this.soaked = this.guard > 0 ? 1 : 2; return false; }   // an energy shield takes the whole blow, and breaks with it (soaked 2)
     this.hp -= amount * p.take; if (part > 0 || this.parts.length === 1) { p.hp -= amount * p.take; if (p.hp <= 0 && !p.dead) { p.dead = true; this.broken(p); } }
     if (this.hp <= 0) { this.over = -this.hp; this.hp = 0; this.alive = false; return true; } return false;

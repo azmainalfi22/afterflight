@@ -20,9 +20,10 @@ export class Thumbs {
     if (want !== this.on && this.t > this.free) { this.free = this.t + .35; this.on = want; if (want === 'flare') { input.pending.flare = true; this.pop = this.t + 1.5; } if (want === 'target') { input.pending.target = true; this.sought = this.t + 2.5; } if (want === 'missile') { input.pending.missile = true; this.shot = this.t + 3; } if (want === 'nova') input.pending.nova = true; } T.fire = this.on === 'fire' ? 1 : 0; T.blaster = this.on === 'blaster' ? 1 : 0;
   }
 }
-// The same person on the first day: a hand that overshoots and drifts, no dodging, no Nova, no Blaster.
+// The same person on the first day: a hand that overshoots and drifts, no dodging, no Nova, no Blaster: the gun for everything.
 export function clumsy(bot, k) {
-  const { g, input } = k, T = input.touch, drive = bot.drive.bind(bot), one = v => clamp(v, -1, 1); let x = 0, y = 0;
+  const { g, input } = k, T = input.touch, drive = bot.drive.bind(bot), look = bot.look.bind(bot), one = v => clamp(v, -1, 1); let x = 0, y = 0;
+  bot.look = () => Object.assign(look(), { nova: false, big: false });
   bot.drive = dt => { drive(dt); input.pending.flare = input.pending.nova = false; T.blaster = 0; if (g.rnd() < .02) { x = (g.rnd() - .5) * .9; y = (g.rnd() - .5) * .6; } T.x = one(T.x * .7 + x); T.y = one(T.y * .7 + y); };
 }
 if (process.argv[1]?.endsWith('thumbs.mjs')) {

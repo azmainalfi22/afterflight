@@ -54,7 +54,7 @@ Every key can be changed in the settings. A gamepad works too.
 
 ### On a phone
 
-A flight lies sideways by itself, even when the phone's rotation is locked: hold the phone sideways and fly. The button on the title page does the same for the menus. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. The gun fires by itself when the sight is on target. In the settings, *Steering sensitivity* says how fast the jet turns, and *Buttons in flight: Only what I need* leaves Dodge, Missile and Target and shows the others when they are useful.
+A flight lies sideways by itself, even when the phone's rotation is locked: hold the phone sideways and fly. The button on the title page does the same for the menus. The left thumb steers: a little push for a little turn, let go and the jet flies level. Push towards an enemy and the jet turns onto it, stays with it and minds its speed. Hold *Gun* when an enemy is in your sights: whoever never fires back is soon shot down. In the settings, *Steering sensitivity* says how fast the jet turns, and *Buttons in flight: Only what I need* leaves Dodge, Missile and Target and shows the others when they are useful.
 
 | Button | What it does |
 | --- | --- |
@@ -67,7 +67,7 @@ A flight lies sideways by itself, even when the phone's rotation is locked: hold
 | Nova, Help | Appear when they are ready |
 | Map | Free roam only: which city is under attack, and the way there |
 
-How strongly the jet answers (Steering sensitivity), the help and the automatic gun are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
+How strongly the jet answers (Steering sensitivity), the help and a gun that fires by itself (off at first) are in Settings, Flying. If it does not run well, turn on Show the speed in Settings, Picture: that line says what the phone manages.
 
 ## How it is made
 
