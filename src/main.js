@@ -20,7 +20,7 @@ import { orders, settle } from './game/orders.js';
 import { NAMES } from './game/places.js';
 import { moneyFor, rankOf } from './game/roam.js';
 import { LEGS } from './game/campaign.js';
-import { touch, wide } from './ui/side.js';
+import { touch, wide, fill } from './ui/side.js';
 import { awake } from './ui/awake.js';
 import { count } from './ui/count.js';
 
@@ -69,7 +69,7 @@ class App {
     w.postMessage(own ? { all: true } : { keep: [...performance.getEntriesByType('resource').map(r => r.name), ...['assets/cities/sydney', 'assets/terrain/', 'src/world/', 'vendor/'].map(f => new URL(f, document.baseURI).href)] });
   }
   // An iPhone that is turned says so while it still gives the old width, and then nothing more: the picture was drawn as a square and pulled wide. So the canvas itself is asked, after every sign of a change and four times a second.
-  measure() { const e = this.engine, w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight, d = devicePixelRatio || 1, c = e.css; this.asked = 0; if (w !== c[0] || h !== c[1] || d !== c[2]) e.resize(w, h, d); this.hud.refit(w, h); }
+  measure() { fill(); const e = this.engine, w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight, d = devicePixelRatio || 1, c = e.css; this.asked = 0; if (w !== c[0] || h !== c[1] || d !== c[2]) e.resize(w, h, d); this.hud.refit(w, h); }
   // While the title plays, the jets arrive and are made ready, so that a flight starts at once. No screen says so: nothing waits for it.
   async ahead() { const g = this.game, e = this.engine; try { await g.load(); const M = g.models; await e.build(M.roots(g.first)); await e.upload(M.textures(g.first)); const i = LEVELS.indexOf(e.quality); if (this.spare && this.auto && !i && (S.level?.top ?? 9)) await this.tune(LEVELS[1]); const later = await g.rest; await e.build(M.roots(later)); if (!e.q.lite) await e.upload(M.textures(later)); } catch (x) { console.error(x); } }
 

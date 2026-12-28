@@ -99,11 +99,12 @@ node test/game/roam.test.mjs
 node test/roam-page.cjs out
 node test/keep.cjs
 node test/turn.cjs
+node test/ways.cjs
 node tools/page.mjs check
 node test/play.cjs out '[["a","?fly=0",[["skip",60,"bot"],["shot","a"]]]]' 640 360 low
 ```
 
-The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version, and `turn.cjs` the sideways mode as an iPhone, an Android phone and a browser inside another app do it. The last one starts the real page and lets a simple test pilot fly the first mission.
+The first two check the flying and free roam without a browser. `roam-page.cjs` checks free roam and the hangar in the real page, `keep.cjs` what stays on the device: a second visit, one without a connection, a new version, half of a new version, and `turn.cjs` the sideways mode as an iPhone, an Android phone and a browser inside another app do it. The last one starts the real page and lets a simple test pilot fly the first mission. `ways.cjs` opens every page on six screen sizes and checks that its way out can be seen, tapped and leads somewhere.
 
 `test/game` also has `campaign`, `controls`, `dogfight`, `weapons` and `chaos` tests that run the same way, and small tools that measure a fight instead of checking it: `duel.mjs`, `idle.mjs` (how long somebody lives who never fires), `fights.mjs`, `feel.mjs`, `listen.mjs`, `crashes.mjs` and `crashlog.mjs`. The first line of each says how to use it.
 

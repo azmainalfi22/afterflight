@@ -1,5 +1,6 @@
-<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Interface test</title><link rel=stylesheet href="../style.css">
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Interface test</title><link rel=stylesheet href="../style.css"><link rel=stylesheet href="../hangar.css">
 <style>body{background:#5d7f96}#bg{position:fixed;inset:0;width:100%;height:100%}#scr{position:fixed;left:0;bottom:0;display:flex;gap:8px;padding:8px;z-index:5}#scr canvas{width:300px;height:300px;border:1px solid #000}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.min.js" } }</script>
 <canvas id=bg></canvas><canvas id=hud></canvas><div id=ui></div>
 <script type=module>
 // The interface with made-up data. ?view=cockpit|chase|cine & case=combat|cruise|boss|transit|warn & screens=1 & hud=amber & units=metric & device=touch, or ?menu=<screen>. bench=1 measures the HUD.

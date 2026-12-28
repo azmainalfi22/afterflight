@@ -7,6 +7,10 @@ import { store } from './store.js';
 const R = globalThis.document?.documentElement, is = q => !!globalThis.matchMedia?.(q).matches, up = globalThis.matchMedia?.('(orientation: portrait)');
 export const touch = is('(pointer: coarse)'), phone = touch && Math.min(screen.width, screen.height) < 600, can = !!R?.requestFullscreen; let refused = false;
 
+// An iPhone that starts the game from its home screen takes its top bar off the height of the page, although the page begins at the very top: as much stays empty at the far end. The page is made longer by that. It is asked for with every look at the size of the canvas.
+export const fill = () => { if (!phone || !navigator.standalone) return; const g = up.matches ? Math.max(screen.width, screen.height) - innerHeight : 0, on = g > 8 && g < 80, v = (on ? g : 0) + 'px'; if (R.style.getPropertyValue('--gap') === v) return; R.style.setProperty('--gap', v); R.classList.toggle('tall', on); };
+if (R) fill();
+
 export const side = () => !!up?.matches && R.classList.contains('side');
 export const spot = e => side() ? { x: e.clientY, y: R.clientWidth - e.clientX } : { x: e.clientX, y: e.clientY };
 export const moved = e => side() ? { x: e.movementY, y: -e.movementX } : { x: e.movementX, y: e.movementY };
