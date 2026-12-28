@@ -20,10 +20,10 @@ def plain(i):                                                                   
     n = [k for k in T if T[k][0] <= i][-1]; f = i - T[n][0]; k = f / max(1, T[n][1] - T[n][0])
     if n in ('score', 'story', 'end'):
         p = f'last/{i:04d}.jpg'; return n, f, np.asarray(Image.open(p).convert('RGB') if os.path.exists(p) else Image.new('RGB', (W, H))).astype(np.float32) / 255
-    im = pic(n, f); r = rate(n, k); punch = [.13, .07, .035, .015][f] if f < 4 and n in FAST + ['meet', 'guns', 'whole', 'hit'] else 0; blur = max(0, r - 1.1) * .022 + punch * .45
+    im = pic(n, f); r = rate(n, k); punch = [.13, .07, .035, .015][f] if f < 4 < i and n in FAST + ['meet', 'guns', 'whole', 'hit'] else 0; blur = max(0, r - 1.1) * .022 + punch * .45
     if blur > .004: N = 7; a = sum(np.asarray(zoom(im, 1 + punch + blur * j / (N - 1))).astype(np.float32) for j in range(N)) / N / 255
     else: a = np.asarray(zoom(im, 1 + punch) if punch else im).astype(np.float32) / 255
-    if f < 3 and n in FAST: a = 1 - (1 - a) * (1 - [.42, .2, .08][f])
+    if f < 3 < i and n in FAST: a = 1 - (1 - a) * (1 - [.42, .2, .08][f])
     return n, f, a
 def frame(i):
     n, f, o = plain(i)
@@ -32,7 +32,7 @@ def frame(i):
     if q: g = o.mean(2, keepdims=True); o = o * (1 - .45 * q) + g * .45 * q; o *= 1 - .12 * q                                   # the world holds its breath
     if BOOM <= i < BOOM + 8: w = [.95, .8, .55, .38, .25, .15, .08, .04][i - BOOM]; o = 1 - (1 - o) * (1 - w * np.array([1., .95, .86], np.float32))
     if n in NAMES:
-        a = i - min(T[k][0] for k in NAMES if NAMES[k] == NAMES[n]); b = max(T[k][1] for k in NAMES if NAMES[k] == NAMES[n]) - i; c = card(NAMES[n]); o = put(o, c, min(1, .5 + a * .25) * S(b / 3))
+        a = i - min(T[k][0] for k in NAMES if NAMES[k] == NAMES[n]); b = max(T[k][1] for k in NAMES if NAMES[k] == NAMES[n]) - i; c = card(NAMES[n]); o = put(o, c, (1 if i < 3 else min(1, .5 + a * .25)) * S(b / 3))
     for j, (a, x, b, y, _) in enumerate(SAY):
         s, e = at(a, x), at(b, y)
         if s <= i < e: o = put(o, card(f'say{j}'), min(S((i - s + 1) / 5), S((e - i) / 5)))
