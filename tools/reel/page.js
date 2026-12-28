@@ -18,8 +18,10 @@ window.Film = (() => {
     if (S.sun) app.engine.setWeather({ ...g.world.mood, sunEl: S.sun[0], sunAz: S.sun[1], ...S.mood }, true); for (const k in app.engine) { const u = app.engine[k]?.u?.uFxP; if (u) Object.defineProperty(u.value, 'x', { get: () => 0, set() {} }); const A = app.engine[k]?.u?.uAttach; if (A && S.near) Object.defineProperty(A, 'value', { get: () => S.near, set() {} }); } Object.defineProperty(g, 'pull', { get: () => false, set() {} }); await S.setup?.(g, F); F.snd = []; if (app.sound) for (const k of ['play', 'tone', 'accent']) if (app.sound[k]) { const w = app.sound[k].bind(app.sound); app.sound[k] = (...z) => { F.snd.push([+F.R.toFixed(3), k, z.map(x => typeof x === 'object' && x ? JSON.parse(JSON.stringify(x)) : x)]); return w(...z); }; } return 'ready';
   };
   F.R = 0; F.tick = ms => { if (!F.hold) F.R += ms / 1000; app.loop(app.last + ms); };
+  // One picture of the film: `ms` of the film's own time. A shot with rate(k), k = 0..1 through the shot, runs faster (2) or slower (.2) than life. Big steps are cut up, and only the last one is drawn.
+  F.frame = ms => { const S = F.S, r = S.rate ? S.rate(Math.min(1, F.R / S.secs)) : 1, n = Math.max(1, Math.ceil(ms * r / 34)), e = app.engine; for (let i = 0; i < n; i++) { if (i < n - 1) e.render = () => {}; else delete e.render; F.R += ms / 1000 / n; app.loop(app.last + ms * r / n); } };
   F.seek = (T, n = 5) => { F.T = T; F.hold = true; for (let i = 0; i < n; i++) F.tick(33); };
   F.pic = (q = .96) => app.engine.r.domElement.toDataURL('image/jpeg', q);
-  F.go = () => { F.hold = false; };
+  F.go = () => { F.hold = false; F.R = 0; };
   return F;
 })();
