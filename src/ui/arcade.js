@@ -1,6 +1,6 @@
 // The pages of arcade, added to the Menu: before the flight, the choice between waves, and the score after it.
 //   import './ui/arcade.js' once; then menu.show('arcade' | 'pick' | 'arcadeend', data)
-//   menu.on('arcade', { city, daily }), menu.on('take', id), menu.on('share', data of the last page)
+//   menu.on('arcade', { city, daily }), menu.on('take', id), menu.on('share' or 'story', data of the last page)
 import { Menu } from './menu.js';
 import { store } from './store.js';
 import { JET, JETS } from '../game/jets.js';
@@ -9,6 +9,8 @@ import { today, CARD } from '../game/arcade.js';
 import { TWIST, rule } from '../game/twists.js';
 import { orders } from '../game/orders.js';
 import { PAINT, PAINTS } from '../game/paints.js';
+// Whether this device can hand a picture to another app: phones and tablets, mostly.
+const stories = () => { try { return !!navigator.canShare?.({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }); } catch { return false; } };
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), num = n => Math.round(n || 0).toLocaleString('en'), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const card = (inside, cls = '') => `<div class="card ${cls}">${inside}</div>`, line = (a, b) => `<div class="line"><dt>${a}</dt><i></i><dd>${b}</dd></div>`, row = (act, name, value = '', more = '') => `<button type="button" class="row" data-act="${act}" ${more}><span>${name}</span><i></i><b>${value}</b></button>`;
@@ -61,7 +63,7 @@ Object.assign(P, {
     const paid = d.money + (D?.bonus || 0) + d.orders.reduce((n, o) => n + o.pay, 0);
     return `<section class="mid" aria-labelledby="h">${card(`<h1 id="h"${B ? won ? ' class="new"' : '' : !D && d.place === 0 || D?.best && D.top ? ' class="new"' : ''}><span class="run">${num(d.score)}</span> points</h1><p>${said}${D?.bonus ? ` ${D.streak > 1 ? `Day ${D.streak} in a row` : 'Daily flight'}: ${num(D.bonus)} credits.` : ''}${d.why ? ` ${esc(d.why)}` : ''}</p>
       <div class="body"><dl class="two">${line('Wave', d.wave)}${line('Shot down', num(d.kills))}${line('Longest chain', `×${d.combo}`)}${line('On target', Math.round(d.accuracy * 100) + '%')}${line('In the air', clock(d.time))}${line('Credits earned', num(paid))}${(d.paints || []).map(p => line('New paint', PAINT[p].name)).join('')}${goal()}</dl>${this.kit(d.cards)}<h2>Orders</h2>${list(d.list)}</div>
-      <div class="acts"><button type="button" class="go" data-act="restart" data-first>Fly again</button><button type="button" class="alt" data-act="share">Share</button><button type="button" class="alt" data-act="jets" data-v="arcade">Hangar</button><button type="button" class="alt" data-act="quit">Title</button></div>`, 'wide')}</section>`;
+      <div class="acts"><button type="button" class="go" data-act="restart" data-first>Fly again</button><button type="button" class="alt" data-act="share">Share</button>${stories() ? '<button type="button" class="alt" data-act="story">Add to story</button>' : ''}<button type="button" class="alt" data-act="jets" data-v="arcade">Hangar</button><button type="button" class="alt" data-act="quit">Title</button></div>`, 'wide')}</section>`;
   },
   // The score counts up, as on the old machines.
   a_arcadeend(fresh) {
@@ -70,5 +72,5 @@ Object.assign(P, {
   },
   // What the jet carries by now, one small picture each, what has been merged in orange.
   kit(got) { const L = Object.entries(got || {}).filter(([id, n]) => n && CARD[id] && ICON[id]).sort(([a], [b]) => !!CARD[b].of - !!CARD[a].of); return L.length ? `<ul class="kit" aria-label="Upgrades">${L.map(([id, n]) => `<li${CARD[id].of ? ' class="merged"' : ''} title="${esc(CARD[id].name)}"><svg viewBox="0 0 24 24" role="img" aria-label="${esc(CARD[id].name)}${n > 1 ? `, level ${n}` : ''}"><path d="${ICON[id]}"/></svg>${n > 1 ? `<b aria-hidden="true">${n}</b>` : ''}</li>`).join('')}</ul>` : ''; },
-  x_share() { this.emit('share', this.data); },
+  x_share() { this.emit('share', this.data); }, x_story() { this.emit('story', this.data); },
 });

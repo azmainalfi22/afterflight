@@ -123,6 +123,7 @@ class App {
     g.on('arcadeover', r => { const d = this.book(r); card(); setTimeout(() => { if (g.quick.ended && (this.mode === 'play' || this.mode === 'pause')) this.hold('arcadeend', d); }, 500); });
     m.on('share', async r => { const { share } = await card(); this.engine.render(0, g.focus); const how = await share(r, view, `over ${NAMES[r.city]}`);          // the picture has to be drawn in the same breath in which it is copied
       if (how === 'copied') m.toast('Copied: your score and the link'); });
+    m.on('story', async r => { const { story } = await card(); this.engine.render(0, g.focus); if (await story(r, view, `over ${NAMES[r.city]}`) === 'copied') m.toast('The link is copied. Add it to your story with the link sticker'); });
   }
   arcade({ city = 'sydney', daily = false, beat = null } = {}) { const T = daily && today(), h = store.progress.hangar, o = T ? { ...T, daily: T.day, levels: {} } : { city, jet: h.jet, levels: h.levels[h.jet], ...beat && { beat, city: beat.city, seed: beat.seed, twist: beat.twist } }; return this.takeoff('Getting you airborne', 'arcade', o.city, () => this.game.arcade(o)); }
   book(r) { const list = orders(r.tally), d = store.arcadeDone(r); settle(r.tally); return { ...r, ...d, list }; }

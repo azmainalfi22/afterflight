@@ -47,3 +47,17 @@ $T/join.sh wide.mp4 snd_wide/track.wav afterflight-trailer.mp4 12M
 - `comp.py sheet.jpg 30,200,900`: single finished pictures of the film, with captions, bars and flashes.
 - Film at 20 pictures a second or more, also for tests: the game never steps further than a twentieth of a second, so fewer pictures show slow motion.
 - Shots with the game's display on them are filmed in two layers, the 3D picture and a transparent one with the display. `comp.py` puts them together.
+
+## The jet's last twenty seconds
+
+`last20/` holds an upright reel of 27 seconds: ultra-wide cuts past the landmarks of all four cities, then slow motion beside the Empire State Building, and the score that goes into a story. No voices. Its shots can run faster or slower than life: `ramp` is a list of `[place in the shot, speed]`, and `film` cuts up big steps so that the flight stays exact. Several shots can be filmed in one run (`opera,gate`), which is quick for small test versions; for the real film each shot gets a page of its own.
+
+```bash
+L=<repo>/tools/reel/last20; export NODE_PATH=$(npm root -g) PYTHONPATH=$L
+node $L/../film.cjs $L/shots.js try opera,gate,boom 270 480 low film 6   # small test versions first, 2 seconds a picture
+SHOTS=$L/shots.js $L/../trailer/film.sh up 864 1536 medium 30 opera bridge eureka mcg gate pyramid liberty brooklyn street
+SHOTS=$L/shots.js $L/../trailer/film.sh up 864 1536 medium 30 meet guns whole hit boom far
+python3 $L/comp.py last.jpg; node $L/cards.cjs last.jpg                  # the last picture of the flight, then the countdown, the words and the ending with the game's own story picture
+python3 $L/sound.py; python3 $L/comp.py film.mp4; $L/../trailer/join.sh film.mp4 snd/track.wav afterflight-last-20-seconds.mp4 12M
+```
+
