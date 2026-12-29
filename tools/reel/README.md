@@ -54,7 +54,7 @@ $T/join.sh wide.mp4 snd_wide/track.wav afterflight-trailer.mp4 12M
 
 - `ramp` in a shot is a list of `[place in the shot, speed]`: slower or faster than life. `film` cuts up big steps so that the flight stays exact, and films slow motion without blur.
 - Several shots can be filmed in one run (`gate,liberty`), which is quick for small test versions; for the real film each shot gets a page of its own.
-- The two waves are filmed on a small page with many dots (`DPR=1.8`), so that the display is as large as on a phone.
+- The two waves are filmed on a small page with many dots (`DPR=1.8`), so that the display is as large as on a phone. They need a lot of memory: film nothing else at the same time, or the page dies halfway.
 
 ```bash
 L=<repo>/tools/reel/fight; export NODE_PATH=$(npm root -g) PYTHONPATH=$L SHOTS=$L/shots.js
