@@ -6,10 +6,10 @@ T = {}; b = 0
 for n, k in ORDER: T[n] = (round(b * B * FPS), round((b + k) * B * FPS)); b += k
 TOTAL = T['end'][1]; SECS = TOTAL / FPS; at = lambda n, k=0: T[n][0] + (T[n][1] - T[n][0]) * k
 BOOM = T['boom'][0] + 26                                                 # the picture the jet explodes in
-PAGE = 148                                                               # the picture of `play` in which the upgrade page opens
+PAGE = 147                                                               # the picture of `play` in which the upgrade page opens
 HUD = ('play', 'late')
 # from (shot, place in it), to (shot, place in it), caption, small line above it, 1: at the top of the picture
-SAY = [('play', 0, 'play', .36, 'Sydney needs a pilot', ''), ('play', .40, 'play', .74, 'Clear the wave', ''), ('play', .81, 'play', 1, 'Pick your upgrade', '', 1), ('late', .04, 'late', 1, 'Now it gets harder', ''),
+SAY = [('play', 0, 'play', .34, 'Sydney needs a pilot', ''), ('play', .38, 'play', .6, 'Clear the wave', ''), ('play', .63, 'play', .785, 'Wave cleared', ''), ('play', .81, 'play', 1, 'Pick your upgrade', '', 1), ('late', .04, 'late', 1, 'Now it gets harder', ''),
        ('mcg', 0, 'mcg', 1, '4 real cities to save', 'Melbourne'), ('gate', 0, 'gate', 1, '4 real cities to save', 'San Francisco'), ('liberty', 0, 'liberty', 1, '4 real cities to save', 'New York'),
        ('meet', .34, 'meet', 1, 'Then this shows up', ''), ('guns', .1, 'whole', .9, 'Good luck', ''), ('boom', .72, 'far', .92, 'OK, one more try', '')]
 SCORE, FRIEND = 48250, 52900

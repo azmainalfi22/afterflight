@@ -7,7 +7,7 @@ play = lambda t, name, **o: X.append([round(max(0, t), 3), 'play', [name, o]])
 # name, from, to, seconds of the piece that are skipped, loudness
 PIECES = [('arcade', 0, s0('meet') + .03, 16 * B, 1.0), ('threat', s0('meet'), s0('hit') + .05, 8 * B, 1.1), ('boss', s0('hit'), s0('boom') + .05, 8 * B, .9), ('arcade', s0('story'), SECS, 16 * B, .8)]
 for q in FAST[1:]: play(s0(q) - .1, 'whoosh', gain=.6, rate=.95)
-play(s0('gate', .72), 'whoosh', gain=.9, rate=.75); play(PAGE / FPS, 'ui', gain=.8); play((PAGE + 27) / FPS, 'upgrade', gain=.6)
+play(s0('gate', .72), 'whoosh', gain=.9, rate=.75); play(s0('play', .63), 'medal', gain=.6); play(PAGE / FPS, 'ui', gain=.8); play((PAGE + 27) / FPS, 'upgrade', gain=.6)
 s = s0('meet'); play(s - .1, 'whoosh', gain=1, rate=.7); play(s + .85, 'inhale', gain=1.2, rate=.5); play(s + .95, 'bigboom', gain=1.1, rate=.42); play(s + 1.35, 'alarm', gain=.4, rate=.5)
 s = s0('guns'); play(s, 'bigboom', gain=.7, rate=.6); play(s0('whole'), 'whoosh', gain=.9, rate=.6); play(s0('whole'), 'bigboom', gain=.7, rate=.5)
 s = s0('hit'); play(s, 'whoosh', gain=1, rate=.6); play(s0('hit', .34), 'lost', gain=.9, rate=.6); play(s0('hit', .62), 'lost', gain=.8, rate=.5)
