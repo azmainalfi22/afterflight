@@ -2,12 +2,12 @@
 import json, subprocess, os, sys, numpy as np, soundfile as sf
 from plan import *
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'); D = os.path.abspath('snd'); SR = 44100; LEAD = .12; os.makedirs(D + '/out', exist_ok=True); FILM = os.environ.get('FILM', 'up')
-s0 = lambda n, k=0: at(n, k) / FPS; end = lambda n: T[n][1] / FPS; n = int((SECS + 1) * SR); boom = BOOM / FPS; FAST = [k for k in T if T[k][0] < SLOW]; X = []
+s0 = lambda n, k=0: at(n, k) / FPS; end = lambda n: T[n][1] / FPS; n = int((SECS + 1) * SR); boom = BOOM / FPS; FAST = [k for k in T if T[k][0] < T['meet'][0]]; X = []
 play = lambda t, name, **o: X.append([round(max(0, t), 3), 'play', [name, o]])
 # name, from, to, seconds of the piece that are skipped, loudness
 PIECES = [('arcade', 0, s0('meet') + .03, 16 * B, 1.0), ('threat', s0('meet'), s0('hit') + .05, 8 * B, 1.1), ('boss', s0('hit'), s0('boom') + .05, 8 * B, .9), ('arcade', s0('story'), SECS, 16 * B, .8)]
-for i, q in enumerate(FAST): play(s0(q) - .1, 'whoosh', gain=.95, rate=1.05 + .08 * (i % 3)); play(s0(q), 'bigboom', gain=.32, rate=1.5)
-for q in ('bridge', 'gate', 'brooklyn'): play(s0(q, .4), 'core', gain=.6); play(s0(q, .44), 'whoosh', gain=1, rate=.8)
+for q in FAST[1:]: play(s0(q) - .1, 'whoosh', gain=.6, rate=.95)
+play(s0('gate', .72), 'whoosh', gain=.9, rate=.75); play(PAGE / FPS, 'ui', gain=.8); play((PAGE + 27) / FPS, 'upgrade', gain=.6)
 s = s0('meet'); play(s - .1, 'whoosh', gain=1, rate=.7); play(s + .85, 'inhale', gain=1.2, rate=.5); play(s + .95, 'bigboom', gain=1.1, rate=.42); play(s + 1.35, 'alarm', gain=.4, rate=.5)
 s = s0('guns'); play(s, 'bigboom', gain=.7, rate=.6); play(s0('whole'), 'whoosh', gain=.9, rate=.6); play(s0('whole'), 'bigboom', gain=.7, rate=.5)
 s = s0('hit'); play(s, 'whoosh', gain=1, rate=.6); play(s0('hit', .34), 'lost', gain=.9, rate=.6); play(s0('hit', .62), 'lost', gain=.8, rate=.5)
@@ -19,11 +19,11 @@ for q in T:                                                                     
     f = f'{FILM}/{q}.json'
     if os.path.exists(f):
         for t, k, a in json.load(open(f)):
-            if k == 'play' and a[0] not in ('inhale', 'exhale', 'light', 'upgrade', 'pull', 'warn', 'radio', 'radioend', 'sonic', 'wave', 'lose', 'alarm') and .02 < t < end(q) - s0(q) - .03: X.append([round(s0(q) + t, 3), 'play', a])
+            if k == 'play' and a[0] not in ('inhale', 'exhale', 'light', 'upgrade', 'pull', 'warn', 'radio', 'radioend', 'sonic', 'wave', 'lose', 'alarm', 'whoosh') and .02 < t < end(q) - s0(q) - .03: X.append([round(s0(q) + t, 3), 'play', a])
 HIT = [[LEAD + t, 'play', [m, {'gain': g, 'rate': r}]] for t, m, g, r in ((0, 'sonic', 1, .7), (.02, 'bigboom', 1.3, .5), (.3, 'bigboom', .8, .8), (.75, 'bigboom', .5, .65), (1.35, 'bigboom', .45, .5))]
 t = 0
 while t < SECS + .5:
-    i = t * FPS; q = [k for k in T if T[k][0] <= i + 1e-6][-1]; g = 1 if q in FAST or q in ('meet', 'guns', 'whole') else .55 if q == 'hit' else 0; X.append([round(t, 3), 'engine', [dict(throttle=g, burner=g > .9, speed=260 if g else 0, mach=.8 if g else 0, g=3 if g else 1, aoa=3 if g else 0, inside=False, hp=1, muted=not g)]]); t += 1 / 15
+    i = t * FPS; q = [k for k in T if T[k][0] <= i + 1e-6][-1]; g = 0 if q == 'play' and i >= PAGE else 1 if q in FAST or q in ('meet', 'guns', 'whole') else .55 if q == 'hit' else 0; X.append([round(t, 3), 'engine', [dict(throttle=g, burner=g > .9, speed=260 if g else 0, mach=.8 if g else 0, g=3 if g else 1, aoa=3 if g else 0, inside=False, hp=1, muted=not g)]]); t += 1 / 15
 X = sorted(([h[0] + LEAD, h[1], h[2]] for h in X), key=lambda h: h[0]); jobs = []
 def job(name, secs, heard): os.makedirs(f'{D}/{name}', exist_ok=True); json.dump({'seconds': secs, 'heard': heard}, open(f'{D}/{name}/x.json', 'w')); jobs.append(f'{D}/{name}/x.json')
 job('fx', SECS + 1, X); job('blow', 5, HIT); [job(f'm{i}', b - a + skip + 1, [[0, 'heat', [1]], [0, 'music', [st]]]) for i, (st, a, b, skip, _) in enumerate(PIECES)]
