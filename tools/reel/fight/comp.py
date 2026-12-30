@@ -4,9 +4,11 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageFilter
 from plan import *
 W, H = SIZE; FILM = os.environ.get('FILM', 'up'); names = {n: sorted(glob.glob(f'{FILM}/{n}/*.jpg')) for n in T}; memo = {}
-def card(n):
-    if n not in memo: memo[n] = np.asarray(Image.open(f'cards/{n}.png').convert('RGBA')).astype(np.float32) / 255
-    return memo[n]
+def card(n):                                                                                                                  # a caption: only the rows that hold something, and from which row
+    if n in memo: return memo[n]
+    im = Image.open(f'cards/{n}.png').convert('RGBA'); _, a, _, b = im.getbbox(); c = a, np.asarray(im.crop((0, a, W, b))).astype(np.float32) / 255
+    if n[1:].isdigit(): return c                                                                                              # the clock has hundreds
+    memo[n] = c; return c
 def pic(n, f):                                                                                                                # one filmed picture, with the game's display over it where there is one
     L = names[n]
     if not L: return Image.new('RGB', (W, H), (30, 40, 60))
@@ -14,7 +16,7 @@ def pic(n, f):                                                                  
     if n in HUD and os.path.exists(q): im = im.convert('RGBA'); im.alpha_composite(Image.open(q).convert('RGBA').resize((W, H), Image.LANCZOS)); im = im.convert('RGB')
     return im
 S = lambda x: (lambda t: t * t * (3 - 2 * t))(max(0., min(1., x)))
-def put(o, c, k): a = c[..., 3:] * k; return o * (1 - a) + c[..., :3] * a
+def put(o, c, k): y, c = c; o = o.copy(); z = slice(y, y + len(c)); a = c[..., 3:] * k; o[z] = o[z] * (1 - a) + c[..., :3] * a; return o
 def plain(i):                                                                                                                 # the picture without captions
     n = [k for k in T if T[k][0] <= i][-1]; f = i - T[n][0]
     if n in ('score', 'story', 'end'): p = f'last/{i:04d}.jpg'; return n, np.asarray(Image.open(p).convert('RGB') if os.path.exists(p) else Image.new('RGB', (W, H))).astype(np.float32) / 255
