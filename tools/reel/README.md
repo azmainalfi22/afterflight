@@ -50,7 +50,7 @@ $T/join.sh wide.mp4 snd_wide/track.wav afterflight-trailer.mp4 12M
 
 ## The calm upright reel
 
-`fight/` holds an upright reel of 33 seconds. It opens with a real arcade wave, flown by the test pilot, with the game's display and the upgrade page; then calm chases past landmarks, a serpent round the Empire State Building in slow motion, and the score that goes into a story. The camera is wide and far back, the horizon stays level, nothing flashes. No voices.
+`fight/` holds the calm reel of 33 seconds. On its own it opens with a real arcade wave, flown by the test pilot, with the game's display and the upgrade page; then calm chases past landmarks, a serpent round the Empire State Building in slow motion, and the score that goes into a story. The camera is wide and far back, the horizon stays level, nothing flashes. No voices.
 
 - `ramp` in a shot is a list of `[place in the shot, speed]`: slower or faster than life. `film` cuts up big steps so that the flight stays exact, and films slow motion without blur.
 - Several shots can be filmed in one run (`gate,liberty`), which is quick for small test versions; for the real film each shot gets a page of its own.
@@ -63,4 +63,15 @@ DPR=1.8 $L/../trailer/film.sh up 480 854 medium 30 play late
 $L/../trailer/film.sh up 864 1536 medium 30 mcg gate liberty meet guns whole hit boom far
 python3 $L/comp.py last.jpg; node $L/cards.cjs last.jpg                  # the last picture of the flight, then the captions and the ending with the game's own story picture
 python3 $L/sound.py; python3 $L/comp.py film.mp4; $L/../trailer/join.sh film.mp4 snd/track.wav afterflight-reel.mp4 12M
+```
+
+### Seven fast seconds in front of it
+
+`hook.py` puts seven fast seconds before the calm film (42 seconds in all): "Have a look at my last 20 seconds", a clock that runs from 20 to 8, then the disc skips (`skip.cjs`), turns back, and the calm film begins behind its hole. The boss fight takes the clock from 8 to 0. Nothing in it needs a new film of the calm part.
+
+The fast shots (`opera` to `brooklyn`, each a second long) are not in `shots.js` any more: `git show dcbb373:tools/reel/last20/shots.js`, filmed into `up/`; its `sound.py` made `snd/fast.wav`. `FAST_FILM` is their folder, `FILM` the folder of the calm shots.
+
+```bash
+node $L/cards.cjs last.jpg; python3 $L/hook.py in; node $L/skip.cjs
+python3 $L/hook.py sound; python3 $L/hook.py reel.mp4; $L/../trailer/join.sh reel.mp4 snd/reel.wav afterflight-reel-2.mp4 12M
 ```
